@@ -4162,7 +4162,7 @@ function issueTabHtml(m, vids) {
   const ids = new Set(vids), mine = list('tsfs').filter(t => ids.has(t.variantId)).sort((a, b) => String(a.serial).localeCompare(String(b.serial)));
   const depot = mine.filter(t => !t.ownerPilotId), held = mine.filter(t => t.ownerPilotId);
   const hidden = vs.some(v => v.availability !== 'public');
-  return `<p class="small">Register a new machine of this model straight into a pilot’s hangar, whatever its availability. It arrives with its factory configuration approved and active, exactly like an approved allocation request.${hidden ? ' Restricted and GM-only frames stay hidden from other players; each pilot sees only the ones they hold.' : ''}</p>
+  return `<p class="small">Register a new machine of this model straight into a pilot’s hangar, whatever its availability. It arrives with its factory configuration approved and active, exactly like an approved allocation request.${hidden ? ' Restricted and GM-only frames show as restricted in the catalogue; players can’t request them.' : ''}</p>
     <div class="form-grid"><label class="field">Variant${sel('iss-var', 'ui/form/issue/variantId', f.variantId, vs.map(v => [v.id, vlabel(v)]), 'Choose a variant')}</label>
       <label class="field">Pilot${sel('iss-pil', 'ui/form/issue/pilotId', f.pilotId, pilots, 'Choose a pilot')}</label>
       <label class="field wide">Note for the TSF’s service record (optional)${txt('iss-note', 'ui/form/issue/note', f.note, 'e.g. Issued for Operation Lightning Shield')}</label></div>
@@ -11183,10 +11183,10 @@ ROUTES['tsf-db'].view = function () {
       badge: m.availability !== 'public' ? esc(AVAIL_LABEL[m.availability] || m.availability) : '',
       chips: `${chip(m.availability, AVAIL_LABEL[m.availability])} ${m.publishStatus !== 'published' ? chip(m.publishStatus) : ''} <span class="chip">${esc(PROD_TEXT[m.productionStatus] || m.productionStatus || '')}</span>
         <span class="chip">${x.vs.length} variant${x.vs.length === 1 ? '' : 's'}: ${esc(x.vs.map(v => v.code).join(', '))}</span>${svc ? `<span class="chip ok">${svc} in service</span>` : ''}${m.origin === 'original' ? '<span class="chip acc">Original</span>' : ''}`,
-      note: hidden ? `${hidden} variant${hidden === 1 ? ' is' : 's are'} hidden from players` : (m.availability !== 'public' ? 'Hidden from players' : '')
+      note: hidden ? `${hidden} variant${hidden === 1 ? ' is' : 's are'} restricted for players` : (m.availability !== 'public' ? 'Restricted for players' : '')
     });
   };
-  return `<div class="page-head"><div><h1>TSF Database</h1><p>Master records for every model and variant. Restricted and GM-only frames are hidden from players. Select a pane to edit the model, its variants and artwork.</p></div>
+  return `<div class="page-head"><div><h1>TSF Database</h1><p>Master records for every model and variant. Players see every published frame; restricted and GM-only ones are marked and can't be requested. Select a pane to edit the model, its variants and artwork.</p></div>
     <button class="btn primary" data-act="open-drawer" data-type="model-new">New model</button></div>
     ${tsfFilterBar('ui/tdb', f, 'tdb', { gens: usedGens(models.map(x => x.m)), extra })}
     <p class="small muted">${shown.length} of ${models.length} models · ${models.filter(x => !variantArtId(x.ev)).length} without artwork (upload it on the Artwork and BETA Fronts page or in the model record).</p>
@@ -12826,6 +12826,38 @@ ROUTES.media.view = function () {
   if ((S.ui.mediaTab || 'art') !== 'art') return html;
   return html.replace('<div class="filters"><span class="small">', bulkArtPanel() + '<div class="filters"><span class="small">');
 };
+/* ---------------------------------------------------------------- open TSF catalogue
+   Every published TSF shows in the Equipment Catalogue for everyone. Restricted and GM-only frames are marked as
+   such and still can't be requested: Command Authority allocates them directly. */
+variantVisible = function (v) { return !!v && v.publishStatus === 'published'; };
+const RESTRICT_TEXT = { restricted: 'Restricted', gm_only: 'Command Authority issue' };
+catalogueView = (function (prev) {
+  return function (mode) {
+    if (mode !== 'models') return prev(mode);
+    const f = S.ui.tcat || (S.ui.tcat = { q: '', gen: '', cls: '', av: '' });
+    const locked = v => v.availability === 'restricted' || v.availability === 'gm_only';
+    const all = list('variants').map(v => effVariant(v.id)).filter(variantVisible).sort(byGenThenName);
+    const shown = all.filter(v => tsfMatches(v, f) && (!f.av || (f.av === 'open' ? !locked(v) : locked(v))));
+    const canAsk = !S.isGm && S.pilotId && !S.readOnly;
+    const card = v => {
+      const lk = locked(v), mine = ownsVariant(v.id);
+      return tsfCardHtml(v, {
+        attrs: `data-act="open-drawer" data-type="variant" data-id="${v.id}"`, ref: esc(REF.model ? REF.model(v.model) : ''),
+        badge: mine ? 'In your hangar' : lk ? esc(RESTRICT_TEXT[v.availability]).toUpperCase() : '',
+        chips: `${S.isGm || lk ? chip(v.availability === 'gm_only' ? 'restricted' : v.availability, RESTRICT_TEXT[v.availability] || AVAIL_LABEL[v.availability]) : ''}<span class="chip ${v.productionStatus === 'prototype' ? 'warn' : ''}">${esc(PROD_TEXT[v.productionStatus] || '')}</span>`,
+        note: lk && !S.isGm && !mine ? 'Allocated by Command Authority only: it can\'t be requested' : ''
+      });
+    };
+    const nLocked = all.filter(locked).length;
+    const avSel = `<label class="field">Availability<select id="tcat-av" data-bind="ui/tcat/av" data-rerender="1"><option value="">Any</option><option value="open" ${f.av === 'open' ? 'selected' : ''}>Open to request</option><option value="locked" ${f.av === 'locked' ? 'selected' : ''}>Restricted</option></select></label>`;
+    return `<div class="page-head"><div><h1>Equipment Catalogue</h1><p>Every TSF model and variant in service records. Restricted frames are marked: Command Authority allocates them directly. Select a frame for its specification.</p></div>
+      ${canAsk ? `<button class="btn primary" data-act="open-drawer" data-type="acquire">Request TSF allocation</button>` : ''}</div>
+      ${tsfFilterBar('ui/tcat', f, 'tcat', { gens: usedGens(all), extra: avSel })}
+      <p class="small muted">${shown.length} of ${all.length} frames shown · ${nLocked} restricted.</p>
+      ${shown.length ? tsfGroupedGrid(shown, card) : '<div class="empty">No frames match these filters.</div>'}`;
+  };
+})(catalogueView);
+
 /* ---------------------------------------------------------------- operation updates on Discord
    Map posts go to a channel of their own: one named for operations (DISCORD_WEBHOOK_OPERATIONS in Cloudflare) unless
    Command Authority picks another, which is then remembered. Posting a situation report offers to send it with the map. */
