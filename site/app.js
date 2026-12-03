@@ -12741,6 +12741,710 @@ ROUTES.campaign.view = function () {
     ${S.ui.tlSnap ? '<p class="small warn-text">The map is showing a past date on the timeline. The shared map shows the situation now.</p>' : ''}</section>`;
   return html.replace(anchor, box + anchor);
 };
+/* =====================================================================
+   UNTSF-COMM — Combat Console (training and operations).
+   Command Authority picks who is taking part, sets the situation, and rolls
+   for everyone at once: checks (manoeuvring, handling, marksmanship...),
+   attacks with damage, BETA attacks with evasion and hit locations,
+   initiative and free dice. The numbers come from the same CombatEngine as
+   engagements. Every round can be copied as a small image to paste into
+   Discord, downloaded, copied as text with the eishi's mentions, or posted
+   through the Discord relay when one is set up (never required).
+   A simulation: nothing here changes TSF, personnel or mission records.
+   Sessions live in the `consoles` collection (Command Authority only).
+   ===================================================================== */
+'use strict';
+if (COLLECTIONS.indexOf('consoles') === -1) COLLECTIONS.push('consoles');
+Object.assign(ICON_PATHS, { dice: 'M4 4h16v16H4zM8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01' });
+
+/* [code, label, pilot attribute, TSF stat (averaged with it), conditions that apply, factor] */
+const CON_CHECKS = [
+  ['manoeuvre', 'Manoeuvring', 'mobility', 'mobility', 'evade', 1],
+  ['handling', 'TSF handling', 'tsf_handling', 'handling', 'evade', 1],
+  ['marksmanship', 'Marksmanship', 'marksmanship', 'accuracy', 'acc', 1],
+  ['close', 'Close combat', 'close_combat', 'handling', 'melee', 1],
+  ['awareness', 'Tactical awareness', 'tactical_awareness', null, 'acc', 0.5],
+  ['formation', 'Formation combat', 'formation_combat', null, null, 0]
+];
+const CON_TYPES = [['check', 'Check'], ['man', 'Manoeuvre'], ['attack', 'Attack and damage'], ['defence', 'BETA attack'], ['initiative', 'Initiative'], ['dice', 'Dice']];
+const CON_OUT = { pass: ['PASS', 'ok'], crit: ['CRITICAL', 'ok'], fail: ['FAIL', 'bad'], fumble: ['FUMBLE', 'bad'], hit: ['HIT', 'ok'], miss: ['MISS', 'bad'],
+  evaded: ['EVADED', 'ok'], struck: ['STRUCK', 'bad'], down: ['MACHINE LOST', 'bad'], na: ['NO ROLL', 'muted'], rank: ['', 'accent'], total: ['', 'accent'],
+  clean: ['CLEAN', 'ok'], made: ['MADE IT', 'ok'], shaky: ['SCRAPED THROUGH', 'warn'], failed: ['FAILED', 'bad'], crashed: ['CRASHED', 'bad'] };
+
+/* ---------------------------------------------------------------- manoeuvres: layered, multi-stage runs */
+/* A manoeuvre is one or more stages rolled in order. Each stage tests a skill at a difficulty;
+   the run stops at the first failed stage. Terrain, weather, speed, formation spacing and the
+   machine's own damage all count. Failing damages a part of the machine; a crash, or a failure
+   at tight spacing, can hit a wingmate. Command Authority can edit them and add its own. */
+const CON_LIB = 'con-library';
+const CON_MAN_CATS = [['formation', 'Formation flying'], ['terrain', 'Difficult terrain'], ['evasion', 'Evasion'], ['tricks', 'Tricks and stunts'], ['custom', 'Other']];
+const CON_DIFF = [[20, 'Routine'], [10, 'Easy'], [0, 'Standard'], [-10, 'Hard'], [-20, 'Very hard'], [-30, 'Extreme'], [-40, 'Near impossible']];
+const CON_SPEED = { careful: ['Careful', 10, 0.75], combat: ['Combat speed', 0, 1], boost: ['Full boost', -15, 1.5] };
+const CON_SPACING = { loose: ['Loose', 5], standard: ['Standard', 0], tight: ['Tight', -10], close: ['Very tight', -20] };
+const CON_PARTS = [['none', 'Nothing (no damage)'], ['legs', 'Legs'], ['arms', 'Arms'], ['jump', 'Jump units'], ['head', 'Head and sensors'], ['torso', 'Torso']];
+/* Obstacles and conditions that make flying harder (separate from how hard the BETA find it to hit you) */
+const CON_ENV = { terrain: { open: 0, urban: -10, mountain: -10, forest: -10, coastal: 0, hive: -20 }, weather: { clear: 0, rain: -5, storm: -15, snow: -5, fog: -10 }, visibility: { day: 0, dusk: -5, night: -10, smoke: -10 } };
+/* Which parts of the machine each skill leans on: damage there makes it harder */
+const CON_WEAR = { manoeuvre: ['legs', 'jump'], handling: ['legs', 'jump', 'arms'], formation: ['jump'], awareness: ['head'], close: ['arms', 'legs'], marksmanship: ['arms', 'head'] };
+const conStage = (name, skill, diff) => ({ name, skill, diff });
+const CON_MAN_BUILTIN = [
+  { id: 'm-tight', cat: 'formation', name: 'Tight formation transit', desc: 'Holding a slot close on the lead through a hard turn.', env: true, formation: true, collide: true,
+    stages: [conStage('Hold the slot', 'formation', 0), conStage('Match the lead’s turn', 'manoeuvre', -5)], fail: { part: 'arms', min: 8, max: 20 }, failText: 'Drifts out of the slot' },
+  { id: 'm-noe', cat: 'formation', name: 'Low-level formation flight', desc: 'The whole flight hugging the ground under the laser line, still in formation.', env: true, formation: true, collide: true,
+    stages: [conStage('Hold altitude', 'handling', -10), conStage('Keep the slot', 'formation', -5)], fail: { part: 'legs', min: 10, max: 25 }, failText: 'Clips the ground' },
+  { id: 'm-break', cat: 'formation', name: 'Break and re-form', desc: 'Scatter on the lead’s call, then close back up on them.', env: true, formation: true, collide: true,
+    stages: [conStage('React to the call', 'awareness', 0), conStage('Re-form on the lead', 'formation', -10)], fail: { part: 'none', min: 0, max: 0 }, failText: 'Out of position: −10 to their next roll' },
+  { id: 'm-canyon', cat: 'terrain', name: 'Canyon run', desc: 'Into a ravine, through the narrowest point, and boosting out the far end.', env: true,
+    stages: [conStage('Entry', 'handling', 0), conStage('Thread the gap', 'manoeuvre', -10), conStage('Boost clear', 'manoeuvre', 0)], fail: { part: 'jump', min: 10, max: 30 }, failText: 'Scrapes the rock face' },
+  { id: 'm-urban', cat: 'terrain', name: 'Urban threading', desc: 'Low between ruined buildings, hopping rooftops to keep cover.', env: true,
+    stages: [conStage('Between the buildings', 'manoeuvre', -5), conStage('Rooftop hop', 'handling', -5)], fail: { part: 'arms', min: 8, max: 20 }, failText: 'Clips a building' },
+  { id: 'm-canopy', cat: 'terrain', name: 'Forest canopy skim', desc: 'Skimming the treetops to stay out of sight.', env: true,
+    stages: [conStage('Skim the treetops', 'handling', -10)], fail: { part: 'legs', min: 10, max: 20 }, failText: 'Snags in the trees' },
+  { id: 'm-ridge', cat: 'terrain', name: 'Ridge crossing', desc: 'Up a slope and over the crest without rising into a Laser class’s line of fire.', env: true,
+    stages: [conStage('Climb the slope', 'manoeuvre', 0), conStage('Crest under the laser line', 'handling', -15)], fail: { part: 'jump', min: 15, max: 30 }, failText: 'Pops above the ridge' },
+  { id: 'm-landing', cat: 'terrain', name: 'Landing on broken ground', desc: 'Setting down on rubble, craters or a slope.', env: true,
+    stages: [conStage('Touch down', 'handling', 0)], fail: { part: 'legs', min: 10, max: 25 }, failText: 'Lands badly' },
+  { id: 'm-laser', cat: 'evasion', name: 'Laser evasion', desc: 'Spotting the lock and dropping under a Laser class’s line of fire in time.', env: true,
+    stages: [conStage('Spot the lock', 'awareness', 0), conStage('Drop and hug the ground', 'handling', -10)], fail: { part: 'jump', min: 15, max: 35 }, failText: 'Caught by the beam' },
+  { id: 'm-swarm', cat: 'evasion', name: 'Swarm dodge', desc: 'Reading a charging swarm and jinking through a gap in it.', env: true,
+    stages: [conStage('Read the swarm', 'awareness', 0), conStage('Jink through', 'manoeuvre', -10)], fail: { part: 'legs', min: 10, max: 20 }, failText: 'Caught in the swarm' },
+  { id: 'm-disengage', cat: 'evasion', name: 'Break contact', desc: 'Pulling out of melee and boosting clear before the BETA close again.', env: true,
+    stages: [conStage('Disengage', 'manoeuvre', 0), conStage('Boost clear', 'handling', -5)], fail: { part: 'legs', min: 10, max: 20 }, failText: 'Grabbed on the way out' },
+  { id: 'm-vault', cat: 'tricks', name: 'Vault over a Destroyer', desc: 'Up and over the armoured shell to land behind it, where it’s soft.', env: true,
+    stages: [conStage('Approach', 'manoeuvre', 0), conStage('Vault over the shell', 'handling', -15), conStage('Land behind it', 'handling', -5)], fail: { part: 'jump', min: 15, max: 30 }, failText: 'Clipped by the shell' },
+  { id: 'm-inverted', cat: 'tricks', name: 'Inverted shot', desc: 'Flipping upside down mid-jump to fire on a target below or behind.', env: true,
+    stages: [conStage('Flip over', 'handling', -15), conStage('Fire upside down', 'marksmanship', -10)], fail: { part: 'arms', min: 8, max: 20 }, failText: 'Loses the shot and the attitude' },
+  { id: 'm-wallkick', cat: 'tricks', name: 'Wall-kick turn', desc: 'Kicking off a wall or cliff to reverse direction faster than the jump units can.', env: true,
+    stages: [conStage('Kick off the wall', 'close', -10), conStage('Reverse direction', 'manoeuvre', -5)], fail: { part: 'legs', min: 10, max: 25 }, failText: 'Hits the wall' },
+  { id: 'm-cobra', cat: 'tricks', name: 'Cobra stop', desc: 'Pitching up hard to stop dead in the air and let a pursuer overshoot.', env: true,
+    stages: [conStage('Pitch up hard', 'handling', -10), conStage('Hold it and drop', 'manoeuvre', -10)], fail: { part: 'jump', min: 10, max: 25 }, failText: 'Stalls and drops' }
+];
+const conLibrary = () => get('consoles', CON_LIB) || { items: [], hidden: [] };
+function conManList() {
+  const lib = conLibrary(), items = lib.items || [], hidden = lib.hidden || [], over = {};
+  items.forEach(m => { over[m.id] = m; });
+  return CON_MAN_BUILTIN.filter(m => hidden.indexOf(m.id) === -1).map(m => over[m.id] || m).concat(items.filter(m => !CON_MAN_BUILTIN.some(b => b.id === m.id)));
+}
+const conManGet = id => conManList().find(m => m.id === id) || null;
+const conDiffName = d => { const x = CON_DIFF.find(([v]) => v === d); return x ? x[1] : (d > 0 ? 'Easier ' : 'Harder ') + conSigned(d); };
+const conSkillName = k => (CON_CHECKS.find(x => x[0] === k) || [k, k])[1];
+function conPartCodes(u, part) {
+  return part === 'legs' ? ['S_LEG_L', 'S_LEG_R'] : part === 'arms' ? ['S_ARM_L', 'S_ARM_R'] : part === 'head' ? ['S_HEAD'] : part === 'torso' ? ['S_TORSO']
+    : part === 'jump' ? ((u.jumpMounts || []).length ? u.jumpMounts : ['S_LEG_L', 'S_LEG_R']) : [];
+}
+function conWear(u, skill) {
+  const groups = CON_WEAR[skill] || [], codes = [].concat(...groups.map(p => conPartCodes(u, p)));
+  if (!codes.length) return null;
+  const avg = codes.map(c => (u.components[c] == null ? 100 : u.components[c])).reduce((s, x) => s + x, 0) / codes.length, pen = -Math.round((100 - avg) / 4);
+  return pen ? [`Machine damage (${groups.map(g => (CON_PARTS.find(p => p[0] === g) || [g, g])[1].toLowerCase()).join(', ')} at ${Math.round(avg)}%)`, pen] : null;
+}
+const conRandom = () => (die(2147483647) - 1) / 2147483647;
+const conD100 = () => die(100);
+const conClamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+const conSigned = n => (n >= 0 ? '+' : '−') + Math.abs(n);
+const conAttrName = k => ({ mobility: 'mobility', tsf_handling: 'TSF handling', marksmanship: 'marksmanship', close_combat: 'close combat', tactical_awareness: 'tactical awareness', formation_combat: 'formation combat' })[k] || k;
+const conDoc = id => get('consoles', id);
+const conMention = p => { const id = String((p && p.discordId) || '').trim(); return /^\d{15,21}$/.test(id) ? id : null; };
+async function conSave(doc) { const x = clone(doc); delete x.id; x.updatedAt = nowIso(); await Data.put('consoles', doc.id, x); }
+
+/* ---------------------------------------------------------------- who and what is rolling */
+function conMachines(pid) { return list('tsfs').filter(t => t.ownerPilotId === pid && t.status !== 'retired' && t.status !== 'destroyed').sort((a, b) => !!b.isPrimary - !!a.isPrimary); }
+function conEntry(pid, tsfId) {
+  const t = tsfId ? get('tsfs', tsfId) : conMachines(pid)[0];
+  return { pid, tsfId: t ? t.id : null, on: true, mod: 0, comps: t ? clone(t.components || {}) : {}, status: 'active', pilotOutcome: null };
+}
+function conUnit(e) {
+  const p = get('pilots', e.pid) || {}, at = p.attributes || {}, pa = k => Math.min(100, at['pilot.' + k] || 50);
+  let u = null;
+  if (e.tsfId && get('tsfs', e.tsfId)) { try { u = combatUnit(e.tsfId); } catch (err) { u = null; } }
+  if (!u) {
+    u = { key: e.pid, name: p.callsign || p.fullName || 'Eishi', status: 'active', kills: 0, hits: [], weapons: [], components: {}, labels: {}, jumpMounts: [], armourMount: null, noMachine: true,
+      stats: { mobility: 50, firepower: 50, defence: 50, accuracy: 50, handling: 50, durability: 50 },
+      pilot: { marksmanship: pa('marksmanship'), close_combat: pa('close_combat'), mobility: pa('mobility'), tsf_handling: pa('tsf_handling'), tactical_awareness: pa('tactical_awareness') } };
+    const sp = specOf(p); if (sp) u.spec = clone(sp.mods);
+  }
+  u.pilot.formation_combat = pa('formation_combat');
+  u.components = Object.assign({}, u.components, e.comps || {});
+  return u;
+}
+const conName = e => { const p = get('pilots', e.pid) || {}; return p.callsign || p.fullName || 'Eishi'; };
+const conMachine = e => { const t = e.tsfId && get('tsfs', e.tsfId); return t ? `${tsfLabel(t)} · ${t.serial}` : 'No machine'; };
+function conCondition(e) {
+  const t = e.tsfId && get('tsfs', e.tsfId); if (!t) return null;
+  const cs = componentsOf(t).map(c => ({ c, v: e.comps && e.comps[c.code] != null ? e.comps[c.code] : condOf(t, c.code) }));
+  const worst = cs.reduce((a, b) => (b.v < a.v ? b : a), cs[0]);
+  return { worst, torso: (cs.find(x => x.c.code === 'S_TORSO') || { v: 100 }).v };
+}
+function conSituation(doc) {
+  const R = combatRules(), c = doc.conditions || {};
+  return [((R.terrain[c.terrain] || {}).label), ((R.weather[c.weather] || {}).label), ((R.visibility[c.visibility] || {}).label), `${c.range || 'medium'} range`].filter(Boolean).join(' · ');
+}
+
+/* ---------------------------------------------------------------- the rolls */
+/* the pilot's attribute, averaged with the matching TSF statistic */
+function conBase(u, code) {
+  const [, label, pk, sk, ck, factor] = CON_CHECKS.find(x => x[0] === code) || CON_CHECKS[0];
+  const pv = u.pilot[pk] != null ? u.pilot[pk] : 50, sv = sk ? u.stats[sk] : null, base = sv == null ? pv : Math.round((pv + sv) / 2);
+  return { label, ck, factor, part: [sv == null ? `Pilot ${conAttrName(pk)}` : `Pilot ${conAttrName(pk)} ${pv} and TSF ${sk} ${sv}`, base] };
+}
+function conSpecBonus(u, code) {
+  const sp = u.spec || {};
+  return (code === 'manoeuvre' || code === 'handling') ? (sp.evade || 0) : code === 'marksmanship' ? (sp.allHit || 0) : code === 'close' ? (sp.meleeHit || 0) + (sp.allHit || 0) : 0;
+}
+function conCheck(e, u, opt, mods) {
+  const b = conBase(u, opt.check), label = b.label, parts = [b.part];
+  const cond = b.ck ? Math.round((mods[b.ck] || 0) * b.factor) : 0; if (cond) parts.push(['Conditions', cond]);
+  const spv = conSpecBonus(u, opt.check);
+  if (spv) parts.push(['Specialisation', spv]);
+  if (e.mod) parts.push(['Eishi modifier', e.mod]);
+  if (opt.mod) parts.push(['GM modifier', opt.mod]);
+  const target = conClamp(parts.reduce((s, x) => s + x[1], 0), 5, 95), roll = conD100(), margin = target - roll;
+  const outcome = roll <= 5 ? 'crit' : roll >= 96 ? 'fumble' : roll <= target ? 'pass' : 'fail';
+  return { roll: `${roll} vs ${target}`, outcome, note: `${margin >= 0 ? 'by' : 'short by'} ${Math.abs(margin)}`, value: margin, parts, label };
+}
+function conWeapon(u, opt, R, mods, g) {
+  const ok = u.weapons.filter(w => !(w.hp && u.components[w.hp] === 0) && (w.range === 'melee' ? CombatEngine.RANGES.indexOf(opt.range) <= 1 : true));
+  const pool = opt.weapon === 'melee' ? ok.filter(w => w.range === 'melee') : opt.weapon === 'ranged' ? ok.filter(w => w.range !== 'melee') : ok;
+  const worth = w => CombatEngine.hitChance(u, w, g, opt.range, mods, R).chance / 100 * (w.range === 'melee' ? 1 : (w.fireRate || 1)) * CombatEngine.damagePerHit(u, w, g.type, R);
+  return pool.slice().sort((a, b) => worth(b) - worth(a))[0] || null;
+}
+function conAttack(e, u, opt, mods, R) {
+  const g = { key: 'enemy', type: opt.enemy, count: 99, damage: 0 }, t = R.beta[opt.enemy];
+  if (u.noMachine) return { roll: '–', outcome: 'na', note: 'No machine', parts: [] };
+  const w = conWeapon(u, opt, R, mods, g);
+  if (!w) return { roll: '–', outcome: 'na', note: opt.weapon === 'melee' ? 'No melee weapon in reach' : `No usable weapon at ${opt.range} range`, parts: [] };
+  const hc = CombatEngine.hitChance(u, w, g, opt.range, mods, R), parts = hc.parts.slice();
+  if (e.mod) parts.push(['Eishi modifier', e.mod]);
+  if (opt.mod) parts.push(['GM modifier', opt.mod]);
+  const chance = conClamp(hc.chance + (e.mod || 0) + (opt.mod || 0), 5, 95), shots = w.range === 'melee' ? 1 : (w.fireRate || 1), per = CombatEngine.damagePerHit(u, w, opt.enemy, R);
+  const rolls = Array.from({ length: shots }, conD100), hits = rolls.filter(r => r <= chance).length, dmg = hits * per, kills = Math.floor(dmg / t.hp);
+  return { roll: `${rolls.join(', ')} vs ${chance}`, outcome: hits ? 'hit' : 'miss', weapon: w.name, hits, shots, dmg, value: dmg,
+    note: hits ? `${w.name}: ${hits}/${shots} for ${dmg} damage${kills ? ` (${plural(kills, t.label.replace(/ class$/, '') + ' kill')})` : ''}` : `${w.name}: 0/${shots}`, parts };
+}
+function conDefence(e, u, opt, mods, R) {
+  const t = R.beta[opt.enemy];
+  u.evading = !!opt.evasive;
+  const bc = CombatEngine.betaChance(opt.enemy, u, opt.range, mods, R);
+  if (!bc.inReach) return { roll: '–', outcome: 'na', note: `${t.label} can’t reach at ${opt.range} range`, parts: bc.parts };
+  if (!bc.canFire) return { roll: '–', outcome: 'na', note: 'Lasers can’t fire here', parts: bc.parts };
+  const parts = bc.parts.slice(); if (e.mod) parts.push(['Eishi modifier', -e.mod]); if (opt.mod) parts.push(['GM modifier', -opt.mod]);
+  const chance = conClamp(bc.chance - (e.mod || 0) - (opt.mod || 0), 5, 95), roll = conD100();
+  if (roll > chance) return { roll: `${roll} vs ${chance}`, outcome: 'evaded', note: `${t.label} misses`, parts };
+  if (u.noMachine) return { roll: `${roll} vs ${chance}`, outcome: 'struck', note: `${t.label} hits`, parts };
+  const code = CombatEngine.pickComponent(u, opt.enemy, R, conRandom), dmg = CombatEngine.betaDamage(opt.enemy, u, R);
+  const before = u.components[code] == null ? 100 : u.components[code], after = Math.max(0, before - dmg), where = u.labels[code] || code;
+  e.comps = Object.assign({}, e.comps, { [code]: after });
+  const res = { roll: `${roll} vs ${chance}`, outcome: 'struck', note: `${where} ${before}% → ${after}%`, parts, dmg, value: dmg };
+  if (code === 'S_TORSO' && after === 0) {
+    const ej = CombatEngine.ejectionChance(u), er = conD100();
+    e.status = 'down'; e.pilotOutcome = er <= ej ? 'ejected' : 'kia';
+    Object.assign(res, { outcome: 'down', note: `${where} destroyed. Ejection ${er} vs ${ej}: ${e.pilotOutcome === 'ejected' ? 'ejects' : 'killed in action'}` });
+  }
+  return res;
+}
+function conInitiative(e, u, opt) {
+  const aw = u.pilot.tactical_awareness || 50, bonus = Math.floor(aw / 10) + (e.mod || 0) + (opt.mod || 0), r = die(20), total = r + bonus;
+  return { roll: `d20 ${r} ${conSigned(bonus)}`, outcome: 'rank', value: total + aw / 1000, total, note: '', parts: [['d20', r], ['Tactical awareness ÷ 10', Math.floor(aw / 10)], ...(e.mod ? [['Eishi modifier', e.mod]] : []), ...(opt.mod ? [['GM modifier', opt.mod]] : [])] };
+}
+const CON_DICE = /^\s*(\d{1,2})\s*d\s*(\d{1,3})\s*([+-]\s*\d{1,3})?\s*$/i;
+function conDice(e, u, opt) {
+  const m = String(opt.dice || '').match(CON_DICE), n = Math.min(20, Number(m[1])), sides = Math.max(2, Number(m[2])), add = m[3] ? Number(m[3].replace(/\s/g, '')) : 0;
+  const faces = Array.from({ length: n }, () => die(sides)), total = faces.reduce((s, x) => s + x, 0) + add + (e.mod || 0);
+  return { roll: `${n}d${sides}${add ? conSigned(add) : ''}: ${faces.join(' ')}${e.mod ? ` (${conSigned(e.mod)})` : ''}`, outcome: 'total', value: total, total, note: '', parts: [] };
+}
+/* damage from a manoeuvre going wrong, to one part in the group (session only) */
+function conHurt(e, u, part, min, max, mult) {
+  const codes = conPartCodes(u, part); if (!codes.length || !(max > 0)) return null;
+  const code = codes[Math.min(codes.length - 1, Math.floor(conRandom() * codes.length))];
+  const dmg = Math.max(1, Math.round((min + conRandom() * Math.max(0, max - min)) * mult));
+  const before = u.components[code] == null ? 100 : u.components[code], after = Math.max(0, before - dmg);
+  u.components[code] = after; e.comps = Object.assign({}, e.comps, { [code]: after });
+  const hurt = { code, where: u.labels[code] || code, before, after, text: `${u.labels[code] || code} ${before}% → ${after}%` };
+  if (code === 'S_TORSO' && after === 0) {
+    const ej = CombatEngine.ejectionChance(u), er = conD100();
+    e.status = 'down'; e.pilotOutcome = er <= ej ? 'ejected' : 'kia';
+    hurt.down = true; hurt.text += `, machine lost. Ejection ${er} vs ${ej}: ${e.pilotOutcome === 'ejected' ? 'ejects' : 'killed in action'}`;
+  }
+  return hurt;
+}
+const CON_GRADE = { flawless: 'flawless', clean: 'clean', made: 'made it', scrape: 'scraped', fail: 'failed', crash: 'crashed' };
+function conManoeuvre(e, u, opt, mods, R, ctx) {
+  const m = conManGet(opt.man);
+  if (!m) return { roll: '–', outcome: 'na', note: 'That manoeuvre is no longer in the library', parts: [] };
+  if (u.noMachine) return { roll: '–', outcome: 'na', note: 'No machine', parts: [] };
+  const c = ctx.cond, sp = CON_SPEED[opt.speed] || CON_SPEED.combat, gap = CON_SPACING[opt.spacing] || CON_SPACING.standard, common = [];
+  if (m.env !== false) { const env = (CON_ENV.terrain[c.terrain] || 0) + (CON_ENV.weather[c.weather] || 0) + (CON_ENV.visibility[c.visibility] || 0); if (env) common.push(['Terrain and weather', env]); }
+  if (sp[1]) common.push([sp[0], sp[1]]);
+  if (m.formation && gap[1]) common.push([`${gap[0]} spacing`, gap[1]]);
+  if (e.mod) common.push(['Eishi modifier', e.mod]);
+  if (opt.mod) common.push(['GM modifier', opt.mod]);
+  const stages = [], why = [], n = m.stages.length;
+  let carry = 0;
+  for (let i = 0; i < n; i++) {
+    const s = m.stages[i], b = conBase(u, s.skill), ps = [b.part], spv = conSpecBonus(u, s.skill), wear = conWear(u, s.skill);
+    if (spv) ps.push(['Specialisation', spv]);
+    if (wear) ps.push(wear);
+    if (s.diff) ps.push([conDiffName(s.diff), s.diff]);
+    if (carry) ps.push([carry > 0 ? 'Momentum from a flawless stage' : 'Recovering from a scrape', carry]);
+    const all = ps.concat(common), target = conClamp(all.reduce((t, x) => t + x[1], 0), 5, 95), roll = conD100(), margin = target - roll;
+    const grade = roll <= 5 ? 'flawless' : roll >= 96 ? 'crash' : margin >= 20 ? 'clean' : margin >= 0 ? 'made' : margin >= -10 ? 'scrape' : 'fail';
+    stages.push({ name: s.name, roll, target, grade });
+    why.push(`${n > 1 ? `Stage ${i + 1}, ` : ''}${s.name}: ${partsText(all)} = ${target}. Rolled ${roll}: ${CON_GRADE[grade]}.`);
+    carry = grade === 'flawless' ? 10 : grade === 'scrape' ? -10 : 0;
+    if (grade === 'fail' || grade === 'crash') break;
+  }
+  const last = stages[stages.length - 1], f = m.fail || { part: 'none' }, mult = sp[2], hurts = [];
+  const done = last.grade !== 'fail' && last.grade !== 'crash';
+  stages.forEach(s => { if (s.grade === 'scrape' && f.part !== 'none') { const h = conHurt(e, u, f.part, f.min, f.max, mult * 0.5); if (h) hurts.push(h); } });
+  if (!done && f.part !== 'none') { const h = conHurt(e, u, f.part, f.min, f.max, mult * (last.grade === 'crash' ? 2 : 1)); if (h) hurts.push(h); }
+  let bump = '';
+  if (m.collide && (last.grade === 'crash' || (last.grade === 'fail' && (opt.spacing === 'tight' || opt.spacing === 'close')))) {
+    const mate = ctx.partner(e);
+    if (mate) {
+      const mu = conUnit(mate), h = conHurt(mate, mu, 'arms', Math.max(5, f.min || 8), Math.max(10, f.max || 20), mult * 0.5);
+      if (h) { bump = `. Collides with ${conName(mate)}`; ctx.bumps[mate.pid] = (ctx.bumps[mate.pid] || '') + ` Hit by ${conName(e)}: ${h.text}.`; }
+    }
+  }
+  const scrapes = stages.filter(s => s.grade === 'scrape').length, lost = hurts.some(h => h.down);
+  const outcome = lost ? 'down' : !done ? (last.grade === 'crash' ? 'crashed' : 'failed') : scrapes ? 'shaky' : stages.every(s => s.grade === 'clean' || s.grade === 'flawless') ? 'clean' : 'made';
+  const dmgText = hurts.length ? ': ' + hurts.map(h => h.text).join('; ') : '';
+  const note = done
+    ? (scrapes ? `Scraped through${n > 1 ? ` (${plural(scrapes, 'stage')})` : ''}${dmgText}` : n > 1 ? `All ${n} stages ${outcome === 'clean' ? 'clean' : 'made'}` : outcome === 'clean' ? 'Clean' : 'Made it')
+    : `${last.grade === 'crash' ? 'Crashed' : 'Failed'}${n > 1 ? ` at stage ${stages.length} of ${n} (${last.name})` : ''}${m.failText ? `. ${m.failText}` : ''}${dmgText}${bump}.`;
+  return { roll: stages.map(s => `${s.roll}/${s.target}`).join(' · '), outcome, note, value: stages.length * 100 - (done ? 0 : 50), stages, why, parts: [] };
+}
+function conRoll(doc, opt) {
+  const R = combatRules(), mods = CombatEngine.conditionMods(R, doc.conditions || {}), c = doc.conditions || {};
+  opt = Object.assign({}, opt, { range: c.range || 'medium', enemy: c.enemy || 'soldier', mod: Number(opt.mod) || 0 });
+  const ready = doc.roster.filter(e => e.on && e.status !== 'down' && get('pilots', e.pid));
+  /* a wingmate is the next eishi in the roster who is flying too */
+  const ctx = { cond: c, bumps: {}, partner: e => { const fly = ready.filter(x => x.status !== 'down' && x.tsfId && get('tsfs', x.tsfId)), i = fly.indexOf(e); return fly.length > 1 && i !== -1 ? fly[(i + 1) % fly.length] : null; } };
+  const results = ready.map(e => {
+    const u = conUnit(e), fn = { check: conCheck, man: conManoeuvre, attack: conAttack, defence: conDefence, initiative: conInitiative, dice: conDice }[opt.type];
+    const r = fn(e, u, opt, mods, R, ctx);
+    return Object.assign({ pid: e.pid, name: conName(e), machine: conMachine(e), mention: conMention(get('pilots', e.pid)) }, r);
+  });
+  results.forEach(r => { if (ctx.bumps[r.pid]) { r.note = (/[.!]$/.test(r.note) ? r.note : r.note + '.') + ctx.bumps[r.pid]; const e = ready.find(x => x.pid === r.pid); if (e && e.status === 'down' && r.outcome !== 'down') r.outcome = 'down'; } });
+  if (opt.type === 'initiative' || opt.type === 'dice') results.sort((a, b) => b.value - a.value).forEach((r, i) => { r.rank = i + 1; });
+  const mv = opt.type === 'man' && conManGet(opt.man), sp = CON_SPEED[opt.speed] || CON_SPEED.combat, gap = CON_SPACING[opt.spacing] || CON_SPACING.standard;
+  const what = opt.type === 'man' ? `${mv ? mv.name : 'Manoeuvre'}${opt.speed && opt.speed !== 'combat' ? ` · ${sp[0].toLowerCase()}` : ''}${mv && mv.formation ? ` · ${gap[0].toLowerCase()} spacing` : ''}`
+    : opt.type === 'check' ? (CON_CHECKS.find(x => x[0] === opt.check) || CON_CHECKS[0])[1] + ' check'
+    : opt.type === 'attack' ? `Attack vs ${R.beta[opt.enemy].label}${opt.weapon !== 'best' ? ` (${opt.weapon})` : ''}`
+    : opt.type === 'defence' ? `${R.beta[opt.enemy].label} attack${opt.evasive ? ', evasive action' : ''}`
+    : opt.type === 'initiative' ? 'Initiative' : `Dice: ${String(opt.dice).replace(/\s/g, '')}`;
+  const n = (doc.rounds || []).reduce((m, x) => Math.max(m, x.n || 0), 0) + 1;
+  return { id: newId('rnd'), n, at: nowIso(), type: opt.type, title: (opt.label || '').trim() || what, what, mod: opt.mod, situation: conSituation(doc), results };
+}
+
+/* ---------------------------------------------------------------- the round as text (Discord markdown) */
+function conRoundText(doc, rd, withMentions) {
+  const icon_ = r => ({ pass: '✅', crit: '🌟', fail: '❌', fumble: '💥', hit: '🎯', miss: '⭕', evaded: '🛡️', struck: '⚠️', down: '☠️', na: '➖', clean: '✅', made: '✅', shaky: '⚠️', failed: '❌', crashed: '💥' })[r.outcome] || '🎲';
+  const lines = [`**${doc.name} · Round ${rd.n}: ${rd.title}**`, `-# ${rd.situation}${rd.mod ? ` · GM modifier ${conSigned(rd.mod)}` : ''}`];
+  rd.results.forEach(r => {
+    const who = withMentions && r.mention ? `<@${r.mention}> **${r.name}**` : `**${r.name}**`;
+    const tag = r.outcome === 'rank' || r.outcome === 'total' ? `#${r.rank} · **${r.total}**` : `${(CON_OUT[r.outcome] || ['', ''])[0]}${r.note ? ` · ${r.note}` : ''}`;
+    lines.push(`${r.outcome === 'rank' || r.outcome === 'total' ? `\`${String(r.rank).padStart(2)}\`` : icon_(r)} ${who} · ${r.roll} · ${tag}`);
+  });
+  return lines.join('\n').slice(0, 1990);
+}
+const conMentions = (doc, ids) => doc.roster.filter(e => e.on && (!ids || ids.indexOf(e.pid) !== -1)).map(e => conMention(get('pilots', e.pid))).filter(Boolean);
+
+/* ---------------------------------------------------------------- the round as a small image */
+async function conRoundImage(doc, rd) {
+  try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (e) { /* draw with fallbacks */ }
+  const C = { bg: '#0f1b26', band: '#14273a', line: '#24394c', text: '#e8eef3', muted: '#93a4b3', ok: '#6cc58a', bad: '#ef7a6a', warn: '#e2b04a', accent: '#7fb4de' };
+  const F = { cond: '"Rajdhani", "Arial Narrow", "Segoe UI", sans-serif', body: '"Inter", "Segoe UI", system-ui, sans-serif', mono: '"IBM Plex Mono", Consolas, "Liberation Mono", monospace' };
+  const W = 760, pad = 24, headH = 104, footH = 34, k = 2;
+  /* lay the rows out first: a long note (a manoeuvre's damage, say) wraps onto a second line */
+  const mx = document.createElement('canvas').getContext('2d');
+  const fitW = (c, s, w) => { s = String(s); if (c.measureText(s).width <= w) return s; while (s.length > 1 && c.measureText(s + '…').width > w) s = s.slice(0, -1); return s + '…'; };
+  const wrap2 = (c, s, w) => { const words = String(s || '').split(' '); let a = ''; while (words.length && c.measureText((a ? a + ' ' : '') + words[0]).width <= w) a += (a ? ' ' : '') + words.shift();
+    if (!a && words.length) return [fitW(c, words.join(' '), w)]; return words.length ? [a, fitW(c, words.join(' '), w)] : [a]; };
+  const pillOf = r => (r.outcome === 'rank' || r.outcome === 'total' ? String(r.total) : (CON_OUT[r.outcome] || [''])[0]);
+  const lay = rd.results.map(r => { mx.font = `700 13px ${F.cond}`; const pw = Math.max(64, mx.measureText(pillOf(r)).width + 22), room = W - pad - pw - 236 - 14;
+    mx.font = `500 12px ${F.body}`; const lines = wrap2(mx, r.note || '', room); return { pw, room, lines, h: lines.length > 1 ? 62 : 46 }; });
+  const H = headH + (lay.length ? lay.reduce((t, l) => t + l.h, 0) : 46) + footH;
+  const cv = document.createElement('canvas'); cv.width = W * k; cv.height = H * k;
+  const x = cv.getContext('2d'); x.scale(k, k);
+  const fit = (s, w) => fitW(x, s, w);
+  x.fillStyle = C.bg; x.fillRect(0, 0, W, H);
+  x.fillStyle = C.band; x.fillRect(0, 0, W, headH - 12);
+  x.fillStyle = C.accent; x.fillRect(0, 0, 4, headH - 12);
+  x.textBaseline = 'alphabetic';
+  x.fillStyle = C.muted; x.font = `600 12px ${F.cond}`; x.fillText(fit(`${BRAND.code} · COMBAT CONSOLE · ${doc.kind === 'operation' ? 'OPERATION' : 'TRAINING'} · ROUND ${rd.n}`, W - pad * 2), pad, 24);
+  x.fillStyle = C.text; x.font = `700 24px ${F.cond}`; x.fillText(fit(`${rd.title}`, W - pad * 2), pad, 52);
+  x.fillStyle = C.muted; x.font = `500 13px ${F.body}`; x.fillText(fit(`${doc.name} · ${rd.situation}${rd.mod ? ` · GM ${conSigned(rd.mod)}` : ''}`, W - pad * 2), pad, 76);
+  if (!rd.results.length) { x.fillStyle = C.muted; x.font = `500 14px ${F.body}`; x.fillText('Nobody was able to roll.', pad, headH + 26); }
+  let y = headH;
+  rd.results.forEach((r, i) => {
+    const L = lay[i], [, tone] = CON_OUT[r.outcome] || ['', 'muted'], col = C[tone] || C.muted;
+    if (i) y += lay[i - 1].h;
+    if (i) { x.fillStyle = C.line; x.fillRect(pad, y, W - pad * 2, 1); }
+    x.fillStyle = C.text; x.font = `700 16px ${F.cond}`; x.fillText(fit((r.rank ? r.rank + '. ' : '') + r.name, 200), pad, y + 20);
+    x.fillStyle = C.muted; x.font = `500 11px ${F.body}`; x.fillText(fit(r.machine, 200), pad, y + 36);
+    const pill = pillOf(r), pw = L.pw, px = W - pad - pw, room = L.room;
+    x.fillStyle = C.text; x.font = `500 14px ${F.mono}`; x.fillText(fit(r.roll, room), 236, y + 20);
+    x.fillStyle = C.muted; x.font = `500 12px ${F.body}`; L.lines.forEach((t, j) => x.fillText(t, 236, y + 37 + j * 16));
+    x.font = `700 13px ${F.cond}`;
+    x.fillStyle = col + '26'; x.strokeStyle = col; x.lineWidth = 1.2;
+    x.beginPath(); if (x.roundRect) x.roundRect(px, y + 11, pw, 24, 12); else x.rect(px, y + 11, pw, 24); x.fill(); x.stroke();
+    x.fillStyle = col; x.textAlign = 'center'; x.fillText(pill, px + pw / 2, y + 28); x.textAlign = 'left';
+  });
+  x.fillStyle = C.line; x.fillRect(0, H - footH, W, 1);
+  x.fillStyle = C.muted; x.font = `500 11px ${F.body}`;
+  x.fillText(fit(`${new Date(rd.at).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })} · campaign date ${fmtCampaign(campaignDate())}`, W - pad * 2 - 120), pad, H - 13);
+  x.textAlign = 'right'; x.fillText('Simulation', W - pad, H - 13); x.textAlign = 'left';
+  return new Promise((ok, no) => cv.toBlob(b => (b ? ok(b) : no(new Error('The image couldn’t be drawn.'))), 'image/png'));
+}
+const conFile = (doc, rd) => `${slugOf(doc.name)}-round-${rd.n}-${slugOf(rd.what)}.png`;
+
+/* ---------------------------------------------------------------- Command Authority's console */
+route('console', 'Combat Console', function () {
+  const doc = S.ui.conId && conDoc(S.ui.conId);
+  if (doc) return conPage(doc);
+  const ds = list('consoles').filter(d => !d.library).sort((a, b) => (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || ''));
+  return `<div class="page-head"><div><p class="kicker">OPERATIONS DIVISION · COMMAND AUTHORITY</p><h1>Combat Console</h1>
+      <p>Roll for a whole flight at once: checks, attacks and damage, BETA attacks, initiative and dice. Share each round as an image or text, or post it to Discord. Nothing here changes TSF or personnel records.</p></div>
+    <div class="btn-row"><button class="btn" data-act="con-new" data-kind="training">${icon('plus', 14)} Training session</button><button class="btn primary" data-act="con-new" data-kind="operation">${icon('plus', 14)} Operation session</button></div></div>
+    ${ds.length ? `<div class="scroll-x"><table class="data"><thead><tr><th>Session</th><th>Type</th><th class="num">Eishi</th><th class="num">Rounds</th><th>Last used</th><th>Status</th></tr></thead><tbody>
+      ${ds.map(d => `<tr class="click" data-act="con-open" data-id="${esc(d.id)}"><td><b>${esc(d.name)}</b>${d.missionId && get('missions', d.missionId) ? `<br><span class="small muted">${esc(get('missions', d.missionId).name)}</span>` : ''}</td>
+        <td>${d.kind === 'operation' ? 'Operation' : 'Training'}</td><td class="num">${(d.roster || []).length}</td><td class="num">${(d.rounds || []).length}</td><td>${fmtDT(d.updatedAt || d.createdAt)}</td>
+        <td>${chip(d.status === 'closed' ? 'completed' : 'pending', d.status === 'closed' ? 'Closed' : 'Open')}</td></tr>`).join('')}</tbody></table></div>`
+      : '<div class="empty">No sessions yet. Start a training or operation session to begin rolling.</div>'}`;
+}, { gm: true });
+ROUTE_DEPT.console = 'OPS'; ROUTES.console.dept = 'OPS';
+{ const g = CA_GROUPS.find(x => x[0] === 'ops'); if (g && !g[3].some(x => x[0] === 'console')) g[3].splice(2, 0, ['console', 'dice', 'Combat Console']); }
+{ const t = MOD_TOOLS.find(x => x[0] === 'sessions'); if (t && t[2].indexOf('console') === -1) t[2].push('console'); }
+
+ACTIONS['con-open'] = d => { S.ui.conId = d.id; S.ui.con = null; if (S.route !== 'console') go('console'); else render(); };
+ACTIONS['con-back'] = () => { S.ui.conId = null; render(); };
+ACTIONS['con-new'] = d => {
+  S.ui.form.connew = { kind: d.kind || 'training', name: '', source: d.mission ? 'mission' : '', missionId: d.mission || '', unitId: '', courseId: '' };
+  openDrawer('console-new');
+};
+DRAWERS_REG('console-new', function () {
+  const f = S.ui.form.connew, P = 'ui/form/connew', ms = list('missions').filter(m => m.status !== 'complete' && m.status !== 'cancelled').sort((a, b) => a.name.localeCompare(b.name));
+  const units = activeUnits().sort((a, b) => a.name.localeCompare(b.name)), courses = list('courses').filter(c => c.status !== 'complete');
+  return `<header><div><p class="kicker">COMBAT CONSOLE</p><h2>New ${f.kind === 'operation' ? 'operation' : 'training'} session</h2></div><button class="btn ghost" data-act="close-drawer" aria-label="Close">${icon('x')}</button></header>
+    <div class="body"><div class="form-grid">
+      <label class="field">Type${sel('cn-kind', P + '/kind', f.kind, [['training', 'Training'], ['operation', 'Operation']])}</label>
+      <label class="field">Name${txt('cn-name', P + '/name', f.name, f.kind === 'operation' ? 'e.g. Hollow Lantern: Tsushima landing' : 'e.g. Kure range day: evasive drills')}</label>
+      <label class="field">Start with${sel('cn-src', P + '/source', f.source, [['mission', 'The eishi on a mission'], ['unit', 'A unit (and the units under it)'], ['course', 'A training course']], 'Nobody yet (add them next)')}</label>
+      ${f.source === 'mission' ? `<label class="field">Mission${sel('cn-m', P + '/missionId', f.missionId, ms.map(m => [m.id, m.name]), 'Choose')}</label>` : ''}
+      ${f.source === 'unit' ? `<label class="field">Unit${sel('cn-u', P + '/unitId', f.unitId, units.map(u => [u.id, u.name]), 'Choose')}</label>` : ''}
+      ${f.source === 'course' ? `<label class="field">Course${sel('cn-c', P + '/courseId', f.courseId, courses.map(c => [c.id, c.title]), 'Choose')}</label>` : ''}
+    </div><p class="small muted">You can add and remove eishi, and change machines, at any time.</p></div>
+    <footer><button class="btn primary" data-act="con-create">Start session</button></footer>`;
+});
+function conPeopleFrom(src) {
+  if (src.source === 'mission' && src.missionId) { const m = get('missions', src.missionId); return m ? (m.assignments || []).filter(a => a.pilotId).map(a => [a.pilotId, a.tsfId || null]) : []; }
+  if (src.source === 'unit' && src.unitId) return unitPersonnel(src.unitId, true).filter(p => p.status === 'active').map(p => [p.id, null]);
+  if (src.source === 'course' && src.courseId) { const c = get('courses', src.courseId); return c ? (c.instructorIds || []).concat(c.traineeIds || []).map(id => [id, null]) : []; }
+  return [];
+}
+ACTIONS['con-create'] = () => {
+  const f = S.ui.form.connew, m = f.source === 'mission' && get('missions', f.missionId), z = m && get('zones', m.zoneId);
+  const name = f.name.trim() || (m ? `${m.name} · console` : `${f.kind === 'operation' ? 'Operation' : 'Training'} · ${fmtCampaign(campaignDate())}`);
+  const seen = new Set(), roster = conPeopleFrom(f).filter(([pid]) => !seen.has(pid) && seen.add(pid)).map(([pid, tsfId]) => conEntry(pid, tsfId));
+  const id = newId('con'), doc = { id, name, kind: f.kind, missionId: m ? m.id : null, status: 'open', createdAt: nowIso(), roster, rounds: [],
+    conditions: { terrain: z ? (ZONE_TERRAIN[z.type] || 'open') : 'open', weather: 'clear', visibility: 'day', range: 'medium', enemy: 'soldier' } };
+  run(async () => { await conSave(doc); S.ui.form.connew = null; S.ui.drawer = null; S.ui.conId = id; S.ui.con = null; }, 'Session started.');
+};
+
+function conForm() { return S.ui.con || (S.ui.con = { type: 'check', check: 'manoeuvre', man: 'm-tight', speed: 'combat', spacing: 'standard', weapon: 'best', evasive: false, mod: 0, dice: '2d6', label: '', addPilot: '', addMission: '', addUnit: '', addCourse: '' }); }
+function conPage(doc) {
+  const f = conForm(), R = combatRules(), c = doc.conditions || {}, P = 'ui/con', ds = S.discordState || {}, gm = S.isGm && !S.readOnly;
+  /* check Discord once: a site with no webhook set up must not keep asking on every redraw */
+  if (S.isGm && !S.discordState) ensureDiscord();
+  const on = doc.roster.filter(e => e.on && e.status !== 'down' && get('pilots', e.pid));
+  const opt = (k, map) => Object.keys(map).map(x => [x, map[x].label]);
+  const situation = `<section class="plate"><h2>Situation</h2><div class="form-grid">
+      <label class="field">Terrain<select id="cs-ter" data-change="con-cond" data-k="terrain">${opt('terrain', R.terrain).map(([v, l]) => `<option value="${v}" ${c.terrain === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+      <label class="field">Weather<select id="cs-wea" data-change="con-cond" data-k="weather">${opt('weather', R.weather).map(([v, l]) => `<option value="${v}" ${c.weather === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+      <label class="field">Visibility<select id="cs-vis" data-change="con-cond" data-k="visibility">${opt('visibility', R.visibility).map(([v, l]) => `<option value="${v}" ${c.visibility === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+      <label class="field">Range<select id="cs-rng" data-change="con-cond" data-k="range">${CombatEngine.RANGES.map(v => `<option value="${v}" ${c.range === v ? 'selected' : ''}>${esc(v[0].toUpperCase() + v.slice(1))}</option>`).join('')}</select></label>
+      <label class="field">Opposing BETA<select id="cs-en" data-change="con-cond" data-k="enemy">${opt('beta', R.beta).map(([v, l]) => `<option value="${v}" ${c.enemy === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+    </div><p class="small muted" style="margin:6px 0 0">Applies to every roll from now on. Attacks are against, and BETA attacks come from, the opposing class.</p></section>`;
+  const machines = e => conMachines(e.pid), people = list('pilots').filter(p => p.status === 'active' && !doc.roster.some(e => e.pid === p.id)).sort((a, b) => pilotLabel(a).localeCompare(pilotLabel(b)));
+  const roster = `<section class="plate"><div class="record-head"><h2>Eishi (${on.length} rolling)</h2>
+      <div class="btn-row"><button class="btn ghost" data-act="con-mentions" ${conMentions(doc).length ? '' : 'disabled'} title="Copy Discord mentions for everyone ticked">Copy mentions</button><button class="btn ghost" data-act="con-reset">Reset damage</button></div></div>
+    ${doc.roster.length ? `<div class="scroll-x"><table class="data con-roster"><thead><tr><th><span class="sr-only">Rolling</span></th><th>Eishi</th><th>Machine</th><th>Condition</th><th>Discord</th><th>Modifier</th><th><span class="sr-only">Remove</span></th></tr></thead><tbody>
+      ${doc.roster.map((e, i) => { const p = get('pilots', e.pid); if (!p) return ''; const cond = conCondition(e), ms = machines(e);
+        return `<tr class="${e.on ? '' : 'off'} ${e.status === 'down' ? 'down' : ''}"><td><input type="checkbox" id="cr-on-${i}" data-act="con-on" data-i="${i}" ${e.on ? 'checked' : ''} aria-label="${esc(p.callsign || p.fullName)} rolls"></td>
+          <td><span class="con-who">${avatarHtml(p, 28)}<span><b>${esc(p.callsign || p.fullName)}</b><br><span class="small muted">${esc(p.fullName)}</span></span></span></td>
+          <td>${ms.length ? `<label><span class="sr-only">Machine for ${esc(p.callsign || p.fullName)}</span><select id="cr-t-${i}" data-change="con-tsf" data-i="${i}">${ms.map(t => `<option value="${t.id}" ${e.tsfId === t.id ? 'selected' : ''}>${esc(tsfLabel(t) + ' · ' + t.serial)}</option>`).join('')}<option value="" ${!e.tsfId ? 'selected' : ''}>On foot (no machine)</option></select></label>` : '<span class="small muted">No machine</span>'}</td>
+          <td>${e.status === 'down' ? `<span class="chip bad">${e.pilotOutcome === 'kia' ? 'KIA' : 'EJECTED'}</span>` : cond ? `<span class="small ${cond.worst.v < 40 ? 'bad-text' : cond.worst.v < 70 ? 'warn-text' : ''}">${cond.worst.v === 100 ? 'Undamaged' : `${esc(cond.worst.c.label)} ${cond.worst.v}%`}</span>` : '–'}</td>
+          <td>${conMention(p) ? '<span class="small ok-text">Can ping</span>' : `<span class="small muted" title="Add their Discord user ID in Personnel Administration to ping them">${p.discord ? '@' + esc(String(p.discord).replace(/^@/, '')) : 'No ID'}</span>`}</td>
+          <td><label><span class="sr-only">Modifier for ${esc(p.callsign || p.fullName)}</span><input type="number" class="con-mod" id="cr-m-${i}" data-change="con-mod" data-i="${i}" value="${e.mod || 0}" step="5"></label></td>
+          <td><button class="btn ghost" data-act="con-remove" data-i="${i}" aria-label="Remove ${esc(p.callsign || p.fullName)}">${icon('x', 14)}</button></td></tr>`; }).join('')}</tbody></table></div>` : '<p class="small muted">Nobody yet. Add eishi below.</p>'}
+    <div class="con-add">
+      <label class="field">Add an eishi<select id="ca-p" data-change="con-add" data-src="pilot"><option value="">Choose</option>${people.map(p => `<option value="${p.id}">${esc(pilotLabel(p))}</option>`).join('')}</select></label>
+      <label class="field">Add a mission’s eishi<select id="ca-m" data-change="con-add" data-src="mission"><option value="">Choose</option>${list('missions').filter(m => m.status !== 'complete' && m.status !== 'cancelled').map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label>
+      <label class="field">Add a unit<select id="ca-u" data-change="con-add" data-src="unit"><option value="">Choose</option>${activeUnits().sort((a, b) => a.name.localeCompare(b.name)).map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select></label>
+      <label class="field">Add a course<select id="ca-c" data-change="con-add" data-src="course"><option value="">Choose</option>${list('courses').filter(x => x.status !== 'complete').map(x => `<option value="${x.id}">${esc(x.title)}</option>`).join('')}</select></label>
+    </div></section>`;
+  const mlist = conManList(), mv = conManGet(f.man) || mlist[0] || null; if (mv) f.man = mv.id;
+  const tab = f.type, opts = tab === 'check' ? `<label class="field">Check${sel('cf-check', P + '/check', f.check, CON_CHECKS.map(x => [x[0], x[1]]))}</label>`
+    : tab === 'man' ? conManOptions(f, mv, mlist, gm)
+    : tab === 'attack' ? `<label class="field">Weapon${sel('cf-w', P + '/weapon', f.weapon, [['best', 'Best for the range'], ['ranged', 'Ranged weapons'], ['melee', 'Melee weapons']])}</label>`
+    : tab === 'defence' ? `<label class="field"><span><input type="checkbox" id="cf-ev" data-act="toggle-bool" data-path="ui/con/evasive" ${f.evasive ? 'checked' : ''}> Evasive action (harder to hit)</span></label>`
+    : tab === 'dice' ? `<label class="field">Dice${txt('cf-dice', P + '/dice', f.dice, 'e.g. 2d6+1')}</label>` : '';
+  const rollBox = `<section class="plate con-rollbox"><h2>Roll</h2>${tabsHtml('ui/con/type', tab, CON_TYPES)}
+    <div class="form-grid">${opts}
+      <label class="field">GM modifier (everyone)<input type="number" id="cf-mod" data-bind="${P}/mod" data-type="number" data-norender value="${Number(f.mod) || 0}" step="5"></label>
+      <label class="field wide">Title for this round (optional)${txt('cf-label', P + '/label', f.label, 'e.g. Breaking through the Tsushima laser screen')}</label></div>
+    <p class="small muted" style="margin:6px 0 10px">${conHelp(tab, R, c)}</p>
+    <button class="btn primary" data-act="con-roll" ${on.length && doc.status !== 'closed' && gm && (tab !== 'man' || mv) ? '' : 'disabled'}>${icon('dice', 16)} Roll for ${on.length} eishi</button>
+    ${doc.status === 'closed' ? '<span class="small muted" style="margin-left:8px">This session is closed. Reopen it to roll.</span>' : ''}</section>`;
+  const dReady = S.isGm && ds.status === 'ready', chan = S.ui.conChannel || discordSettings().consoleChannel || (ds.channels || [])[0];
+  const share = `<div class="con-share small">${dReady ? `<label>Discord channel <select id="cd-ch" data-change="con-channel">${ds.channels.map(x => `<option value="${esc(x)}" ${chan === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
+      <label><input type="checkbox" data-act="toggle-bool" data-path="ui/conPing" ${S.ui.conPing !== false ? 'checked' : ''}> Mention the eishi</label>` : `<span class="muted">${ds.status === 'loading' ? 'Checking Discord…' : 'Copy each round as an image or text and paste it into Discord.'}</span>`}</div>`;
+  const rounds = (doc.rounds || []).slice().reverse();
+  const log = `<section class="plate"><div class="record-head"><h2>Rounds</h2>${share}</div>
+    ${rounds.length ? rounds.map(rd => conRoundHtml(doc, rd, dReady)).join('') : '<p class="small muted">No rolls yet.</p>'}</section>`;
+  return `<div class="page-head"><div><p class="kicker">OPERATIONS DIVISION · COMBAT CONSOLE · ${doc.kind === 'operation' ? 'OPERATION' : 'TRAINING'}</p><h1>${esc(doc.name)}</h1>
+      <p>${doc.missionId && get('missions', doc.missionId) ? esc(get('missions', doc.missionId).name) + ' · ' : ''}A simulation: rolls here never change TSF, personnel or mission records.</p></div>
+    <div class="btn-row"><button class="btn ghost" data-act="con-back">All sessions</button><button class="btn ghost" data-act="con-rename">Rename</button>
+      <button class="btn" data-act="con-status">${doc.status === 'closed' ? 'Reopen' : 'Close session'}</button><button class="btn ghost" data-act="con-delete">Delete</button></div></div>
+    <div class="con-grid"><div class="con-side">${situation}${rollBox}</div><div class="con-main">${roster}${log}</div></div>`;
+}
+function conManOptions(f, mv, mlist, gm) {
+  const P = 'ui/con', groups = CON_MAN_CATS.map(([k, l]) => [l, mlist.filter(m => (m.cat || 'custom') === k || (k === 'custom' && !CON_MAN_CATS.some(x => x[0] === m.cat)))]).filter(g => g[1].length);
+  const tools = gm ? `<div class="btn-row">${mv ? `<button class="btn ghost" data-act="con-man-edit" data-id="${esc(mv.id)}">Edit</button>` : ''}<button class="btn ghost" data-act="con-man-new">${icon('plus', 14)} New manoeuvre</button><button class="btn ghost" data-act="con-man-lib">Library</button></div>` : '';
+  if (!mv) return `<div class="field wide"><p class="small muted">There are no manoeuvres in the library.</p>${tools}</div>`;
+  return `<label class="field wide">Manoeuvre<select id="cf-man" data-bind="${P}/man">${groups.map(([l, ms]) => `<optgroup label="${esc(l)}">${ms.map(m => `<option value="${esc(m.id)}" ${m.id === mv.id ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</optgroup>`).join('')}</select></label>
+    <label class="field">Speed${sel('cf-speed', P + '/speed', f.speed, Object.keys(CON_SPEED).map(k => [k, `${CON_SPEED[k][0]}${CON_SPEED[k][1] ? ' (' + conSigned(CON_SPEED[k][1]) + ')' : ''}`]))}</label>
+    ${mv.formation ? `<label class="field">Spacing${sel('cf-gap', P + '/spacing', f.spacing, Object.keys(CON_SPACING).map(k => [k, `${CON_SPACING[k][0]}${CON_SPACING[k][1] ? ' (' + conSigned(CON_SPACING[k][1]) + ')' : ''}`]))}</label>` : '<span></span>'}
+    <div class="field wide con-man-card">${mv.desc ? `<p class="small" style="margin:0 0 6px">${esc(mv.desc)}</p>` : ''}
+      <ol class="con-stages">${mv.stages.map(s => `<li><b>${esc(s.name)}</b> <span class="small muted">${esc(conSkillName(s.skill))} · ${esc(conDiffName(s.diff))}${s.diff ? ' (' + conSigned(s.diff) + ')' : ''}</span></li>`).join('')}</ol>
+      <p class="small muted" style="margin:6px 0 0">${esc(conFailText(mv))}</p>${tools}</div>`;
+}
+function conFailText(m) {
+  const f = m.fail || { part: 'none' }, part = (CON_PARTS.find(p => p[0] === f.part) || ['', ''])[1].toLowerCase();
+  const bits = [f.part === 'none' || !f.max ? 'Failing does no damage' : `Failing damages the ${part} (${f.min}–${f.max}%, more at full boost, double on a crash)`];
+  if (m.failText) bits.push(m.failText);
+  if (m.collide) bits.push('a crash, or a failure at tight spacing, hits the next wingmate');
+  if (m.env === false) bits.push('terrain and weather don’t count');
+  return bits.join('. ').replace(/^./, x => x.toUpperCase()) + '.';
+}
+function conHelp(tab, R, c) {
+  const e = R.beta[c.enemy || 'soldier'] || {};
+  return tab === 'check' ? 'A d100 against the average of the pilot’s attribute and the matching TSF statistic, plus conditions, specialisation and modifiers. 1–5 is a critical success, 96–100 a fumble.'
+    : tab === 'attack' ? `Each eishi fires their best weapon for ${c.range || 'medium'} range at ${esc(e.label || 'the BETA')}: one d100 per shot against the same hit chance as engagements, with damage per hit after armour.`
+    : tab === 'defence' ? `${esc(e.label || 'The BETA')} attacks each eishi once. A hit strikes a component and lowers its condition in this session; losing the torso means an ejection roll.`
+    : tab === 'man' ? 'Each stage is a d100 against the pilot and machine’s skill, its difficulty, terrain and weather, speed, spacing and any damage to the machine. 20 or more under is clean, a miss by 10 or less scrapes through (minor damage, −10 to the next stage), worse fails and stops the run. 1–5 is flawless (+10 to the next stage), 96–100 a crash (double damage).'
+    : tab === 'initiative' ? 'd20 plus tactical awareness ÷ 10 and modifiers, highest first.'
+    : 'The same dice for everyone, highest first. Each eishi’s modifier is added.';
+}
+function conRoundHtml(doc, rd, dReady) {
+  return `<article class="con-round"><div class="con-round-head"><div><b>Round ${rd.n}: ${esc(rd.title)}</b><br><span class="small muted">${fmtDT(rd.at)} · ${esc(rd.situation)}${rd.mod ? ` · GM ${conSigned(rd.mod)}` : ''}</span></div>
+      <div class="btn-row"><button class="btn" data-act="con-copy-img" data-r="${rd.id}">${icon('image', 14)} Copy image</button><button class="btn ghost" data-act="con-dl" data-r="${rd.id}">${icon('download', 14)} PNG</button>
+        <button class="btn ghost" data-act="con-copy-text" data-r="${rd.id}">Copy text</button>${dReady ? `<button class="btn ghost" data-act="con-post" data-r="${rd.id}">Post to Discord</button>` : ''}
+        <button class="btn ghost" data-act="con-del-round" data-r="${rd.id}" aria-label="Delete round ${rd.n}">${icon('x', 14)}</button></div></div>
+    <div class="scroll-x"><table class="data con-results"><tbody>${rd.results.length ? rd.results.map(r => { const [word, tone] = CON_OUT[r.outcome] || ['', 'muted'];
+      return `<tr><td><b>${r.rank ? r.rank + '. ' : ''}${esc(r.name)}</b><br><span class="small muted">${esc(r.machine)}</span></td><td class="mono">${esc(r.roll)}</td>
+        <td><span class="chip ${tone === 'accent' ? '' : tone}">${esc(r.outcome === 'rank' || r.outcome === 'total' ? String(r.total) : word)}</span></td><td class="small">${esc(r.note || '')}${r.why && r.why.length ? `<details><summary>Why</summary>${r.why.map(esc).join('<br>')}</details>` : r.parts && r.parts.length ? `<details><summary>Why</summary>${esc(partsText(r.parts))}</details>` : ''}</td></tr>`; }).join('')
+      : '<tr><td class="small muted">Nobody was able to roll.</td></tr>'}</tbody></table></div></article>`;
+}
+
+/* ---------------------------------------------------------------- changes */
+const conRun = (fn, msg) => { const doc = clone(conDoc(S.ui.conId)); if (!doc) return; run(async () => { if (fn(doc) !== false) await conSave(doc); }, msg); };
+CHANGES['con-cond'] = (v, d) => conRun(doc => { doc.conditions = Object.assign({}, doc.conditions, { [d.k]: v }); });
+CHANGES['con-tsf'] = (v, d) => conRun(doc => { const e = doc.roster[Number(d.i)], t = v && get('tsfs', v); e.tsfId = t ? t.id : null; e.comps = t ? clone(t.components || {}) : {}; e.status = 'active'; e.pilotOutcome = null; });
+CHANGES['con-mod'] = (v, d) => conRun(doc => { doc.roster[Number(d.i)].mod = Math.max(-50, Math.min(50, Math.round(Number(v) || 0))); });
+ACTIONS['con-on'] = (d, el) => conRun(doc => { doc.roster[Number(d.i)].on = !!el.checked; });
+ACTIONS['con-remove'] = d => conRun(doc => { doc.roster.splice(Number(d.i), 1); });
+CHANGES['con-add'] = (v, d) => { if (!v) return; conRun(doc => {
+  const add = d.src === 'pilot' ? [[v, null]] : conPeopleFrom({ source: d.src, missionId: v, unitId: v, courseId: v });
+  const fresh = add.filter(([pid]) => get('pilots', pid) && !doc.roster.some(e => e.pid === pid));
+  if (!fresh.length) { toast('Everyone there is already in the session.'); return false; }
+  fresh.forEach(([pid, tsfId]) => doc.roster.push(conEntry(pid, tsfId)));
+}, null); };
+ACTIONS['con-reset'] = () => askConfirm('Restore every machine to its real condition and bring back anyone shot down?', 'Reset', () => conRun(doc => {
+  doc.roster.forEach(e => { const t = e.tsfId && get('tsfs', e.tsfId); e.comps = t ? clone(t.components || {}) : {}; e.status = 'active'; e.pilotOutcome = null; });
+}, 'Damage reset.'));
+ACTIONS['con-roll'] = () => {
+  const doc = clone(conDoc(S.ui.conId)), f = conForm(); if (!doc) return;
+  if (f.type === 'dice' && !CON_DICE.test(String(f.dice || ''))) { toast('Write the dice like 2d6, 1d20+2 or 3d10-1.', true); return; }
+  const rd = conRoll(doc, f);
+  doc.rounds = (doc.rounds || []).concat([rd]).slice(-80);
+  f.label = '';
+  run(async () => { await conSave(doc); }, null);
+};
+ACTIONS['con-del-round'] = d => askConfirm('Delete this round?', 'Delete', () => conRun(doc => { doc.rounds = (doc.rounds || []).filter(r => r.id !== d.r); }, 'Round deleted.'), true);
+ACTIONS['con-status'] = () => conRun(doc => { doc.status = doc.status === 'closed' ? 'open' : 'closed'; });
+ACTIONS['con-rename'] = () => { const doc = conDoc(S.ui.conId); S.ui.form.conren = { name: doc.name }; openDrawer('console-rename'); };
+DRAWERS_REG('console-rename', () => `<header><div><p class="kicker">COMBAT CONSOLE</p><h2>Rename session</h2></div><button class="btn ghost" data-act="close-drawer" aria-label="Close">${icon('x')}</button></header>
+  <div class="body"><label class="field">Name${txt('cr-name', 'ui/form/conren/name', S.ui.form.conren.name)}</label></div><footer><button class="btn primary" data-act="con-rename-save">Save</button></footer>`);
+ACTIONS['con-rename-save'] = () => { const n = (S.ui.form.conren.name || '').trim(); if (!n) { toast('Give it a name.', true); return; } S.ui.drawer = null; conRun(doc => { doc.name = n; }, 'Renamed.'); };
+ACTIONS['con-delete'] = () => askConfirm('Delete this session and all its rounds?', 'Delete', () => run(async () => { await Data.remove('consoles', S.ui.conId); S.ui.conId = null; }, 'Session deleted.'), true);
+CHANGES['con-channel'] = v => { S.ui.conChannel = v; const cfg = discordSettings(); if (cfg.consoleChannel !== v) { const next = Object.assign({}, cfg, { consoleChannel: v }); delete next.id; Data.put('settings', 'discord', next).catch(() => {}); } };
+
+/* ---------------------------------------------------------------- sharing a round */
+const conRound = id => { const doc = conDoc(S.ui.conId); return doc ? [doc, (doc.rounds || []).find(r => r.id === id)] : [null, null]; };
+async function conSaveImage(doc, rd, blob) {
+  const name = conFile(doc, rd);
+  if (S.downloads) await S.downloads.save({ filename: name, data: blob || await conRoundImage(doc, rd) });
+  else { const b = blob || await conRoundImage(doc, rd), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); }
+  return name;
+}
+ACTIONS['con-copy-img'] = d => {
+  const [doc, rd] = conRound(d.r); if (!rd) return;
+  const blob = conRoundImage(doc, rd);
+  /* The clipboard item is created straight away, inside the click, which Safari requires. */
+  if (navigator.clipboard && window.ClipboardItem && window.isSecureContext) {
+    navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
+      .then(() => toast('Image copied. In Discord, press Ctrl+V (or ⌘V) to paste it.'))
+      .catch(() => blob.then(b => conSaveImage(doc, rd, b)).then(n => toast(`This browser won’t copy images, so it was saved as ${n}.`), () => toast('The image couldn’t be made.', true)));
+  } else blob.then(b => conSaveImage(doc, rd, b)).then(n => toast(`This browser won’t copy images, so it was saved as ${n}.`), () => toast('The image couldn’t be made.', true));
+};
+ACTIONS['con-dl'] = d => { const [doc, rd] = conRound(d.r); if (!rd) return; conSaveImage(doc, rd).then(n => toast(`${n} saved.`), e => { if (!e || e.code !== 'declined') toast('The image couldn’t be saved.', true); }); };
+function conCopyText(text, ok) {
+  const done = () => toast(ok);
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => conCopyFallback(text, done)); else conCopyFallback(text, done);
+}
+function conCopyFallback(text, done) {
+  const t = document.createElement('textarea'); t.value = text; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;left:-9999px'; document.body.appendChild(t); t.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch (e) { ok = false; } t.remove();
+  if (ok) done(); else { S.ui.form.concopy = text; openDrawer('console-copy'); }
+}
+DRAWERS_REG('console-copy', () => `<header><div><p class="kicker">COMBAT CONSOLE</p><h2>Copy this text</h2></div><button class="btn ghost" data-act="close-drawer" aria-label="Close">${icon('x')}</button></header>
+  <div class="body"><p class="small">This browser wouldn’t copy automatically. Select all and copy it, then paste it into Discord.</p><textarea id="cc-text" rows="12" readonly style="width:100%">${esc(S.ui.form.concopy || '')}</textarea></div>`);
+ACTIONS['con-copy-text'] = d => { const [doc, rd] = conRound(d.r); if (rd) conCopyText(conRoundText(doc, rd, true), 'Copied. Paste it into Discord: eishi with a Discord ID are mentioned.'); };
+ACTIONS['con-mentions'] = () => { const doc = conDoc(S.ui.conId), ids = conMentions(doc); if (ids.length) conCopyText(ids.map(x => `<@${x}>`).join(' '), `Copied ${plural(ids.length, 'mention')}. Paste them into Discord to call the eishi in.`); };
+ACTIONS['con-post'] = async d => {
+  const [doc, rd] = conRound(d.r), ds = S.discordState; if (!rd || !ds || ds.status !== 'ready') return;
+  const channel = S.ui.conChannel || discordSettings().consoleChannel || ds.channels[0], ping = S.ui.conPing !== false;
+  const ids = ping ? Array.from(new Set(rd.results.map(r => r.mention).filter(Boolean))) : [];
+  try {
+    const blob = await conRoundImage(doc, rd), name = conFile(doc, rd);
+    const content = (`🎲 **${doc.name} · Round ${rd.n}: ${rd.title}**` + (ids.length ? '\n' + ids.map(x => `<@${x}>`).join(' ') : '')).slice(0, 1990);
+    const embed = { color: colourInt(rootVar('--accent', '#3e6684')), image: { url: 'attachment://' + name }, footer: { text: `${BRAND.code} · Combat Console · ${doc.kind === 'operation' ? 'Operation' : 'Training'}` } };
+    await S.discordApi.post({ channel, payload: { content, username: BRAND.code, embeds: [embed], allowed_users: ids }, file: { blob, name } });
+    await Data.audit('discord.post', 'console', doc.id, `${doc.name} round ${rd.n} posted to Discord (${channel})`).catch(() => {});
+    toast(`Round ${rd.n} posted to Discord${ids.length > 10 ? '. Discord pings up to 10 eishi per post; the rest are named in the image' : ''}.`);
+  } catch (e) { toast((e && e.message) || 'Discord didn’t accept the post.', true); }
+};
+/* A mission's drawer offers the console for that mission. */
+const _missionDrawerCon = DRAWERS['mission-edit'];
+if (_missionDrawerCon) DRAWERS_REG('mission-edit', function () {
+  const html = _missionDrawerCon.apply(this, arguments), e = S.ui.edit;
+  if (!S.isGm || !e || e.isNew || !e.m || !get('missions', e.m.id)) return html;
+  return html.replace('<footer><div class="btn-row">', `<footer><div class="btn-row"><button class="btn" data-act="con-from-mission" data-id="${esc(e.m.id)}">${icon('dice', 16)} Combat console</button>`);
+});
+ACTIONS['con-from-mission'] = d => {
+  const existing = list('consoles').find(c => !c.library && c.missionId === d.id && c.status !== 'closed');
+  S.ui.drawer = null;
+  if (existing) { ACTIONS['con-open']({ id: existing.id }); return; }
+  if (S.route !== 'console') go('console');
+  ACTIONS['con-new']({ kind: 'operation', mission: d.id });
+};
+
+/* ---------------------------------------------------------------- the manoeuvre library (Command Authority edits it) */
+async function conLibSave(fn) {
+  const lib = clone(conLibrary()); lib.items = lib.items || []; lib.hidden = lib.hidden || [];
+  fn(lib); lib.library = true; lib.name = 'Manoeuvre library'; lib.id = CON_LIB;
+  await conSave(lib);
+}
+const conIsBuiltin = id => CON_MAN_BUILTIN.some(b => b.id === id);
+const conIsEdited = id => conIsBuiltin(id) && (conLibrary().items || []).some(m => m.id === id);
+const conNum = (id, path, value, min, max) => `<input type="number" id="${id}" data-bind="${path}" data-type="number" data-norender value="${value == null ? '' : value}" ${min != null ? `min="${min}"` : ''} ${max != null ? `max="${max}"` : ''}>`;
+const conText = (id, path, value, ph) => `<input type="text" id="${id}" data-bind="${path}" data-norender value="${esc(value == null ? '' : value)}" ${ph ? `placeholder="${esc(ph)}"` : ''}>`;
+const conPick = (id, path, value, opts, isNum) => `<select id="${id}" data-bind="${path}" ${isNum ? 'data-type="number"' : ''}>${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(value) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+
+ACTIONS['con-man-new'] = () => {
+  S.ui.form.conman = { id: newId('man'), isNew: true, cat: 'tricks', name: '', desc: '', env: true, formation: false, collide: false,
+    stages: [conStage('', 'manoeuvre', 0)], fail: { part: 'legs', min: 10, max: 20 }, failText: '' };
+  openDrawer('console-man');
+};
+ACTIONS['con-man-edit'] = d => {
+  const m = conManGet(d.id); if (!m) return;
+  S.ui.form.conman = Object.assign(clone(m), { isNew: false, fail: Object.assign({ part: 'none', min: 0, max: 0 }, clone(m.fail || {})) });
+  openDrawer('console-man');
+};
+ACTIONS['con-man-stage-add'] = () => { const f = S.ui.form.conman; if (f.stages.length < 6) f.stages.push(conStage('', 'manoeuvre', 0)); render(); };
+ACTIONS['con-man-stage-del'] = d => { const f = S.ui.form.conman; if (f.stages.length > 1) f.stages.splice(Number(d.i), 1); render(); };
+ACTIONS['con-man-stage-up'] = d => { const f = S.ui.form.conman, i = Number(d.i); if (i > 0) { const x = f.stages[i]; f.stages[i] = f.stages[i - 1]; f.stages[i - 1] = x; } render(); };
+DRAWERS_REG('console-man', function () {
+  const f = S.ui.form.conman, P = 'ui/form/conman', builtin = conIsBuiltin(f.id);
+  const skills = CON_CHECKS.map(x => [x[0], x[1]]), diffs = CON_DIFF.map(([v, l]) => [v, `${l}${v ? ' (' + conSigned(v) + ')' : ''}`]);
+  return `<header><div><p class="kicker">COMBAT CONSOLE · MANOEUVRE LIBRARY</p><h2>${f.isNew ? 'New manoeuvre' : 'Edit ' + esc(f.name || 'manoeuvre')}</h2>
+      ${builtin ? `<p>A built-in manoeuvre${conIsEdited(f.id) ? ', edited' : ''}. Your changes replace it; you can restore the original at any time.</p>` : ''}</div>
+      <button class="btn ghost" data-act="close-drawer" aria-label="Close">${icon('x')}</button></header>
+    <div class="body">
+      <section><div class="form-grid">
+        <label class="field">Name${conText('cm-name', P + '/name', f.name, 'e.g. Rolling dive through a hive gate')}</label>
+        <label class="field">Category${conPick('cm-cat', P + '/cat', f.cat, CON_MAN_CATS)}</label>
+        <label class="field wide">What it is (optional)${conText('cm-desc', P + '/desc', f.desc, 'One line the players will recognise')}</label>
+      </div>
+      <div class="checks" style="display:grid;gap:6px;margin-top:10px">
+        <label><input type="checkbox" id="cm-env" data-act="toggle-bool" data-path="${P}/env" ${f.env !== false ? 'checked' : ''}> Terrain and weather make it harder</label>
+        <label><input type="checkbox" id="cm-form" data-act="toggle-bool" data-path="${P}/formation" ${f.formation ? 'checked' : ''}> Flown in formation (the spacing you pick counts)</label>
+        <label><input type="checkbox" id="cm-col" data-act="toggle-bool" data-path="${P}/collide" ${f.collide ? 'checked' : ''}> Can collide with a wingmate</label>
+      </div></section>
+      <section><h3>Stages, rolled in order</h3>
+        <p class="small muted" style="margin-top:0">The run stops at the first stage that fails. A flawless stage gives +10 to the next; scraping through gives −10.</p>
+        ${f.stages.map((s, i) => `<div class="con-stage-row">
+          <span class="con-stage-n">${i + 1}</span>
+          <label class="field">Stage${conText('cm-s' + i, `${P}/stages/${i}/name`, s.name, i === 0 ? 'e.g. Entry' : 'e.g. Thread the gap')}</label>
+          <label class="field">Skill${conPick('cm-k' + i, `${P}/stages/${i}/skill`, s.skill, skills)}</label>
+          <label class="field">Difficulty${conPick('cm-d' + i, `${P}/stages/${i}/diff`, s.diff, CON_DIFF.some(([v]) => v === s.diff) ? diffs : diffs.concat([[s.diff, conDiffName(s.diff)]]), true)}</label>
+          <span class="btn-row con-stage-tools">${i ? `<button class="btn ghost" data-act="con-man-stage-up" data-i="${i}" aria-label="Move stage ${i + 1} up">↑</button>` : ''}${f.stages.length > 1 ? `<button class="btn ghost" data-act="con-man-stage-del" data-i="${i}" aria-label="Remove stage ${i + 1}">${icon('x', 14)}</button>` : ''}</span>
+        </div>`).join('')}
+        ${f.stages.length < 6 ? `<button class="btn ghost" data-act="con-man-stage-add">${icon('plus', 14)} Add a stage</button>` : ''}
+      </section>
+      <section><h3>If it goes wrong</h3><div class="form-grid">
+        <label class="field">Part damaged${conPick('cm-part', P + '/fail/part', f.fail.part, CON_PARTS)}</label>
+        ${f.fail.part !== 'none' ? `<label class="field">Damage, from and to (%)<span class="con-range">${conNum('cm-min', P + '/fail/min', f.fail.min, 0, 100)}<span class="muted">to</span>${conNum('cm-max', P + '/fail/max', f.fail.max, 0, 100)}</span></label>` : '<span></span>'}
+        <label class="field wide">What happens (optional)${conText('cm-ft', P + '/failText', f.failText, 'e.g. Out of position: −10 to their next roll')}</label>
+      </div><p class="small muted">Scraping through does half the damage. Full boost does half as much again, careful flying a quarter less, and a crash doubles it.</p></section>
+    </div>
+    <footer><div class="btn-row"><button class="btn primary" data-act="con-man-save">Save manoeuvre</button>
+      ${builtin && conIsEdited(f.id) ? '<button class="btn ghost" data-act="con-man-restore">Restore the original</button>' : ''}
+      ${!f.isNew ? `<button class="btn ghost" data-act="con-man-del">${builtin ? 'Hide it' : 'Delete'}</button>` : ''}
+      <button class="btn ghost" data-act="con-man-lib">Library</button></div></footer>`;
+});
+ACTIONS['con-man-save'] = () => {
+  const f = S.ui.form.conman, name = String(f.name || '').trim();
+  if (!name) { toast('Give the manoeuvre a name.', true); return; }
+  const clampN = (v, d) => { const n = Math.round(Number(v)); return isFinite(n) ? Math.max(0, Math.min(100, n)) : d; };
+  let min = clampN(f.fail.min, 0), max = clampN(f.fail.max, 0); if (min > max) { const t = min; min = max; max = t; }
+  const m = { id: f.id, cat: f.cat || 'custom', name, desc: String(f.desc || '').trim(), env: f.env !== false, formation: !!f.formation, collide: !!f.collide,
+    stages: f.stages.map((s, i) => ({ name: String(s.name || '').trim() || `Stage ${i + 1}`, skill: CON_CHECKS.some(x => x[0] === s.skill) ? s.skill : 'manoeuvre', diff: Math.max(-60, Math.min(40, Math.round(Number(s.diff) || 0))) })),
+    fail: f.fail.part === 'none' ? { part: 'none', min: 0, max: 0 } : { part: f.fail.part, min, max }, failText: String(f.failText || '').trim() };
+  run(async () => {
+    await conLibSave(lib => { lib.items = lib.items.filter(x => x.id !== m.id).concat([m]); lib.hidden = lib.hidden.filter(x => x !== m.id); });
+    conForm().man = m.id; conForm().type = 'man'; S.ui.form.conman = null; S.ui.drawer = null;
+  }, `${name} saved.`);
+};
+ACTIONS['con-man-restore'] = () => {
+  const id = S.ui.form.conman.id;
+  run(async () => { await conLibSave(lib => { lib.items = lib.items.filter(x => x.id !== id); }); S.ui.form.conman = null; S.ui.drawer = null; }, 'Original restored.');
+};
+ACTIONS['con-man-del'] = () => {
+  const f = S.ui.form.conman, builtin = conIsBuiltin(f.id);
+  askConfirm(builtin ? `Hide ${f.name}? You can bring it back from the library.` : `Delete ${f.name}?`, builtin ? 'Hide' : 'Delete', () => run(async () => {
+    await conLibSave(lib => { lib.items = lib.items.filter(x => x.id !== f.id); if (builtin && lib.hidden.indexOf(f.id) === -1) lib.hidden.push(f.id); });
+    if (conForm().man === f.id) conForm().man = ''; S.ui.form.conman = null; S.ui.drawer = null;
+  }, builtin ? 'Hidden.' : 'Deleted.'), !builtin);
+};
+ACTIONS['con-man-lib'] = () => { S.ui.form.conman = null; openDrawer('console-man-lib'); };
+ACTIONS['con-man-unhide'] = d => run(async () => { await conLibSave(lib => { lib.hidden = lib.hidden.filter(x => x !== d.id); }); }, 'Back in the library.');
+ACTIONS['con-man-use'] = d => { const f = conForm(); f.man = d.id; f.type = 'man'; S.ui.drawer = null; render(); };
+DRAWERS_REG('console-man-lib', function () {
+  const ms = conManList(), hidden = (conLibrary().hidden || []).map(id => CON_MAN_BUILTIN.find(b => b.id === id)).filter(Boolean);
+  const tag = m => !conIsBuiltin(m.id) ? '<span class="chip">Yours</span>' : conIsEdited(m.id) ? '<span class="chip warn">Edited</span>' : '';
+  return `<header><div><p class="kicker">COMBAT CONSOLE</p><h2>Manoeuvre library</h2><p>Every session uses this library. Edit a built-in manoeuvre or add your own.</p></div>
+      <button class="btn ghost" data-act="close-drawer" aria-label="Close">${icon('x')}</button></header>
+    <div class="body">${CON_MAN_CATS.map(([k, l]) => { const g = ms.filter(m => (m.cat || 'custom') === k || (k === 'custom' && !CON_MAN_CATS.some(x => x[0] === m.cat))); return g.length ? `<section><h3>${esc(l)}</h3>
+      <div class="scroll-x"><table class="data"><tbody>${g.map(m => `<tr><td><b>${esc(m.name)}</b> ${tag(m)}<br><span class="small muted">${m.stages.map(s => esc(s.name)).join(' → ')}</span></td>
+        <td class="num"><span class="btn-row"><button class="btn ghost" data-act="con-man-use" data-id="${esc(m.id)}">Use</button><button class="btn ghost" data-act="con-man-edit" data-id="${esc(m.id)}">Edit</button></span></td></tr>`).join('')}</tbody></table></div></section>` : ''; }).join('')}
+      ${hidden.length ? `<section><h3>Hidden</h3>${hidden.map(m => `<p class="small" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>${esc(m.name)}</span><button class="btn ghost" data-act="con-man-unhide" data-id="${esc(m.id)}">Bring it back</button></p>`).join('')}</section>` : ''}
+    </div>
+    <footer><button class="btn primary" data-act="con-man-new">${icon('plus', 14)} New manoeuvre</button></footer>`;
+});
+
+;
 /* start-up: every module has registered its routes, drawers and actions */
 'use strict';
 markGmRoutes();
