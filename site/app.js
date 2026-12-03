@@ -12724,6 +12724,108 @@ ROUTES.orbat.view = function () {
   const html = _orbatBoards.apply(this, arguments), panel = boardsPanelHtml();
   return panel ? html.replace('<div class="apr-stats">', panel + '<div class="apr-stats">') : html;
 };
+/* ---------------------------------------------------------------- bulk artwork upload (Artwork and BETA Fronts)
+   Choose a whole folder (subfolders included) or several images at once. Each image is matched to a TSF variant by
+   the id at the start of its name (var-f14-a__F-14_Tomcat.webp), else by its name against the variants' designations
+   and names. Nothing uploads until Command Authority has checked the list: each row can be pointed at another variant
+   or left out, and art already on a variant is replaced only where that's ticked. Files marked CHECK_ are left out
+   until ticked. */
+const BULK = { rows: [], busy: false, done: 0 };
+const bulkNorm = t => String(t || '').toLowerCase().replace(/\.(png|jpe?g|webp|gif)$/, '').replace(/^check_/, '').replace(/\bstandin\b/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+/* One image can name several variants, joined with '+': var-tornado-e+var-tornado-g__Tornado.png. */
+function bulkMatchAll(name) {
+  const base = String(name || '').replace(/^CHECK_/i, ''), head = base.split('__')[0].replace(/\.(png|jpe?g|webp|gif)$/i, '');
+  const ids = /^var-[a-z0-9-]+(\+var-[a-z0-9-]+)+$/i.test(head) ? head.toLowerCase().split('+') : [];
+  if (!ids.length) return [bulkMatch(name)];
+  return ids.map(id => ({ vid: get('variants', id) ? id : '', wanted: id, how: get('variants', id) ? 'id' : 'missing' }));
+}
+function bulkMatch(name) {
+  /* The id is everything before '__' (or the extension); a tag such as _alt or _2 after it is ignored. */
+  const base = String(name || '').replace(/^CHECK_/i, ''), id = ((base.split('__')[0].replace(/\.(png|jpe?g|webp|gif)$/i, '')).match(/^(var-[a-z0-9-]*[a-z0-9])(?:_[a-z0-9]+)?$/i) || [])[1];
+  if (id) return { vid: get('variants', id) ? id : '', wanted: id, how: get('variants', id) ? 'id' : 'missing' };
+  const want = bulkNorm(base.split('__').pop()), hits = new Map();
+  list('variants').forEach(v => { const m = get('models', v.modelId) || {};
+    const keys = [v.name, `${m.designation || ''} ${m.name || ''}`, m.name, m.designation, `${m.designation || ''} ${v.name || ''}`].map(bulkNorm).filter(Boolean);
+    if (keys.indexOf(want) !== -1) hits.set(v.id, v); });
+  const found = [...hits.values()];
+  if (!found.length) return { vid: '', how: 'none' };
+  const byModel = new Set(found.map(v => v.modelId)), pick = byModel.size === 1 ? (found.find(v => v.isDefault) || found[0]) : null;
+  return pick ? { vid: pick.id, how: 'name' } : { vid: '', how: 'ambiguous', options: found.map(v => v.id) };
+}
+CHANGES['bulk-art-files'] = (v, d, el) => {
+  const files = [...(el.files || [])].filter(f => /^image\/(png|jpeg|webp|gif)$/.test(f.type));
+  new Set(BULK.rows.map(r => r.url)).forEach(u => u && URL.revokeObjectURL(u));
+  const seen = {};
+  BULK.rows = files.sort((a, b) => (a.webkitRelativePath || a.name).localeCompare(b.webkitRelativePath || b.name)).flatMap(f => {
+    const all = bulkMatchAll(f.name), path = f.webkitRelativePath || f.name, folder = path.indexOf('/') !== -1 ? path.slice(0, path.lastIndexOf('/')) : '', url = URL.createObjectURL(f);
+    const check = /^CHECK_/i.test(f.name);
+    return all.map((m, k) => { const dup = m.vid && seen[m.vid]; if (m.vid) seen[m.vid] = true;
+      return { file: f, name: f.name, folder, url, vid: m.vid, how: m.how, wanted: m.wanted || '', shared: all.length > 1 ? `${k + 1} of ${all.length}` : '', check, dup: !!dup, on: !!m.vid && !check && !dup, status: '' }; });
+  }).map((r, i) => Object.assign(r, { i }));
+  BULK.done = 0; el.value = ''; render();
+  if (files.length && !BULK.rows.length) toast('No PNG, JPEG, WebP or GIF images in that selection.', true);
+};
+CHANGES['bulk-art-vid'] = (v, d) => { const r = BULK.rows[Number(d.i)]; if (!r) return; r.vid = v; r.how = v ? 'chosen' : 'none'; r.on = !!v; render(); };
+ACTIONS['bulk-art-on'] = (d, el) => { const r = BULK.rows[Number(d.i)]; if (r) { r.on = !!el.checked; render(); } };
+ACTIONS['bulk-art-all'] = d => { BULK.rows.forEach(r => { if (r.vid && !r.status) r.on = d.v === 'on' ? true : d.v === 'off' ? false : d.v === 'new' ? !get('variants', r.vid).artAssetId : r.on; }); render(); };
+ACTIONS['bulk-art-clear'] = () => { new Set(BULK.rows.map(r => r.url)).forEach(u => u && URL.revokeObjectURL(u)); BULK.rows = []; BULK.done = 0; render(); };
+ACTIONS['bulk-art-rematch'] = () => { BULK.rows.forEach(r => { if (r.status || r.how === 'chosen') return; const m = r.wanted ? { vid: get('variants', r.wanted) ? r.wanted : '', how: get('variants', r.wanted) ? 'id' : 'missing' } : bulkMatch(r.name); r.vid = m.vid; r.how = m.how; r.on = !!m.vid && !r.check && !r.dup; }); render(); };
+ACTIONS['bulk-art-run'] = async () => {
+  const todo = BULK.rows.filter(r => r.on && r.vid && !r.status);
+  if (!todo.length || BULK.busy) return;
+  const replacing = todo.filter(r => (get('variants', r.vid) || {}).artAssetId).length;
+  askConfirm(`Upload ${plural(todo.length, 'image')}${replacing ? `, replacing the artwork on ${plural(replacing, 'variant')}` : ''}?`, 'Upload', async () => {
+    BULK.busy = true; BULK.done = 0; render();
+    let ok = 0, bad = 0;
+    const sent = new Map();
+    for (const r of todo) {
+      try {
+        if (!sent.has(r.file)) sent.set(r.file, await uploadImage(r.file, 1400));
+        const id = sent.get(r.file), v = clone(S.store.variants[r.vid]), prev = v.artAssetId || null; v.artAssetId = id;
+        await Data.put('variants', r.vid, v);
+        await auditDiff('variant.art', 'variant', r.vid, `Artwork ${prev ? 'replaced' : 'uploaded'} for ${v.name} (bulk: ${r.name})`, { artAssetId: prev }, { artAssetId: id });
+        r.status = prev ? 'replaced' : 'added'; r.on = false; ok++;
+      } catch (e) { r.status = 'failed: ' + ((e && (e.message || e.code)) || 'error'); bad++; }
+      BULK.done++; scheduleRender();
+    }
+    BULK.busy = false; render();
+    toast(`${plural(ok, 'image')} uploaded${bad ? `, ${bad} failed (see the list)` : ''}.`, !!bad);
+  }, replacing > 0);
+};
+function bulkArtPanel() {
+  if (!S.isGm || !S.assets) return '';
+  const rows = BULK.rows, variants = list('variants').map(v => { const m = get('models', v.modelId) || {}; return [v.id, `${m.designation || ''} ${m.name || ''} · ${v.name}`]; }).sort((a, b) => a[1].localeCompare(b[1], undefined, { numeric: true }));
+  const pick = `<label class="btn primary file-btn">Choose a folder<input type="file" webkitdirectory directory multiple data-change="bulk-art-files" ${BULK.busy ? 'disabled' : ''}></label>
+    <label class="btn file-btn">Choose images<input type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif" data-change="bulk-art-files" ${BULK.busy ? 'disabled' : ''}></label>`;
+  const head = `<h2>Bulk upload <span class="sub">Name files after the variant (var-f14-a__F-14_Tomcat.webp) and they go straight to it; other names are matched to a designation or name. Check the list, then upload.</span></h2>`;
+  if (!rows.length) return `<section class="plate" style="margin-bottom:16px">${head}<div class="btn-row">${pick}</div></section>`;
+  const sel = rows.filter(r => r.on && r.vid && !r.status), rep = sel.filter(r => (get('variants', r.vid) || {}).artAssetId).length;
+  const count = k => rows.filter(k).length;
+  const howText = r => r.status ? (/^failed/.test(r.status) ? `<span class="chip bad">${esc(r.status)}</span>` : `<span class="chip ok">${r.status === 'replaced' ? 'Replaced' : 'Added'}</span>`)
+    : r.how === 'missing' ? `<span class="small warn-text">No variant ${esc(r.wanted)} yet: load its TSF data first, then Match again</span>`
+    : r.how === 'ambiguous' ? '<span class="small warn-text">Several models fit: choose one</span>' : r.how === 'none' ? '<span class="small warn-text">No match: choose a variant</span>'
+    : `<span class="small muted">${r.how === 'id' ? 'Matched by id' : r.how === 'name' ? 'Matched by name' : 'Chosen'}${r.shared ? ` · shared image (${r.shared})` : ''}${r.check ? ' · <b>CHECK file</b>' : ''}${r.dup ? ' · <b>another file has this variant</b>' : ''}</span>`;
+  const groups = {}; rows.forEach(r => (groups[r.folder] = groups[r.folder] || []).push(r));
+  const body = Object.keys(groups).map(fd => `<tr><th colspan="5" style="text-align:left;padding-top:12px">${esc(fd || 'Chosen files')} <span class="small muted">· ${plural(groups[fd].length, 'image')}</span></th></tr>` + groups[fd].map(r => {
+    const v = r.vid && get('variants', r.vid), cur = v && v.artAssetId;
+    return `<tr><td><input type="checkbox" aria-label="Upload ${esc(r.name)}" data-act="bulk-art-on" data-i="${r.i}" ${r.on ? 'checked' : ''} ${!r.vid || r.status || BULK.busy ? 'disabled' : ''}></td>
+      <td><img src="${r.url}" alt="" style="width:84px;height:56px;object-fit:cover;border-radius:3px;border:1px solid var(--line)"></td>
+      <td style="min-width:180px"><b class="small" style="word-break:break-all">${esc(r.name)}</b><div>${howText(r)}</div></td>
+      <td><select style="max-width:260px" aria-label="Variant for ${esc(r.name)}" data-change="bulk-art-vid" data-i="${r.i}" ${r.status || BULK.busy ? 'disabled' : ''}><option value="">Skip this image</option>${variants.map(([id, l]) => `<option value="${esc(id)}" ${id === r.vid ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></td>
+      <td>${cur ? `<img src="${ASSET_BASE}${esc(cur)}" alt="Current artwork" data-fallback="1" style="width:84px;height:56px;object-fit:cover;border-radius:3px;border:1px solid var(--line)"><div class="small ${r.on ? 'warn-text' : 'muted'}">${r.on ? 'Will be replaced' : 'Kept'}</div>` : r.vid ? '<span class="small muted">No artwork yet</span>' : ''}</td></tr>`; }).join('')).join('');
+  return `<section class="plate" style="margin-bottom:16px">${head}
+    <p class="small">${plural(rows.length, 'image')}: ${count(r => r.how === 'id')} matched by id, ${count(r => r.how === 'name')} by name, ${count(r => !r.vid)} need a choice${count(r => r.status) ? `, ${count(r => r.status && !/^failed/.test(r.status))} uploaded` : ''}.</p>
+    <div class="btn-row" style="margin-bottom:8px">${pick}<button class="btn ghost" data-act="bulk-art-all" data-v="on" ${BULK.busy ? 'disabled' : ''}>Tick every match</button><button class="btn ghost" data-act="bulk-art-all" data-v="new" ${BULK.busy ? 'disabled' : ''}>Only variants without art</button>
+      <button class="btn ghost" data-act="bulk-art-all" data-v="off" ${BULK.busy ? 'disabled' : ''}>Untick all</button><button class="btn ghost" data-act="bulk-art-rematch" ${BULK.busy ? 'disabled' : ''}>Match again</button><button class="btn ghost" data-act="bulk-art-clear" ${BULK.busy ? 'disabled' : ''}>Clear</button></div>
+    <div class="scroll-x" style="max-height:60vh;overflow:auto"><table class="data"><thead><tr><th></th><th>Image</th><th>File</th><th>Goes to</th><th>Current artwork</th></tr></thead><tbody>${body}</tbody></table></div>
+    <div class="btn-row" style="margin-top:10px"><button class="btn primary" data-act="bulk-art-run" ${sel.length && !BULK.busy ? '' : 'disabled'}>${BULK.busy ? `Uploading ${BULK.done} of ${BULK.done + rows.filter(r => r.on && !r.status).length}…` : `Upload ${plural(sel.length, 'image')}${rep ? ` (replaces ${rep})` : ''}`}</button></div></section>`;
+}
+const _mediaBulk = ROUTES.media.view;
+ROUTES.media.view = function () {
+  const html = _mediaBulk.apply(this, arguments);
+  if ((S.ui.mediaTab || 'art') !== 'art') return html;
+  return html.replace('<div class="filters"><span class="small">', bulkArtPanel() + '<div class="filters"><span class="small">');
+};
 /* ---------------------------------------------------------------- operation updates on Discord
    Map posts go to a channel of their own: one named for operations (DISCORD_WEBHOOK_OPERATIONS in Cloudflare) unless
    Command Authority picks another, which is then remembered. Posting a situation report offers to send it with the map. */
