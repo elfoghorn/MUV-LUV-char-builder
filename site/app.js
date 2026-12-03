@@ -2225,7 +2225,7 @@ const ACTIONS = {
             Object.assign(p, dossierOnApproval(p, f, now));
             const accepted = (p.claimedQuals || []).filter((_, i) => !f.acceptQuals || f.acceptQuals.indexOf(i) !== -1);
             const br = chargenRules().method === 'roll' ? chargenBracket(f.bracket || p.experienceBracket) : null;
-            if (br) { p.experienceBracket = br.id; p.devSpent = Math.max(p.devSpent || 0, (gradeOf(pilotXp(a.pilotId) + (br.xp || 0)).index - 1) * progRules().pointsPerGrade); }
+            if (br) { p.experienceBracket = br.id; p.devSpent = Math.max(p.devSpent || 0, (xpLevel(pilotXp(a.pilotId) + (br.xp || 0)).level - 1) * levelRules().points); }
             if (accepted.length) p.qualifications = (p.qualifications || []).concat(accepted.filter(q => !(p.qualifications || []).some(x => x.title.toLowerCase() === q.title.toLowerCase())).map(q => ({ title: q.title, date: now.slice(0, 10), note: 'Claimed on application' })));
             await Data.put('pilots', a.pilotId, p);
             if (br && br.xp) await awardXp(a.pilotId, br.xp, `Prior service: ${br.label}`, 'award');
@@ -6381,6 +6381,8 @@ const PROG_DEFAULTS = {
   xp: { sortie: 100, kill: 5, success: 50, partial: 20, objective: 25 },
   grades: [{ title: 'Probationary', xp: 0 }, { title: 'Qualified', xp: 300 }, { title: 'Veteran', xp: 900 }, { title: 'Elite', xp: 1800 }, { title: 'Ace', xp: 3200 }],
   pointsPerGrade: 4, attrMax: 90, specMinGrade: 2,
+  /* Levels: level 2 at `first` XP, each level after costs `step` more than the last; `points` development points per level. */
+  levels: { max: 50, first: 100, step: 10, points: 1 },
   qualifications: [{ title: 'Combat Qualified', sorties: 1 }, { title: 'Veteran Surface Pilot', sorties: 10 }, { title: 'Flight Lead', grade: 3 }, { title: 'BETA Ace', kills: 50 }],
   specialisations: [
     { code: 'storm_vanguard', name: 'Storm Vanguard', description: 'Close assault at the head of the formation.', mods: { meleeHit: 10, closeEvade: 5 } },
@@ -6403,7 +6405,17 @@ function progRules() { const o = get('settings', 'progression_rules') || {}; con
 /* ---------------------------------------------------------------- pilots */
 const pilotXp = pid => list('xplog').filter(x => x.pilotId === pid).reduce((s, x) => s + (Number(x.amount) || 0), 0);
 function gradeOf(xp) { const g = progRules().grades; let i = 0; g.forEach((x, n) => { if (xp >= x.xp) i = n; }); return { index: i + 1, title: g[i].title, next: g[i + 1] || null, floor: g[i].xp }; }
-function devPoints(p) { const r = progRules(), g = gradeOf(pilotXp(p.id)); return Math.max(0, (g.index - 1) * r.pointsPerGrade - (p.devSpent || 0)); }
+/* Levels 1 to 50 from experience. Development points now come from levels (grades keep their titles, qualifications and specialisation). */
+function levelRules() { const L = Object.assign({ max: 50, first: 100, step: 10, points: 1 }, progRules().levels || {}); return { max: Math.max(2, Math.round(L.max)), first: Math.max(1, Number(L.first) || 100), step: Math.max(0, Number(L.step) || 0), points: Math.max(0, Number(L.points) || 0) }; }
+function levelXp(n, L) { L = L || levelRules(); const k = Math.max(0, n - 1); return Math.round(L.first * k + L.step * k * (k - 1) / 2); }
+function xpLevel(xp) {
+  const L = levelRules(); let lv = 1;
+  while (lv < L.max && xp >= levelXp(lv + 1, L)) lv++;
+  return { level: lv, max: L.max, floor: levelXp(lv, L), next: lv < L.max ? levelXp(lv + 1, L) : null, points: L.points };
+}
+const pilotLevel = p => xpLevel(pilotXp(p.id)).level;
+function devPoints(p) { const lv = xpLevel(pilotXp(p.id)); return Math.max(0, (lv.level - 1) * lv.points - (p.devSpent || 0)); }
+const levelBadge = p => `<span class="level-badge" title="Level ${pilotLevel(p)} of ${levelRules().max}">LV ${pilotLevel(p)}</span>`;
 function pilotRecord(pid) {
   const rows = list('missions').filter(m => m.status === 'complete').map(m => (m.assignments || []).find(a => a.pilotId === pid)).filter(Boolean);
   return { sorties: rows.length, kills: rows.reduce((s, a) => s + (Number(a.kills) || 0), 0) };
@@ -6411,9 +6423,17 @@ function pilotRecord(pid) {
 const specOf = p => p && p.specialisation ? progRules().specialisations.find(s => s.code === p.specialisation) : null;
 const gradeBadge = p => { const g = gradeOf(pilotXp(p.id)); return `<span class="grade-badge g${g.index}" title="${esc(g.title)}">${esc(g.title.toUpperCase())}</span>`; };
 async function awardXp(pid, amount, reason, source, missionId) {
-  if (!amount) return;
+  if (!amount) return null;
+  const before = xpLevel(pilotXp(pid)).level;
   await Data.put('xplog', newId('xp'), { pilotId: pid, amount, reason, source, missionId: missionId || null, at: nowIso(), actor: actorLabel() });
+  const after = xpLevel(pilotXp(pid)).level;
+  if (after <= before) return null;
+  const p = get('pilots', pid) || {}, pts = (after - before) * levelRules().points;
+  await Data.audit('pilot.level', 'pilot', pid, `${p.callsign || p.fullName || 'Pilot'} reached level ${after} (+${plural(pts, 'development point')})`).catch(() => {});
+  return { pid, name: p.callsign || p.fullName || 'Pilot', from: before, to: after, points: pts };
 }
+/* "Shrike reached level 6 (+1 point)." for toasts after an award */
+const levelUpText = ups => (ups || []).filter(Boolean).map(u => `${u.name} reached level ${u.to} (+${plural(u.points, 'point')})`).join('. ');
 async function checkQualifications(pid) {
   const p = clone(S.store.pilots[pid]), r = progRules(), rec = pilotRecord(pid), g = gradeOf(pilotXp(pid)), have = new Set((p.qualifications || []).map(q => q.title.trim().toLowerCase())), earned = [];
   r.qualifications.forEach(q => { if (have.has(q.title.trim().toLowerCase())) return;
@@ -6446,10 +6466,11 @@ function progressionTabHtml(p) {
   const f = S.ui.form.dev && S.ui.form.dev.id === p.id ? S.ui.form.dev : (S.ui.form.dev = { id: p.id, add: {} });
   const pending = Object.values(f.add).reduce((s, n) => s + n, 0), sp = specOf(p);
   const log = list('xplog').filter(x => x.pilotId === p.id).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 15);
-  const pct = g.next ? Math.round((xp - g.floor) / (g.next.xp - g.floor) * 100) : 100;
-  return `<div class="grid g3" style="margin-bottom:16px"><div class="plate metric"><b>${gradeBadge(p)}</b><span>Grade ${g.index}</span></div><div class="plate metric"><b>${xp.toLocaleString('en-GB')}</b><span>Experience</span></div>
+  const pct = g.next ? Math.round((xp - g.floor) / (g.next.xp - g.floor) * 100) : 100, lv = xpLevel(xp), lpct = lv.next ? Math.round((xp - lv.floor) / (lv.next - lv.floor) * 100) : 100;
+  return `<div class="grid g4" style="margin-bottom:16px"><div class="plate metric"><b>${lv.level}<small class="muted"> / ${lv.max}</small></b><span>Level</span></div><div class="plate metric"><b>${gradeBadge(p)}</b><span>Grade ${g.index}</span></div><div class="plate metric"><b>${xp.toLocaleString('en-GB')}</b><span>Experience</span></div>
       <div class="plate metric ${pts ? 'warn' : ''}"><b>${pts}</b><span>Development points</span></div></div>
-    <div class="plate"><h2>Next grade</h2>${g.next ? `<div class="track" style="height:10px"><span class="base" style="width:${pct}%"></span></div><p class="small muted">${(g.next.xp - xp).toLocaleString('en-GB')} XP to ${esc(g.next.title)}; each grade gives ${r.pointsPerGrade} development points.</p>` : '<p class="small">Highest grade reached.</p>'}
+    <div class="plate"><h2>Next level</h2>${lv.next ? `<div class="track" style="height:10px"><span class="base" style="width:${lpct}%"></span></div><p class="small muted">${(lv.next - xp).toLocaleString('en-GB')} XP to level ${lv.level + 1}. Each level gives ${plural(lv.points, 'development point')} to raise an attribute.</p>` : `<p class="small">Level ${lv.max}: the highest level.</p>`}
+      <p class="small">${g.next ? `${(g.next.xp - xp).toLocaleString('en-GB')} XP to the ${esc(g.next.title)} grade.` : 'Highest grade reached.'}</p>
       <p class="small">${rec.sorties} completed sorties · ${rec.kills} confirmed BETA kills</p></div>
     <div class="grid g2" style="margin-top:16px"><div class="plate"><h2>Attribute development <span class="sub">cap ${r.attrMax}</span></h2>
       ${statDefs('pilot').map(s => { const v = (p.attributes || {})[s.code] || 0, add = f.add[s.code] || 0;
@@ -6477,7 +6498,7 @@ ACTIONS['dev-step'] = d => {
 };
 ACTIONS['dev-apply'] = () => {
   const f = S.ui.form.dev, before = clone(S.store.pilots[f.id]), p = clone(before), spent = Object.values(f.add).reduce((s, x) => s + x, 0);
-  if (!spent || spent > devPoints(before)) return;
+  if (!spent || spent > devPoints(Object.assign({ id: f.id }, before))) return;
   p.attributes = Object.assign({}, p.attributes); Object.keys(f.add).forEach(k => { p.attributes[k] = (p.attributes[k] || 0) + f.add[k]; });
   p.devSpent = (p.devSpent || 0) + spent;
   run(async () => { await Data.put('pilots', f.id, p); await auditDiff('pilot.development', 'pilot', f.id, `${p.callsign || p.fullName} spent ${plural(spent, 'development point')}`, { attributes: before.attributes }, { attributes: p.attributes }); S.ui.form.dev = null; }, 'Attributes developed.');
@@ -6497,14 +6518,15 @@ DRAWERS_REG('pilot-edit', d => {
   const html = _pilotEditProg(d), p = S.ui.edit && S.ui.edit.pilot;
   if (!p || S.ui.edit.isNew) return html;
   const f = S.ui.form.xpa && S.ui.form.xpa.id === p.id ? S.ui.form.xpa : (S.ui.form.xpa = { id: p.id, amount: 50, reason: '' });
-  return html.replace('<section><h3>Qualifications</h3>', `<section><h3>Experience</h3><p class="small">${gradeBadge(p)} ${pilotXp(p.id).toLocaleString('en-GB')} XP · ${devPoints(p)} development points unspent${specOf(p) ? ' · ' + esc(specOf(p).name) : ''}</p>
+  return html.replace('<section><h3>Qualifications</h3>', `<section><h3>Experience</h3><p class="small">${gradeBadge(p)} Level ${pilotLevel(p)} · ${pilotXp(p.id).toLocaleString('en-GB')} XP · ${devPoints(p)} development points unspent${specOf(p) ? ' · ' + esc(specOf(p).name) : ''}</p>
       <div class="row-edit"><label class="field">Award${num('xpa-n', 'ui/form/xpa/amount', f.amount)}</label><label class="field">Reason${txt('xpa-r', 'ui/form/xpa/reason', f.reason, 'e.g. Exemplary conduct in the Sado landing')}</label><button class="btn" data-act="xp-award">Award experience</button></div></section>
     <section><h3>Qualifications</h3>`);
 });
 ACTIONS['xp-award'] = () => {
   const f = S.ui.form.xpa, n = Math.round(Number(f.amount) || 0), p = get('pilots', f.id);
   if (!n || !f.reason.trim()) { toast('Enter an amount and a reason.', true); return; }
-  run(async () => { const before = gradeOf(pilotXp(f.id)); await awardXp(f.id, n, f.reason.trim(), 'award'); await Data.audit('pilot.xp', 'pilot', f.id, `${n > 0 ? '+' : ''}${n} XP to ${p.callsign || p.fullName}: ${f.reason.trim()}`);
+  let up = null;
+  run(async () => { const before = gradeOf(pilotXp(f.id)); up = await awardXp(f.id, n, f.reason.trim(), 'award'); if (up) setTimeout(() => toast(levelUpText([up]) + '.'), 1600); await Data.audit('pilot.xp', 'pilot', f.id, `${n > 0 ? '+' : ''}${n} XP to ${p.callsign || p.fullName}: ${f.reason.trim()}`);
     const after = gradeOf(pilotXp(f.id)); if (after.index > before.index) await Data.audit('pilot.grade', 'pilot', f.id, `${p.callsign || p.fullName} reached ${after.title} grade`);
     await checkQualifications(f.id); S.ui.form.xpa = null; }, 'Experience awarded.');
 };
@@ -6567,7 +6589,11 @@ function progressionRulesHtml() {
   return `<div class="plate" style="margin-top:16px"><h2>Progression rules</h2>
     <h3>Experience awarded at debrief</h3><div class="row-edit">${[['sortie', 'Sortie'], ['kill', 'Per kill'], ['success', 'Success'], ['partial', 'Partial success'], ['objective', 'Per primary objective']].map(([k, l]) => `<label class="field">${l}${num('pr-x-' + k, P + '/xp/' + k, f.xp[k])}</label>`).join('')}</div>
     <h3 style="margin-top:12px">Grades</h3><div class="row-edit">${f.grades.map((g, i) => `<label class="field"><span class="sr-only">Grade ${i + 1} title</span>${txt('pr-g' + i, P + '/grades/' + i + '/title', g.title)}</label><label class="field"><span class="sr-only">Grade ${i + 1} XP</span>${num('pr-gx' + i, P + '/grades/' + i + '/xp', g.xp)}</label>`).join('')}</div>
-    <div class="row-edit"><label class="field">Development points per grade${num('pr-pp', P + '/pointsPerGrade', f.pointsPerGrade)}</label><label class="field">Attribute cap${num('pr-cap', P + '/attrMax', f.attrMax)}</label><label class="field">Specialisation from grade${num('pr-sg', P + '/specMinGrade', f.specMinGrade)}</label></div>
+    <h3 style="margin-top:12px">Levels</h3>${(() => { f.levels = Object.assign({ max: 50, first: 100, step: 10, points: 1 }, f.levels || {}); const L = { max: Number(f.levels.max) || 50, first: Number(f.levels.first) || 100, step: Number(f.levels.step) || 0 }; return `<div class="row-edit">
+      <label class="field">Highest level${num('pr-lmax', P + '/levels/max', f.levels.max)}</label><label class="field">XP to reach level 2${num('pr-lfirst', P + '/levels/first', f.levels.first)}</label>
+      <label class="field">Extra XP for each level after${num('pr-lstep', P + '/levels/step', f.levels.step)}</label><label class="field">Development points per level${num('pr-lpts', P + '/levels/points', f.levels.points)}</label></div>
+      <p class="small muted">Level 10 at ${levelXp(10, L).toLocaleString('en-GB')} XP · level 25 at ${levelXp(25, L).toLocaleString('en-GB')} XP · level ${L.max} at ${levelXp(L.max, L).toLocaleString('en-GB')} XP. Development points come from levels; grades keep their titles, qualifications and specialisation.</p>`; })()}
+    <div class="row-edit"><label class="field">Attribute cap${num('pr-cap', P + '/attrMax', f.attrMax)}</label><label class="field">Specialisation from grade${num('pr-sg', P + '/specMinGrade', f.specMinGrade)}</label></div>
     <h3 style="margin-top:12px">Earned qualifications</h3>${f.qualifications.map((q, i) => `<div class="row-edit"><label class="field">Title${txt('pr-q' + i, P + '/qualifications/' + i + '/title', q.title)}</label>
       <label class="field">Sorties${num('pr-qs' + i, P + '/qualifications/' + i + '/sorties', q.sorties == null ? '' : q.sorties)}</label><label class="field">Kills${num('pr-qk' + i, P + '/qualifications/' + i + '/kills', q.kills == null ? '' : q.kills)}</label>
       <label class="field">Grade${num('pr-qg' + i, P + '/qualifications/' + i + '/grade', q.grade == null ? '' : q.grade)}</label><button class="btn ghost" data-act="row-remove" data-path="${P}/qualifications" data-i="${i}">Remove</button></div>`).join('')}
@@ -6585,6 +6611,8 @@ ACTIONS['pr-save'] = () => {
   f.qualifications = f.qualifications.filter(q => q.title && q.title.trim()).map(q => ({ title: q.title.trim(), sorties: n(q.sorties), kills: n(q.kills), grade: n(q.grade) }));
   f.improvements.forEach(x => { x.value = Number(x.value) || 0; x.minTier = Math.max(1, Number(x.minTier) || 1); });
   ['pointsPerGrade', 'attrMax', 'specMinGrade'].forEach(k => { f[k] = Number(f[k]) || before[k]; });
+  const lv = Object.assign({}, PROG_DEFAULTS.levels, f.levels || {});
+  f.levels = { max: Math.max(2, Math.min(200, Math.round(Number(lv.max) || 50))), first: Math.max(1, Math.round(Number(lv.first) || 100)), step: Math.max(0, Math.round(Number(lv.step) || 0)), points: Math.max(0, Math.min(10, Math.round(Number(lv.points) || 0))) };
   run(async () => { await Data.put('settings', 'progression_rules', f); await auditDiff('settings.progression', 'settings', 'progression_rules', 'Updated progression rules', { rules: before }, { rules: f }); S.ui.form.pr = null; }, 'Progression rules saved.');
 };
 const _rulesProg = ROUTES.rules.view;
@@ -6592,7 +6620,7 @@ ROUTES.rules.view = function () { return _rulesProg().replace('<div class="plate
 
 /* Grades in rosters and the hangar. */
 const _rosterProg = rosterHtml;
-rosterHtml = (uid, editable) => { let html = _rosterProg(uid, editable); unitPersonnel(uid, true).forEach(p => { html = html.split(`<b>${esc(p.callsign || p.fullName)}</b>`).join(`<b>${esc(p.callsign || p.fullName)}</b> ${gradeBadge(p)}`); }); return html; };
+rosterHtml = (uid, editable) => { let html = _rosterProg(uid, editable); unitPersonnel(uid, true).forEach(p => { html = html.split(`<b>${esc(p.callsign || p.fullName)}</b>`).join(`<b>${esc(p.callsign || p.fullName)}</b> ${gradeBadge(p)} ${levelBadge(p)}`); }); return html; };
 const _assetCardProg = assetCardHtml;
 assetCardHtml = t => _assetCardProg(t).replace('<dt>Integrity</dt>', `<dt>Veterancy</dt><dd>${esc(tierOf(t).title)} · ${tierOf(t).sorties} sorties${(t.improvements || []).length ? ' · ' + plural(t.improvements.length, 'improvement') : ''}</dd><dt>Integrity</dt>`);
 
@@ -8887,7 +8915,7 @@ function cpOrders(p) {
     .forEach(m => out.push({ icon: 'map', text: `${m.name}: ${m.status === 'active' ? 'under way' : 'you are briefed'}.`, label: 'Briefing', act: routeAllowed('missions') ? 'data-act="nav" data-route="missions"' : '' }));
   list('courses').filter(c => c.status !== 'complete' && ((c.traineeIds || []).indexOf(p.id) !== -1 || (c.instructorIds || []).indexOf(p.id) !== -1))
     .forEach(c => out.push({ icon: 'users', text: `${(c.instructorIds || []).indexOf(p.id) !== -1 ? 'Instructing' : 'Training'}: ${c.title} (${Math.floor(c.weeksDone || 0)} of ${c.weeks} weeks).` }));
-  const pts = devPoints(p); if (pts) out.push({ icon: 'chart', text: `${plural(pts, 'development point')} to spend.`, label: 'Develop', act: sectionAllowed('pilot.progression') ? 'data-act="pf-goto" data-tab="progression"' : '' });
+  const pts = devPoints(p); if (pts) out.push({ icon: 'chart', text: `Level ${pilotLevel(p)}: ${plural(pts, 'development point')} to spend.`, label: 'Develop', act: sectionAllowed('pilot.progression') ? 'data-act="pf-goto" data-tab="progression"' : '' });
   const req = list('approvals').filter(a => a.pilotId === p.id && (a.status === 'pending' || a.status === 'on_hold')).length; if (req) out.push({ icon: 'list', text: `${plural(req, 'request')} with Command Authority.` });
   const t = primaryTsf(p); if (t && ['damaged', 'maintenance', 'repair'].indexOf(t.status) !== -1) out.push({ icon: 'tool', text: `${t.serial} is ${STATUS_TEXT[t.status] || t.status}; check with the maintenance crews.` });
   return out.filter(o => !o.act || o.act.indexOf('data-act') !== -1).map(o => o.act === '' ? Object.assign(o, { act: null }) : o);
@@ -12764,12 +12792,18 @@ const CON_CHECKS = [
   ['marksmanship', 'Marksmanship', 'marksmanship', 'accuracy', 'acc', 1],
   ['close', 'Close combat', 'close_combat', 'handling', 'melee', 1],
   ['awareness', 'Tactical awareness', 'tactical_awareness', null, 'acc', 0.5],
-  ['formation', 'Formation combat', 'formation_combat', null, null, 0]
+  ['formation', 'Formation combat', 'formation_combat', null, null, 0],
+  /* combined checks: the pilot's two attributes and the machine's statistic, averaged */
+  ['handling_awareness', 'TSF handling + tactical awareness', ['tsf_handling', 'tactical_awareness'], 'mobility', null, 0],
+  ['mobility_handling', 'Mobility + TSF handling', ['mobility', 'tsf_handling'], 'handling', null, 0],
+  ['formation_awareness', 'Formation combat + tactical awareness', ['formation_combat', 'tactical_awareness'], 'mobility', null, 0],
+  ['mobility_awareness', 'Mobility + tactical awareness', ['mobility', 'tactical_awareness'], 'mobility', null, 0]
 ];
 const CON_TYPES = [['check', 'Check'], ['man', 'Manoeuvre'], ['attack', 'Attack and damage'], ['defence', 'BETA attack'], ['initiative', 'Initiative'], ['dice', 'Dice']];
 const CON_OUT = { pass: ['PASS', 'ok'], crit: ['CRITICAL', 'ok'], fail: ['FAIL', 'bad'], fumble: ['FUMBLE', 'bad'], hit: ['HIT', 'ok'], miss: ['MISS', 'bad'],
   evaded: ['EVADED', 'ok'], struck: ['STRUCK', 'bad'], down: ['MACHINE LOST', 'bad'], na: ['NO ROLL', 'muted'], rank: ['', 'accent'], total: ['', 'accent'],
-  clean: ['CLEAN', 'ok'], made: ['MADE IT', 'ok'], shaky: ['SCRAPED THROUGH', 'warn'], failed: ['FAILED', 'bad'], crashed: ['CRASHED', 'bad'] };
+  clean: ['CLEAN', 'ok'], made: ['MADE IT', 'ok'], shaky: ['SCRAPED THROUGH', 'warn'], failed: ['FAILED', 'bad'], crashed: ['CRASHED', 'bad'],
+  excellent: ['EXCELLENT', 'ok'], commended: ['EXCELLENT, COMMENDED', 'ok'], satisfactory: ['SATISFACTORY', 'ok'], marginal: ['MARGINAL', 'warn'], simkill: ['SIM-KILL', 'bad'], pending: ['NOT FLOWN', 'muted'] };
 
 /* ---------------------------------------------------------------- manoeuvres: layered, multi-stage runs */
 /* A manoeuvre is one or more stages rolled in order. Each stage tests a skill at a difficulty;
@@ -12777,7 +12811,7 @@ const CON_OUT = { pass: ['PASS', 'ok'], crit: ['CRITICAL', 'ok'], fail: ['FAIL',
    machine's own damage all count. Failing damages a part of the machine; a crash, or a failure
    at tight spacing, can hit a wingmate. Command Authority can edit them and add its own. */
 const CON_LIB = 'con-library';
-const CON_MAN_CATS = [['formation', 'Formation flying'], ['terrain', 'Difficult terrain'], ['evasion', 'Evasion'], ['tricks', 'Tricks and stunts'], ['custom', 'Other']];
+const CON_MAN_CATS = [['exercise', 'Exercises and evaluations'], ['formation', 'Formation flying'], ['terrain', 'Difficult terrain'], ['evasion', 'Evasion'], ['tricks', 'Tricks and stunts'], ['custom', 'Other']];
 const CON_DIFF = [[20, 'Routine'], [10, 'Easy'], [0, 'Standard'], [-10, 'Hard'], [-20, 'Very hard'], [-30, 'Extreme'], [-40, 'Near impossible']];
 const CON_SPEED = { careful: ['Careful', 10, 0.75], combat: ['Combat speed', 0, 1], boost: ['Full boost', -15, 1.5] };
 const CON_SPACING = { loose: ['Loose', 5], standard: ['Standard', 0], tight: ['Tight', -10], close: ['Very tight', -20] };
@@ -12785,7 +12819,8 @@ const CON_PARTS = [['none', 'Nothing (no damage)'], ['legs', 'Legs'], ['arms', '
 /* Obstacles and conditions that make flying harder (separate from how hard the BETA find it to hit you) */
 const CON_ENV = { terrain: { open: 0, urban: -10, mountain: -10, forest: -10, coastal: 0, hive: -20 }, weather: { clear: 0, rain: -5, storm: -15, snow: -5, fog: -10 }, visibility: { day: 0, dusk: -5, night: -10, smoke: -10 } };
 /* Which parts of the machine each skill leans on: damage there makes it harder */
-const CON_WEAR = { manoeuvre: ['legs', 'jump'], handling: ['legs', 'jump', 'arms'], formation: ['jump'], awareness: ['head'], close: ['arms', 'legs'], marksmanship: ['arms', 'head'] };
+const CON_WEAR = { manoeuvre: ['legs', 'jump'], handling: ['legs', 'jump', 'arms'], formation: ['jump'], awareness: ['head'], close: ['arms', 'legs'], marksmanship: ['arms', 'head'],
+  handling_awareness: ['legs', 'jump', 'head'], mobility_handling: ['legs', 'jump', 'arms'], formation_awareness: ['jump', 'head'], mobility_awareness: ['legs', 'jump', 'head'] };
 const conStage = (name, skill, diff) => ({ name, skill, diff });
 const CON_MAN_BUILTIN = [
   { id: 'm-tight', cat: 'formation', name: 'Tight formation transit', desc: 'Holding a slot close on the lead through a hard turn.', env: true, formation: true, collide: true,
@@ -12820,10 +12855,26 @@ const CON_MAN_BUILTIN = [
     stages: [conStage('Pitch up hard', 'handling', -10), conStage('Hold it and drop', 'manoeuvre', -10)], fail: { part: 'jump', min: 10, max: 25 }, failText: 'Stalls and drops' }
 ];
 const conLibrary = () => get('consoles', CON_LIB) || { items: [], hidden: [] };
+/* An exercise pack is a `consoles` record { pack: true, name, exercise, items } brought in with Restore from backup. */
+const conPacks = () => list('consoles').filter(d => d.pack && Array.isArray(d.items));
+const conIsSession = d => !d.library && !d.pack;
+function conBaseList() {
+  const packed = [];
+  conPacks().sort((a, b) => (a.name || '').localeCompare(b.name || '')).forEach(p => p.items.slice().sort((a, b) => (a.order || 0) - (b.order || 0)).forEach(m => packed.push(Object.assign({}, m, { pack: p.name, packId: p.id }))));
+  return CON_MAN_BUILTIN.concat(packed);
+}
 function conManList() {
-  const lib = conLibrary(), items = lib.items || [], hidden = lib.hidden || [], over = {};
+  const lib = conLibrary(), items = lib.items || [], hidden = lib.hidden || [], over = {}, base = conBaseList();
   items.forEach(m => { over[m.id] = m; });
-  return CON_MAN_BUILTIN.filter(m => hidden.indexOf(m.id) === -1).map(m => over[m.id] || m).concat(items.filter(m => !CON_MAN_BUILTIN.some(b => b.id === m.id)));
+  return base.filter(m => hidden.indexOf(m.id) === -1).map(m => (over[m.id] ? Object.assign({}, over[m.id], { pack: m.pack, packId: m.packId, order: m.order, scoreAs: m.scoreAs }) : m))
+    .concat(items.filter(m => !base.some(b => b.id === m.id)));
+}
+/* option groups: each exercise pack in order, then the categories */
+function conManGroups(ms) {
+  const packs = Array.from(new Set(ms.filter(m => m.pack).map(m => m.pack)));
+  return packs.map(n => [n, ms.filter(m => m.pack === n)])
+    .concat(CON_MAN_CATS.map(([k, l]) => [l, ms.filter(m => !m.pack && ((m.cat || 'custom') === k || (k === 'custom' && !CON_MAN_CATS.some(x => x[0] === m.cat))))]))
+    .filter(g => g[1].length);
 }
 const conManGet = id => conManList().find(m => m.id === id) || null;
 const conDiffName = d => { const x = CON_DIFF.find(([v]) => v === d); return x ? x[1] : (d > 0 ? 'Easier ' : 'Harder ') + conSigned(d); };
@@ -12875,21 +12926,26 @@ function conCondition(e) {
   const worst = cs.reduce((a, b) => (b.v < a.v ? b : a), cs[0]);
   return { worst, torso: (cs.find(x => x.c.code === 'S_TORSO') || { v: 100 }).v };
 }
-function conSituation(doc) {
+function conSituation(doc, ground) {
   const R = combatRules(), c = doc.conditions || {};
-  return [((R.terrain[c.terrain] || {}).label), ((R.weather[c.weather] || {}).label), ((R.visibility[c.visibility] || {}).label), `${c.range || 'medium'} range`].filter(Boolean).join(' · ');
+  return [((R.terrain[ground || c.terrain] || {}).label), ((R.weather[c.weather] || {}).label), ((R.visibility[c.visibility] || {}).label), `${c.range || 'medium'} range`].filter(Boolean).join(' · ');
 }
 
 /* ---------------------------------------------------------------- the rolls */
 /* the pilot's attribute, averaged with the matching TSF statistic */
 function conBase(u, code) {
   const [, label, pk, sk, ck, factor] = CON_CHECKS.find(x => x[0] === code) || CON_CHECKS[0];
-  const pv = u.pilot[pk] != null ? u.pilot[pk] : 50, sv = sk ? u.stats[sk] : null, base = sv == null ? pv : Math.round((pv + sv) / 2);
-  return { label, ck, factor, part: [sv == null ? `Pilot ${conAttrName(pk)}` : `Pilot ${conAttrName(pk)} ${pv} and TSF ${sk} ${sv}`, base] };
+  const pv = k => (u.pilot[k] != null ? u.pilot[k] : 50), sv = sk ? u.stats[sk] : null;
+  if (Array.isArray(pk)) {
+    const vals = pk.map(pv).concat(sv == null ? [] : [sv]), base = Math.round(vals.reduce((t, x) => t + x, 0) / vals.length);
+    return { label, ck, factor, part: [`Pilot ${pk.map(k => `${conAttrName(k)} ${pv(k)}`).join(', ')}${sv == null ? '' : ` and TSF ${sk} ${sv}`}, averaged`, base] };
+  }
+  const base = sv == null ? pv(pk) : Math.round((pv(pk) + sv) / 2);
+  return { label, ck, factor, part: [sv == null ? `Pilot ${conAttrName(pk)}` : `Pilot ${conAttrName(pk)} ${pv(pk)} and TSF ${sk} ${sv}`, base] };
 }
 function conSpecBonus(u, code) {
   const sp = u.spec || {};
-  return (code === 'manoeuvre' || code === 'handling') ? (sp.evade || 0) : code === 'marksmanship' ? (sp.allHit || 0) : code === 'close' ? (sp.meleeHit || 0) + (sp.allHit || 0) : 0;
+  return (code === 'manoeuvre' || code === 'handling' || code === 'handling_awareness' || code === 'mobility_handling' || code === 'mobility_awareness') ? (sp.evade || 0) : code === 'marksmanship' ? (sp.allHit || 0) : code === 'close' ? (sp.meleeHit || 0) + (sp.allHit || 0) : 0;
 }
 function conCheck(e, u, opt, mods) {
   const b = conBase(u, opt.check), label = b.label, parts = [b.part];
@@ -12968,17 +13024,48 @@ function conHurt(e, u, part, min, max, mult) {
   return hurt;
 }
 const CON_GRADE = { flawless: 'flawless', clean: 'clean', made: 'made it', scrape: 'scraped', fail: 'failed', crash: 'crashed' };
+/* exercise grading: each eishi picks a route and a risk; graded manoeuvres come out Excellent, Satisfactory, Marginal or Sim-kill */
+const CON_RISK = { measured: ['Measured', 0], safe: ['Safe', 15], aggressive: ['Aggressive', -15], missed: ['Missed the window', 0] };
+const CON_STYLE = { standard: 'Standard', careful: 'Careful', bold: 'Bold' };
+const CON_EXPTS = { simkill: 0, marginal: 1, satisfactory: 2, excellent: 3, commended: 3 };
+const CON_EXBYPT = ['simkill', 'marginal', 'satisfactory', 'excellent'];
+const CON_EXNAME = { simkill: 'Sim-kill', marginal: 'Marginal', satisfactory: 'Satisfactory', excellent: 'Excellent', commended: 'Excellent with commendation' };
+const CON_EXSHORT = { simkill: 'K', marginal: 'M', satisfactory: 'S', excellent: 'E', commended: 'E+' };
+const CON_XP_DEFAULT = { excellent: 40, satisfactory: 25, marginal: 10, simkill: 0 };
+const conXp = (m, g) => { const x = Object.assign({}, CON_XP_DEFAULT, m.xp || {}); return Number(g === 'commended' ? x.excellent : x[g]) || 0; };
+const conChoice = (e, m) => Object.assign({ route: '', risk: 'measured' }, (e.picks || {})[m.id] || {});
+const conPartName = k => (CON_PARTS.find(p => p[0] === k) || [k, k])[1].toLowerCase();
+const conSentence = s => (s && !/[.!?]$/.test(s) ? s + '.' : s || '');
+/* elements: two-ship pairs in roster order, unless Command Authority set them */
+const conElementOf = (flyers, e) => (Number(e.element) > 0 ? Number(e.element) : Math.floor(Math.max(0, flyers.indexOf(e)) / 2) + 1);
+function conElements(flyers) { const g = {}; flyers.forEach(x => { const k = conElementOf(flyers, x); (g[k] = g[k] || []).push(x); }); return g; }
+
 function conManoeuvre(e, u, opt, mods, R, ctx) {
   const m = conManGet(opt.man);
   if (!m) return { roll: '–', outcome: 'na', note: 'That manoeuvre is no longer in the library', parts: [] };
   if (u.noMachine) return { roll: '–', outcome: 'na', note: 'No machine', parts: [] };
-  const c = ctx.cond, sp = CON_SPEED[opt.speed] || CON_SPEED.combat, gap = CON_SPACING[opt.spacing] || CON_SPACING.standard, common = [];
-  if (m.env !== false) { const env = (CON_ENV.terrain[c.terrain] || 0) + (CON_ENV.weather[c.weather] || 0) + (CON_ENV.visibility[c.visibility] || 0); if (env) common.push(['Terrain and weather', env]); }
+  const ch = conChoice(e, m), route = (m.routes || []).find(r => r.id === ch.route) || null, risk = CON_RISK[ch.risk] && (ch.risk !== 'missed' || m.graded) ? ch.risk : 'measured';
+  const picked = [route ? route.name + (route.style && route.style !== 'standard' ? ` (${CON_STYLE[route.style].toLowerCase()})` : '') : '', risk !== 'measured' ? CON_RISK[risk][0].toLowerCase() : ''].filter(Boolean).join(', ');
+  if (m.graded && risk === 'missed') {
+    const xp = conXp(m, 'satisfactory');
+    return { roll: '–', outcome: 'satisfactory', grade: 'satisfactory', xp, note: `${xp} XP. Missed the posting window, so flown cautiously, no bonus.`, stages: [], why: ['Missed the posting window: treated as flown cautiously, Satisfactory with no bonus.'], parts: [] };
+  }
+  const c = ctx.cond, ground = m.ground || c.terrain, sp = CON_SPEED[opt.speed] || CON_SPEED.combat, gap = CON_SPACING[opt.spacing] || CON_SPACING.standard, common = [];
+  if (m.env !== false) { const env = (CON_ENV.terrain[ground] || 0) + (CON_ENV.weather[c.weather] || 0) + (CON_ENV.visibility[c.visibility] || 0); if (env) common.push(['Terrain and weather', env]); }
   if (sp[1]) common.push([sp[0], sp[1]]);
   if (m.formation && gap[1]) common.push([`${gap[0]} spacing`, gap[1]]);
+  if (route && route.diff) common.push([`Route: ${route.name}`, route.diff]);
+  if (CON_RISK[risk][1]) common.push([`${CON_RISK[risk][0]} risk`, CON_RISK[risk][1]]);
   if (e.mod) common.push(['Eishi modifier', e.mod]);
   if (opt.mod) common.push(['GM modifier', opt.mod]);
+  /* a scripted event, such as a jump unit dropping to 50% part-way through: for this roll only */
+  let pre = '';
+  if (ctx.hit && ctx.hit.has(e.pid) && m.event && m.event.part && m.event.part !== 'none') {
+    conPartCodes(u, m.event.part).forEach(code => { u.components[code] = Math.min(u.components[code] == null ? 100 : u.components[code], m.event.to); });
+    pre = `Simulated damage: ${conPartName(m.event.part)} at ${m.event.to}%. `;
+  }
   const stages = [], why = [], n = m.stages.length;
+  if (pre) why.push(pre.trim());
   let carry = 0;
   for (let i = 0; i < n; i++) {
     const s = m.stages[i], b = conBase(u, s.skill), ps = [b.part], spv = conSpecBonus(u, s.skill), wear = conWear(u, s.skill);
@@ -12999,47 +13086,82 @@ function conManoeuvre(e, u, opt, mods, R, ctx) {
   if (!done && f.part !== 'none') { const h = conHurt(e, u, f.part, f.min, f.max, mult * (last.grade === 'crash' ? 2 : 1)); if (h) hurts.push(h); }
   let bump = '';
   if (m.collide && (last.grade === 'crash' || (last.grade === 'fail' && (opt.spacing === 'tight' || opt.spacing === 'close')))) {
-    const mate = ctx.partner(e);
+    const mate = m.element ? ctx.elementMate(e) : ctx.partner(e);
     if (mate) {
       const mu = conUnit(mate), h = conHurt(mate, mu, 'arms', Math.max(5, f.min || 8), Math.max(10, f.max || 20), mult * 0.5);
       if (h) { bump = `. Collides with ${conName(mate)}`; ctx.bumps[mate.pid] = (ctx.bumps[mate.pid] || '') + ` Hit by ${conName(e)}: ${h.text}.`; }
     }
   }
   const scrapes = stages.filter(s => s.grade === 'scrape').length, lost = hurts.some(h => h.down);
-  const outcome = lost ? 'down' : !done ? (last.grade === 'crash' ? 'crashed' : 'failed') : scrapes ? 'shaky' : stages.every(s => s.grade === 'clean' || s.grade === 'flawless') ? 'clean' : 'made';
   const dmgText = hurts.length ? ': ' + hurts.map(h => h.text).join('; ') : '';
+  const where = n > 1 ? ` at stage ${stages.length} of ${n} (${last.name})` : '';
+  const roll = stages.map(s => `${s.roll}/${s.target}`).join(' · ');
+  if (m.graded) {
+    let g = !done ? 'simkill' : CON_EXBYPT[Math.min(...stages.map(s => ({ flawless: 3, clean: 3, made: 2, scrape: 1 })[s.grade]))];
+    const steps = [];
+    if (route && route.style === 'bold' && g === 'satisfactory') { g = 'excellent'; steps.push('the bold route lifts Satisfactory to Excellent'); }
+    if (route && route.style === 'careful' && g === 'excellent') { g = 'satisfactory'; steps.push('the careful route caps it at Satisfactory'); }
+    if (risk === 'safe' && g === 'excellent') { g = 'satisfactory'; steps.push('a safe run caps it at Satisfactory'); }
+    if (risk === 'aggressive' && g === 'excellent') { g = 'commended'; steps.push('an aggressive run makes Excellent a commendation'); }
+    if (risk === 'aggressive' && g === 'marginal') { g = 'simkill'; steps.push('on an aggressive run, Marginal becomes a sim-kill'); }
+    if (steps.length) why.push(steps.map(x => x[0].toUpperCase() + x.slice(1)).join('. ') + '.');
+    const xp = conXp(m, g), detail = done ? (scrapes ? `Scraped through${n > 1 ? ` ${plural(scrapes, 'stage')}` : ''}${dmgText}` : '') : `${last.grade === 'crash' ? 'Crashed' : 'Failed'}${where}${m.failText ? `. ${m.failText}` : ''}${dmgText}${bump}`;
+    return { roll, outcome: lost ? 'down' : g, grade: g, xp, choice: picked, stages, why, parts: [], value: CON_EXPTS[g],
+      note: `${pre}${xp} XP${picked ? ` (${picked})` : ''}.${detail ? ' ' + conSentence(detail) : ''}` };
+  }
+  const outcome = lost ? 'down' : !done ? (last.grade === 'crash' ? 'crashed' : 'failed') : scrapes ? 'shaky' : stages.every(s => s.grade === 'clean' || s.grade === 'flawless') ? 'clean' : 'made';
   const note = done
     ? (scrapes ? `Scraped through${n > 1 ? ` (${plural(scrapes, 'stage')})` : ''}${dmgText}` : n > 1 ? `All ${n} stages ${outcome === 'clean' ? 'clean' : 'made'}` : outcome === 'clean' ? 'Clean' : 'Made it')
-    : `${last.grade === 'crash' ? 'Crashed' : 'Failed'}${n > 1 ? ` at stage ${stages.length} of ${n} (${last.name})` : ''}${m.failText ? `. ${m.failText}` : ''}${dmgText}${bump}.`;
-  return { roll: stages.map(s => `${s.roll}/${s.target}`).join(' · '), outcome, note, value: stages.length * 100 - (done ? 0 : 50), stages, why, parts: [] };
+    : `${last.grade === 'crash' ? 'Crashed' : 'Failed'}${where}${m.failText ? `. ${m.failText}` : ''}${dmgText}${bump}.`;
+  return { roll, outcome, note: pre + (picked ? `${note.replace(/\.$/, '')} (${picked}).` : note), choice: picked, value: stages.length * 100 - (done ? 0 : 50), stages, why, parts: [] };
 }
 function conRoll(doc, opt) {
   const R = combatRules(), mods = CombatEngine.conditionMods(R, doc.conditions || {}), c = doc.conditions || {};
   opt = Object.assign({}, opt, { range: c.range || 'medium', enemy: c.enemy || 'soldier', mod: Number(opt.mod) || 0 });
   const ready = doc.roster.filter(e => e.on && e.status !== 'down' && get('pilots', e.pid));
-  /* a wingmate is the next eishi in the roster who is flying too */
-  const ctx = { cond: c, bumps: {}, partner: e => { const fly = ready.filter(x => x.status !== 'down' && x.tsfId && get('tsfs', x.tsfId)), i = fly.indexOf(e); return fly.length > 1 && i !== -1 ? fly[(i + 1) % fly.length] : null; } };
+  const mv = opt.type === 'man' ? conManGet(opt.man) : null;
+  const flyers = ready.filter(x => x.tsfId && get('tsfs', x.tsfId)), groups = conElements(flyers);
+  /* a wingmate is the other eishi in the element for element manoeuvres, otherwise the next one in the roster */
+  const ctx = { cond: c, bumps: {}, hit: new Set(),
+    partner: e => { const i = flyers.indexOf(e); return flyers.length > 1 && i !== -1 ? flyers[(i + 1) % flyers.length] : null; },
+    elementMate: e => (groups[conElementOf(flyers, e)] || []).find(x => x !== e) || null };
+  if (mv && mv.event && mv.event.part && mv.event.part !== 'none') {
+    if (mv.event.who === 'all') flyers.forEach(x => ctx.hit.add(x.pid));
+    else Object.keys(groups).forEach(k => { const g = groups[k]; ctx.hit.add(g[Math.min(g.length - 1, Math.floor(conRandom() * g.length))].pid); });
+  }
   const results = ready.map(e => {
     const u = conUnit(e), fn = { check: conCheck, man: conManoeuvre, attack: conAttack, defence: conDefence, initiative: conInitiative, dice: conDice }[opt.type];
     const r = fn(e, u, opt, mods, R, ctx);
     return Object.assign({ pid: e.pid, name: conName(e), machine: conMachine(e), mention: conMention(get('pilots', e.pid)) }, r);
   });
-  results.forEach(r => { if (ctx.bumps[r.pid]) { r.note = (/[.!]$/.test(r.note) ? r.note : r.note + '.') + ctx.bumps[r.pid]; const e = ready.find(x => x.pid === r.pid); if (e && e.status === 'down' && r.outcome !== 'down') r.outcome = 'down'; } });
+  results.forEach(r => { if (ctx.bumps[r.pid]) { r.note = conSentence(r.note) + ctx.bumps[r.pid]; const e = ready.find(x => x.pid === r.pid); if (e && e.status === 'down' && r.outcome !== 'down') r.outcome = 'down'; } });
+  /* element bonus: both reach the waypoint with no sim-kill */
+  if (mv && mv.element) Object.keys(groups).forEach(k => {
+    const rs = groups[k].map(x => results.find(r => r.pid === x.pid)).filter(Boolean);
+    const lostOne = r => (r.grade ? r.grade === 'simkill' : ['failed', 'crashed', 'down'].indexOf(r.outcome) !== -1) || r.outcome === 'down';
+    rs.forEach(r => {
+      r.element = Number(k);
+      if (rs.length < 2) r.note = conSentence(r.note) + ` Flew element ${k} without a wingman: no element bonus.`;
+      else if (rs.some(lostOne)) r.note = conSentence(r.note) + ` Element ${k} failed: ${rs.filter(lostOne).map(x => x.name).join(' and ')} didn’t make it.`;
+      else if (mv.elementXp) { r.bonus = Number(mv.elementXp) || 0; r.note = conSentence(r.note) + ` Element ${k} made it together: +${r.bonus} XP.`; }
+    });
+  });
   if (opt.type === 'initiative' || opt.type === 'dice') results.sort((a, b) => b.value - a.value).forEach((r, i) => { r.rank = i + 1; });
-  const mv = opt.type === 'man' && conManGet(opt.man), sp = CON_SPEED[opt.speed] || CON_SPEED.combat, gap = CON_SPACING[opt.spacing] || CON_SPACING.standard;
+  const sp = CON_SPEED[opt.speed] || CON_SPEED.combat, gap = CON_SPACING[opt.spacing] || CON_SPACING.standard;
   const what = opt.type === 'man' ? `${mv ? mv.name : 'Manoeuvre'}${opt.speed && opt.speed !== 'combat' ? ` · ${sp[0].toLowerCase()}` : ''}${mv && mv.formation ? ` · ${gap[0].toLowerCase()} spacing` : ''}`
     : opt.type === 'check' ? (CON_CHECKS.find(x => x[0] === opt.check) || CON_CHECKS[0])[1] + ' check'
     : opt.type === 'attack' ? `Attack vs ${R.beta[opt.enemy].label}${opt.weapon !== 'best' ? ` (${opt.weapon})` : ''}`
     : opt.type === 'defence' ? `${R.beta[opt.enemy].label} attack${opt.evasive ? ', evasive action' : ''}`
     : opt.type === 'initiative' ? 'Initiative' : `Dice: ${String(opt.dice).replace(/\s/g, '')}`;
   const n = (doc.rounds || []).reduce((m, x) => Math.max(m, x.n || 0), 0) + 1;
-  return { id: newId('rnd'), n, at: nowIso(), type: opt.type, title: (opt.label || '').trim() || what, what, mod: opt.mod, situation: conSituation(doc), results };
+  return { id: newId('rnd'), n, at: nowIso(), type: opt.type, manId: mv ? mv.id : null, title: (opt.label || '').trim() || what, what, mod: opt.mod, situation: conSituation(doc, mv && mv.ground), results };
 }
 
 /* ---------------------------------------------------------------- the round as text (Discord markdown) */
 function conRoundText(doc, rd, withMentions) {
-  const icon_ = r => ({ pass: '✅', crit: '🌟', fail: '❌', fumble: '💥', hit: '🎯', miss: '⭕', evaded: '🛡️', struck: '⚠️', down: '☠️', na: '➖', clean: '✅', made: '✅', shaky: '⚠️', failed: '❌', crashed: '💥' })[r.outcome] || '🎲';
-  const lines = [`**${doc.name} · Round ${rd.n}: ${rd.title}**`, `-# ${rd.situation}${rd.mod ? ` · GM modifier ${conSigned(rd.mod)}` : ''}`];
+  const icon_ = r => ({ pass: '✅', crit: '🌟', fail: '❌', fumble: '💥', hit: '🎯', miss: '⭕', evaded: '🛡️', struck: '⚠️', down: '☠️', na: '➖', clean: '✅', made: '✅', shaky: '⚠️', failed: '❌', crashed: '💥',
+    excellent: '🌟', commended: '🎖️', satisfactory: '✅', marginal: '⚠️', simkill: '☠️', pending: '➖' })[r.outcome] || '🎲';
+  const lines = [rd.summary ? `**${rd.title}**` : `**${doc.name} · ${conLabel(rd)}: ${rd.title}**`, `-# ${rd.situation}${rd.mod ? ` · GM modifier ${conSigned(rd.mod)}` : ''}`];
   rd.results.forEach(r => {
     const who = withMentions && r.mention ? `<@${r.mention}> **${r.name}**` : `**${r.name}**`;
     const tag = r.outcome === 'rank' || r.outcome === 'total' ? `#${r.rank} · **${r.total}**` : `${(CON_OUT[r.outcome] || ['', ''])[0]}${r.note ? ` · ${r.note}` : ''}`;
@@ -13071,7 +13193,7 @@ async function conRoundImage(doc, rd) {
   x.fillStyle = C.band; x.fillRect(0, 0, W, headH - 12);
   x.fillStyle = C.accent; x.fillRect(0, 0, 4, headH - 12);
   x.textBaseline = 'alphabetic';
-  x.fillStyle = C.muted; x.font = `600 12px ${F.cond}`; x.fillText(fit(`${BRAND.code} · COMBAT CONSOLE · ${doc.kind === 'operation' ? 'OPERATION' : 'TRAINING'} · ROUND ${rd.n}`, W - pad * 2), pad, 24);
+  x.fillStyle = C.muted; x.font = `600 12px ${F.cond}`; x.fillText(fit(`${BRAND.code} · COMBAT CONSOLE · ${doc.kind === 'operation' ? 'OPERATION' : 'TRAINING'} · ${conLabel(rd).toUpperCase()}`, W - pad * 2), pad, 24);
   x.fillStyle = C.text; x.font = `700 24px ${F.cond}`; x.fillText(fit(`${rd.title}`, W - pad * 2), pad, 52);
   x.fillStyle = C.muted; x.font = `500 13px ${F.body}`; x.fillText(fit(`${doc.name} · ${rd.situation}${rd.mod ? ` · GM ${conSigned(rd.mod)}` : ''}`, W - pad * 2), pad, 76);
   if (!rd.results.length) { x.fillStyle = C.muted; x.font = `500 14px ${F.body}`; x.fillText('Nobody was able to roll.', pad, headH + 26); }
@@ -13096,13 +13218,14 @@ async function conRoundImage(doc, rd) {
   x.textAlign = 'right'; x.fillText('Simulation', W - pad, H - 13); x.textAlign = 'left';
   return new Promise((ok, no) => cv.toBlob(b => (b ? ok(b) : no(new Error('The image couldn’t be drawn.'))), 'image/png'));
 }
-const conFile = (doc, rd) => `${slugOf(doc.name)}-round-${rd.n}-${slugOf(rd.what)}.png`;
+const conFile = (doc, rd) => rd.summary ? `${slugOf(doc.name)}-results.png` : `${slugOf(doc.name)}-round-${rd.n}-${slugOf(rd.what)}.png`;
+const conLabel = rd => (rd.summary ? 'Results' : `Round ${rd.n}`);
 
 /* ---------------------------------------------------------------- Command Authority's console */
 route('console', 'Combat Console', function () {
   const doc = S.ui.conId && conDoc(S.ui.conId);
   if (doc) return conPage(doc);
-  const ds = list('consoles').filter(d => !d.library).sort((a, b) => (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || ''));
+  const ds = list('consoles').filter(conIsSession).sort((a, b) => (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || ''));
   return `<div class="page-head"><div><p class="kicker">OPERATIONS DIVISION · COMMAND AUTHORITY</p><h1>Combat Console</h1>
       <p>Roll for a whole flight at once: checks, attacks and damage, BETA attacks, initiative and dice. Share each round as an image or text, or post it to Discord. Nothing here changes TSF or personnel records.</p></div>
     <div class="btn-row"><button class="btn" data-act="con-new" data-kind="training">${icon('plus', 14)} Training session</button><button class="btn primary" data-act="con-new" data-kind="operation">${icon('plus', 14)} Operation session</button></div></div>
@@ -13165,17 +13288,26 @@ function conPage(doc) {
       <label class="field">Range<select id="cs-rng" data-change="con-cond" data-k="range">${CombatEngine.RANGES.map(v => `<option value="${v}" ${c.range === v ? 'selected' : ''}>${esc(v[0].toUpperCase() + v.slice(1))}</option>`).join('')}</select></label>
       <label class="field">Opposing BETA<select id="cs-en" data-change="con-cond" data-k="enemy">${opt('beta', R.beta).map(([v, l]) => `<option value="${v}" ${c.enemy === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
     </div><p class="small muted" style="margin:6px 0 0">Applies to every roll from now on. Attacks are against, and BETA attacks come from, the opposing class.</p></section>`;
+  /* with the Manoeuvre tab open, each eishi's route, risk and element sit in the roster */
+  const mvR = f.type === 'man' ? (conManGet(f.man) || conManList()[0] || null) : null;
+  const flyers = doc.roster.filter(e => e.on && e.status !== 'down' && get('pilots', e.pid) && e.tsfId && get('tsfs', e.tsfId)), nEl = Math.max(1, Math.ceil(flyers.length / 2) + 1);
+  const choiceHead = mvR ? `${(mvR.routes || []).length ? '<th>Route</th>' : ''}<th>Risk</th>${mvR.element ? '<th>Element</th>' : ''}` : '';
+  const choiceCells = (e, i, who) => { if (!mvR) return ''; const ch = conChoice(e, mvR), fl = flyers.indexOf(e) !== -1;
+    return `${(mvR.routes || []).length ? `<td><label><span class="sr-only">Route for ${esc(who)}</span><select id="cr-r-${i}" data-change="con-choice" data-k="route" data-m="${esc(mvR.id)}" data-i="${i}"><option value="">Not chosen</option>${mvR.routes.map(r => `<option value="${esc(r.id)}" ${ch.route === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></label></td>` : ''}
+      <td><label><span class="sr-only">Risk for ${esc(who)}</span><select id="cr-k-${i}" data-change="con-choice" data-k="risk" data-m="${esc(mvR.id)}" data-i="${i}">${Object.keys(CON_RISK).filter(k => k !== 'missed' || mvR.graded).map(k => `<option value="${k}" ${ch.risk === k ? 'selected' : ''}>${CON_RISK[k][0]}</option>`).join('')}</select></label></td>
+      ${mvR.element ? `<td>${fl ? `<label><span class="sr-only">Element for ${esc(who)}</span><select id="cr-e-${i}" data-change="con-elem" data-i="${i}">${Array.from({ length: nEl }, (_, k) => `<option value="${k + 1}" ${conElementOf(flyers, e) === k + 1 ? 'selected' : ''}>${k + 1}</option>`).join('')}</select></label>` : '<span class="small muted">–</span>'}</td>` : ''}`; };
   const machines = e => conMachines(e.pid), people = list('pilots').filter(p => p.status === 'active' && !doc.roster.some(e => e.pid === p.id)).sort((a, b) => pilotLabel(a).localeCompare(pilotLabel(b)));
   const roster = `<section class="plate"><div class="record-head"><h2>Eishi (${on.length} rolling)</h2>
       <div class="btn-row"><button class="btn ghost" data-act="con-mentions" ${conMentions(doc).length ? '' : 'disabled'} title="Copy Discord mentions for everyone ticked">Copy mentions</button><button class="btn ghost" data-act="con-reset">Reset damage</button></div></div>
-    ${doc.roster.length ? `<div class="scroll-x"><table class="data con-roster"><thead><tr><th><span class="sr-only">Rolling</span></th><th>Eishi</th><th>Machine</th><th>Condition</th><th>Discord</th><th>Modifier</th><th><span class="sr-only">Remove</span></th></tr></thead><tbody>
+    ${doc.roster.length ? `<div class="scroll-x"><table class="data con-roster"><thead><tr><th><span class="sr-only">Rolling</span></th><th>Eishi</th><th>Machine</th><th>Condition</th>${mvR ? '' : '<th>Discord</th>'}<th>Modifier</th>${choiceHead}<th><span class="sr-only">Remove</span></th></tr></thead><tbody>
       ${doc.roster.map((e, i) => { const p = get('pilots', e.pid); if (!p) return ''; const cond = conCondition(e), ms = machines(e);
         return `<tr class="${e.on ? '' : 'off'} ${e.status === 'down' ? 'down' : ''}"><td><input type="checkbox" id="cr-on-${i}" data-act="con-on" data-i="${i}" ${e.on ? 'checked' : ''} aria-label="${esc(p.callsign || p.fullName)} rolls"></td>
           <td><span class="con-who">${avatarHtml(p, 28)}<span><b>${esc(p.callsign || p.fullName)}</b><br><span class="small muted">${esc(p.fullName)}</span></span></span></td>
           <td>${ms.length ? `<label><span class="sr-only">Machine for ${esc(p.callsign || p.fullName)}</span><select id="cr-t-${i}" data-change="con-tsf" data-i="${i}">${ms.map(t => `<option value="${t.id}" ${e.tsfId === t.id ? 'selected' : ''}>${esc(tsfLabel(t) + ' · ' + t.serial)}</option>`).join('')}<option value="" ${!e.tsfId ? 'selected' : ''}>On foot (no machine)</option></select></label>` : '<span class="small muted">No machine</span>'}</td>
           <td>${e.status === 'down' ? `<span class="chip bad">${e.pilotOutcome === 'kia' ? 'KIA' : 'EJECTED'}</span>` : cond ? `<span class="small ${cond.worst.v < 40 ? 'bad-text' : cond.worst.v < 70 ? 'warn-text' : ''}">${cond.worst.v === 100 ? 'Undamaged' : `${esc(cond.worst.c.label)} ${cond.worst.v}%`}</span>` : '–'}</td>
-          <td>${conMention(p) ? '<span class="small ok-text">Can ping</span>' : `<span class="small muted" title="Add their Discord user ID in Personnel Administration to ping them">${p.discord ? '@' + esc(String(p.discord).replace(/^@/, '')) : 'No ID'}</span>`}</td>
+          ${mvR ? '' : `<td>${conMention(p) ? '<span class="small ok-text">Can ping</span>' : `<span class="small muted" title="Add their Discord user ID in Personnel Administration to ping them">${p.discord ? '@' + esc(String(p.discord).replace(/^@/, '')) : 'No ID'}</span>`}</td>`}
           <td><label><span class="sr-only">Modifier for ${esc(p.callsign || p.fullName)}</span><input type="number" class="con-mod" id="cr-m-${i}" data-change="con-mod" data-i="${i}" value="${e.mod || 0}" step="5"></label></td>
+          ${choiceCells(e, i, p.callsign || p.fullName)}
           <td><button class="btn ghost" data-act="con-remove" data-i="${i}" aria-label="Remove ${esc(p.callsign || p.fullName)}">${icon('x', 14)}</button></td></tr>`; }).join('')}</tbody></table></div>` : '<p class="small muted">Nobody yet. Add eishi below.</p>'}
     <div class="con-add">
       <label class="field">Add an eishi<select id="ca-p" data-change="con-add" data-src="pilot"><option value="">Choose</option>${people.map(p => `<option value="${p.id}">${esc(pilotLabel(p))}</option>`).join('')}</select></label>
@@ -13206,10 +13338,10 @@ function conPage(doc) {
       <p>${doc.missionId && get('missions', doc.missionId) ? esc(get('missions', doc.missionId).name) + ' · ' : ''}A simulation: rolls here never change TSF, personnel or mission records.</p></div>
     <div class="btn-row"><button class="btn ghost" data-act="con-back">All sessions</button><button class="btn ghost" data-act="con-rename">Rename</button>
       <button class="btn" data-act="con-status">${doc.status === 'closed' ? 'Reopen' : 'Close session'}</button><button class="btn ghost" data-act="con-delete">Delete</button></div></div>
-    <div class="con-grid"><div class="con-side">${situation}${rollBox}</div><div class="con-main">${roster}${log}</div></div>`;
+    <div class="con-grid"><div class="con-side">${situation}${rollBox}</div><div class="con-main">${roster}${conExerciseHtml(doc, dReady)}${log}</div></div>`;
 }
 function conManOptions(f, mv, mlist, gm) {
-  const P = 'ui/con', groups = CON_MAN_CATS.map(([k, l]) => [l, mlist.filter(m => (m.cat || 'custom') === k || (k === 'custom' && !CON_MAN_CATS.some(x => x[0] === m.cat)))]).filter(g => g[1].length);
+  const P = 'ui/con', groups = conManGroups(mlist);
   const tools = gm ? `<div class="btn-row">${mv ? `<button class="btn ghost" data-act="con-man-edit" data-id="${esc(mv.id)}">Edit</button>` : ''}<button class="btn ghost" data-act="con-man-new">${icon('plus', 14)} New manoeuvre</button><button class="btn ghost" data-act="con-man-lib">Library</button></div>` : '';
   if (!mv) return `<div class="field wide"><p class="small muted">There are no manoeuvres in the library.</p>${tools}</div>`;
   return `<label class="field wide">Manoeuvre<select id="cf-man" data-bind="${P}/man">${groups.map(([l, ms]) => `<optgroup label="${esc(l)}">${ms.map(m => `<option value="${esc(m.id)}" ${m.id === mv.id ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</optgroup>`).join('')}</select></label>
@@ -13217,7 +13349,18 @@ function conManOptions(f, mv, mlist, gm) {
     ${mv.formation ? `<label class="field">Spacing${sel('cf-gap', P + '/spacing', f.spacing, Object.keys(CON_SPACING).map(k => [k, `${CON_SPACING[k][0]}${CON_SPACING[k][1] ? ' (' + conSigned(CON_SPACING[k][1]) + ')' : ''}`]))}</label>` : '<span></span>'}
     <div class="field wide con-man-card">${mv.desc ? `<p class="small" style="margin:0 0 6px">${esc(mv.desc)}</p>` : ''}
       <ol class="con-stages">${mv.stages.map(s => `<li><b>${esc(s.name)}</b> <span class="small muted">${esc(conSkillName(s.skill))} · ${esc(conDiffName(s.diff))}${s.diff ? ' (' + conSigned(s.diff) + ')' : ''}</span></li>`).join('')}</ol>
+      ${conExtrasHtml(mv)}
       <p class="small muted" style="margin:6px 0 0">${esc(conFailText(mv))}</p>${tools}</div>`;
+}
+/* routes, grading, elements and scripted events, in a few short lines */
+function conExtrasHtml(m) {
+  const R = combatRules(), lines = [];
+  if ((m.routes || []).length) lines.push(`<b>Routes:</b> ${m.routes.map(r => `${esc(r.name)} <span class="muted">(${CON_STYLE[r.style || 'standard'].toLowerCase()}${r.diff ? ', ' + conSigned(r.diff) : ''})</span>`).join(' · ')}. Set each eishi’s route and risk in the roster.`);
+  if (m.graded) { const x = Object.assign({}, CON_XP_DEFAULT, m.xp || {}); lines.push(`<b>Graded:</b> Excellent ${x.excellent} XP, Satisfactory ${x.satisfactory}, Marginal ${x.marginal}, Sim-kill ${x.simkill}. Safe +15 caps at Satisfactory; Aggressive −15 turns Excellent into a commendation and Marginal into a sim-kill. Careful routes cap at Satisfactory; bold routes lift Satisfactory to Excellent.`); }
+  if (m.element) lines.push(`<b>Two-ship elements</b>${m.elementXp ? `: +${m.elementXp} XP each if both make it with no sim-kill` : ''}. Pairs follow the roster unless you set the Element column.`);
+  if (m.event && m.event.part && m.event.part !== 'none') lines.push(`<b>Event:</b> ${m.event.who === 'all' ? 'every frame’s' : 'one frame in each element has its'} ${esc(conPartName(m.event.part))} drop to ${m.event.to}% before the roll (this roll only).`);
+  if (m.ground) lines.push(`<b>Flown over:</b> ${esc((R.terrain[m.ground] || {}).label || m.ground)}, whatever the session’s terrain.`);
+  return lines.length ? `<div class="small con-extras">${lines.map(l => `<p>${l}</p>`).join('')}</div>` : '';
 }
 function conFailText(m) {
   const f = m.fail || { part: 'none' }, part = (CON_PARTS.find(p => p[0] === f.part) || ['', ''])[1].toLowerCase();
@@ -13252,6 +13395,8 @@ const conRun = (fn, msg) => { const doc = clone(conDoc(S.ui.conId)); if (!doc) r
 CHANGES['con-cond'] = (v, d) => conRun(doc => { doc.conditions = Object.assign({}, doc.conditions, { [d.k]: v }); });
 CHANGES['con-tsf'] = (v, d) => conRun(doc => { const e = doc.roster[Number(d.i)], t = v && get('tsfs', v); e.tsfId = t ? t.id : null; e.comps = t ? clone(t.components || {}) : {}; e.status = 'active'; e.pilotOutcome = null; });
 CHANGES['con-mod'] = (v, d) => conRun(doc => { doc.roster[Number(d.i)].mod = Math.max(-50, Math.min(50, Math.round(Number(v) || 0))); });
+CHANGES['con-choice'] = (v, d) => conRun(doc => { const e = doc.roster[Number(d.i)], cur = Object.assign({ route: '', risk: 'measured' }, (e.picks || {})[d.m]); cur[d.k] = v; e.picks = Object.assign({}, e.picks, { [d.m]: cur }); });
+CHANGES['con-elem'] = (v, d) => conRun(doc => { doc.roster[Number(d.i)].element = Number(v) || null; });
 ACTIONS['con-on'] = (d, el) => conRun(doc => { doc.roster[Number(d.i)].on = !!el.checked; });
 ACTIONS['con-remove'] = d => conRun(doc => { doc.roster.splice(Number(d.i), 1); });
 CHANGES['con-add'] = (v, d) => { if (!v) return; conRun(doc => {
@@ -13281,7 +13426,7 @@ ACTIONS['con-delete'] = () => askConfirm('Delete this session and all its rounds
 CHANGES['con-channel'] = v => { S.ui.conChannel = v; const cfg = discordSettings(); if (cfg.consoleChannel !== v) { const next = Object.assign({}, cfg, { consoleChannel: v }); delete next.id; Data.put('settings', 'discord', next).catch(() => {}); } };
 
 /* ---------------------------------------------------------------- sharing a round */
-const conRound = id => { const doc = conDoc(S.ui.conId); return doc ? [doc, (doc.rounds || []).find(r => r.id === id)] : [null, null]; };
+const conRound = id => { const doc = conDoc(S.ui.conId); return doc ? [doc, id === 'summary' ? conSummaryRound(doc) : (doc.rounds || []).find(r => r.id === id)] : [null, null]; };
 async function conSaveImage(doc, rd, blob) {
   const name = conFile(doc, rd);
   if (S.downloads) await S.downloads.save({ filename: name, data: blob || await conRoundImage(doc, rd) });
@@ -13318,11 +13463,11 @@ ACTIONS['con-post'] = async d => {
   const ids = ping ? Array.from(new Set(rd.results.map(r => r.mention).filter(Boolean))) : [];
   try {
     const blob = await conRoundImage(doc, rd), name = conFile(doc, rd);
-    const content = (`🎲 **${doc.name} · Round ${rd.n}: ${rd.title}**` + (ids.length ? '\n' + ids.map(x => `<@${x}>`).join(' ') : '')).slice(0, 1990);
+    const content = (`🎲 **${rd.summary ? rd.title : `${doc.name} · ${conLabel(rd)}: ${rd.title}`}**` + (ids.length ? '\n' + ids.map(x => `<@${x}>`).join(' ') : '')).slice(0, 1990);
     const embed = { color: colourInt(rootVar('--accent', '#3e6684')), image: { url: 'attachment://' + name }, footer: { text: `${BRAND.code} · Combat Console · ${doc.kind === 'operation' ? 'Operation' : 'Training'}` } };
     await S.discordApi.post({ channel, payload: { content, username: BRAND.code, embeds: [embed], allowed_users: ids }, file: { blob, name } });
-    await Data.audit('discord.post', 'console', doc.id, `${doc.name} round ${rd.n} posted to Discord (${channel})`).catch(() => {});
-    toast(`Round ${rd.n} posted to Discord${ids.length > 10 ? '. Discord pings up to 10 eishi per post; the rest are named in the image' : ''}.`);
+    await Data.audit('discord.post', 'console', doc.id, `${doc.name} ${conLabel(rd).toLowerCase()} posted to Discord (${channel})`).catch(() => {});
+    toast(`${conLabel(rd)} posted to Discord${ids.length > 10 ? '. Discord pings up to 10 eishi per post; the rest are named in the image' : ''}.`);
   } catch (e) { toast((e && e.message) || 'Discord didn’t accept the post.', true); }
 };
 /* A mission's drawer offers the console for that mission. */
@@ -13333,11 +13478,19 @@ if (_missionDrawerCon) DRAWERS_REG('mission-edit', function () {
   return html.replace('<footer><div class="btn-row">', `<footer><div class="btn-row"><button class="btn" data-act="con-from-mission" data-id="${esc(e.m.id)}">${icon('dice', 16)} Combat console</button>`);
 });
 ACTIONS['con-from-mission'] = d => {
-  const existing = list('consoles').find(c => !c.library && c.missionId === d.id && c.status !== 'closed');
+  const existing = list('consoles').find(c => conIsSession(c) && c.missionId === d.id && c.status !== 'closed'), m = get('missions', d.id);
   S.ui.drawer = null;
-  if (existing) { ACTIONS['con-open']({ id: existing.id }); return; }
+  if (existing) {
+    /* a session set up in advance (an exercise, say) fills with the mission's eishi the first time it's opened */
+    if (!(existing.roster || []).length && m && (m.assignments || []).length) {
+      const doc = clone(existing), seen = new Set();
+      doc.roster = conPeopleFrom({ source: 'mission', missionId: m.id }).filter(([pid]) => get('pilots', pid) && !seen.has(pid) && seen.add(pid)).map(([pid, tsfId]) => conEntry(pid, tsfId));
+      run(async () => { await conSave(doc); }, `${plural(doc.roster.length, 'eishi')} added from ${m.name}.`);
+    }
+    ACTIONS['con-open']({ id: existing.id }); return;
+  }
   if (S.route !== 'console') go('console');
-  ACTIONS['con-new']({ kind: 'operation', mission: d.id });
+  ACTIONS['con-new']({ kind: m && m.type === 'training' ? 'training' : 'operation', mission: d.id });
 };
 
 /* ---------------------------------------------------------------- the manoeuvre library (Command Authority edits it) */
@@ -13346,22 +13499,28 @@ async function conLibSave(fn) {
   fn(lib); lib.library = true; lib.name = 'Manoeuvre library'; lib.id = CON_LIB;
   await conSave(lib);
 }
-const conIsBuiltin = id => CON_MAN_BUILTIN.some(b => b.id === id);
+/* "base" manoeuvres come with the app or an exercise pack: edits replace them and can be undone */
+const conIsBuiltin = id => conBaseList().some(b => b.id === id);
 const conIsEdited = id => conIsBuiltin(id) && (conLibrary().items || []).some(m => m.id === id);
 const conNum = (id, path, value, min, max) => `<input type="number" id="${id}" data-bind="${path}" data-type="number" data-norender value="${value == null ? '' : value}" ${min != null ? `min="${min}"` : ''} ${max != null ? `max="${max}"` : ''}>`;
 const conText = (id, path, value, ph) => `<input type="text" id="${id}" data-bind="${path}" data-norender value="${esc(value == null ? '' : value)}" ${ph ? `placeholder="${esc(ph)}"` : ''}>`;
 const conPick = (id, path, value, opts, isNum) => `<select id="${id}" data-bind="${path}" ${isNum ? 'data-type="number"' : ''}>${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(value) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
 
+const conManDefaults = m => Object.assign({ routes: [], graded: false, xp: Object.assign({}, CON_XP_DEFAULT), element: false, elementXp: 15, ground: '' }, m, {
+  fail: Object.assign({ part: 'none', min: 0, max: 0 }, clone(m.fail || {})), event: Object.assign({ part: 'none', to: 50, who: 'element' }, clone(m.event || {})),
+  xp: Object.assign({}, CON_XP_DEFAULT, clone(m.xp || {})), routes: clone(m.routes || []) });
 ACTIONS['con-man-new'] = () => {
-  S.ui.form.conman = { id: newId('man'), isNew: true, cat: 'tricks', name: '', desc: '', env: true, formation: false, collide: false,
-    stages: [conStage('', 'manoeuvre', 0)], fail: { part: 'legs', min: 10, max: 20 }, failText: '' };
+  S.ui.form.conman = conManDefaults({ id: newId('man'), isNew: true, cat: 'tricks', name: '', desc: '', env: true, formation: false, collide: false,
+    stages: [conStage('', 'manoeuvre', 0)], fail: { part: 'legs', min: 10, max: 20 }, failText: '' });
   openDrawer('console-man');
 };
 ACTIONS['con-man-edit'] = d => {
   const m = conManGet(d.id); if (!m) return;
-  S.ui.form.conman = Object.assign(clone(m), { isNew: false, fail: Object.assign({ part: 'none', min: 0, max: 0 }, clone(m.fail || {})) });
+  S.ui.form.conman = conManDefaults(Object.assign(clone(m), { isNew: false }));
   openDrawer('console-man');
 };
+ACTIONS['con-man-route-add'] = () => { const f = S.ui.form.conman; if (f.routes.length < 6) f.routes.push({ id: newId('rt'), name: '', diff: 0, style: 'standard' }); render(); };
+ACTIONS['con-man-route-del'] = d => { S.ui.form.conman.routes.splice(Number(d.i), 1); render(); };
 ACTIONS['con-man-stage-add'] = () => { const f = S.ui.form.conman; if (f.stages.length < 6) f.stages.push(conStage('', 'manoeuvre', 0)); render(); };
 ACTIONS['con-man-stage-del'] = d => { const f = S.ui.form.conman; if (f.stages.length > 1) f.stages.splice(Number(d.i), 1); render(); };
 ACTIONS['con-man-stage-up'] = d => { const f = S.ui.form.conman, i = Number(d.i); if (i > 0) { const x = f.stages[i]; f.stages[i] = f.stages[i - 1]; f.stages[i - 1] = x; } render(); };
@@ -13369,7 +13528,7 @@ DRAWERS_REG('console-man', function () {
   const f = S.ui.form.conman, P = 'ui/form/conman', builtin = conIsBuiltin(f.id);
   const skills = CON_CHECKS.map(x => [x[0], x[1]]), diffs = CON_DIFF.map(([v, l]) => [v, `${l}${v ? ' (' + conSigned(v) + ')' : ''}`]);
   return `<header><div><p class="kicker">COMBAT CONSOLE · MANOEUVRE LIBRARY</p><h2>${f.isNew ? 'New manoeuvre' : 'Edit ' + esc(f.name || 'manoeuvre')}</h2>
-      ${builtin ? `<p>A built-in manoeuvre${conIsEdited(f.id) ? ', edited' : ''}. Your changes replace it; you can restore the original at any time.</p>` : ''}</div>
+      ${builtin ? `<p>${f.pack ? `Part of ${esc(f.pack)}` : 'A built-in manoeuvre'}${conIsEdited(f.id) ? ', edited' : ''}. Your changes replace it; you can restore the original at any time.</p>` : ''}</div>
       <button class="btn ghost" data-act="close-drawer" aria-label="Close">${icon('x')}</button></header>
     <div class="body">
       <section><div class="form-grid">
@@ -13398,6 +13557,31 @@ DRAWERS_REG('console-man', function () {
         ${f.fail.part !== 'none' ? `<label class="field">Damage, from and to (%)<span class="con-range">${conNum('cm-min', P + '/fail/min', f.fail.min, 0, 100)}<span class="muted">to</span>${conNum('cm-max', P + '/fail/max', f.fail.max, 0, 100)}</span></label>` : '<span></span>'}
         <label class="field wide">What happens (optional)${conText('cm-ft', P + '/failText', f.failText, 'e.g. Out of position: −10 to their next roll')}</label>
       </div><p class="small muted">Scraping through does half the damage. Full boost does half as much again, careful flying a quarter less, and a crash doubles it.</p></section>
+      <section><h3>Routes the eishi choose between (optional)</h3>
+        <p class="small muted" style="margin-top:0">Each eishi’s route is set in the roster. Careful routes cap a graded result at Satisfactory; bold routes lift Satisfactory to Excellent.</p>
+        ${f.routes.map((r, i) => `<div class="con-route-row">
+          <label class="field">Route${conText('cm-r' + i, `${P}/routes/${i}/name`, r.name, i === 0 ? 'e.g. The riverbed' : 'e.g. Across the rooftops')}</label>
+          <label class="field">Difficulty${conPick('cm-rd' + i, `${P}/routes/${i}/diff`, r.diff, CON_DIFF.some(([v]) => v === r.diff) ? diffs : diffs.concat([[r.diff, conDiffName(r.diff)]]), true)}</label>
+          <label class="field">Style${conPick('cm-rs' + i, `${P}/routes/${i}/style`, r.style || 'standard', Object.keys(CON_STYLE).map(k => [k, CON_STYLE[k]]))}</label>
+          <span class="btn-row con-stage-tools"><button class="btn ghost" data-act="con-man-route-del" data-i="${i}" aria-label="Remove route ${i + 1}">${icon('x', 14)}</button></span></div>`).join('')}
+        ${f.routes.length < 6 ? `<button class="btn ghost" data-act="con-man-route-add">${icon('plus', 14)} Add a route</button>` : ''}
+      </section>
+      <section><h3>Exercise options</h3>
+        <div class="checks" style="display:grid;gap:6px">
+          <label><input type="checkbox" id="cm-graded" data-act="toggle-bool" data-path="${P}/graded" ${f.graded ? 'checked' : ''}> Graded: Excellent, Satisfactory, Marginal or Sim-kill, with XP, and Safe / Measured / Aggressive risk</label>
+        </div>
+        ${f.graded ? `<div class="form-grid con-xp" style="margin-top:8px">${[['excellent', 'Excellent XP'], ['satisfactory', 'Satisfactory XP'], ['marginal', 'Marginal XP'], ['simkill', 'Sim-kill XP']].map(([k, l]) => `<label class="field">${l}${conNum('cm-xp-' + k, `${P}/xp/${k}`, f.xp[k], 0, 500)}</label>`).join('')}</div>` : ''}
+        <div class="checks" style="display:grid;gap:6px;margin-top:10px">
+          <label><input type="checkbox" id="cm-elem" data-act="toggle-bool" data-path="${P}/element" ${f.element ? 'checked' : ''}> Flown as two-ship elements</label>
+        </div>
+        ${f.element ? `<div class="form-grid" style="margin-top:8px"><label class="field">Element bonus XP (both make it, no sim-kill)${conNum('cm-exp', P + '/elementXp', f.elementXp, 0, 500)}</label><span></span></div>` : ''}
+        <div class="form-grid" style="margin-top:10px">
+          <label class="field">Event before the roll${conPick('cm-ev', P + '/event/part', f.event.part, [['none', 'None']].concat(CON_PARTS.filter(p => p[0] !== 'none').map(([k, l]) => [k, `${l} damaged`])))}</label>
+          ${f.event.part !== 'none' ? `<label class="field">Drops to (%)${conNum('cm-evto', P + '/event/to', f.event.to, 0, 100)}</label>
+          <label class="field">Who${conPick('cm-evwho', P + '/event/who', f.event.who, [['element', 'One frame in each element'], ['all', 'Every frame']])}</label><span></span>` : '<span></span>'}
+          <label class="field">Flown over${conPick('cm-ground', P + '/ground', f.ground || '', [['', 'The session’s terrain']].concat(Object.keys(combatRules().terrain).map(k => [k, combatRules().terrain[k].label])))}</label>
+        </div>
+      </section>
     </div>
     <footer><div class="btn-row"><button class="btn primary" data-act="con-man-save">Save manoeuvre</button>
       ${builtin && conIsEdited(f.id) ? '<button class="btn ghost" data-act="con-man-restore">Restore the original</button>' : ''}
@@ -13411,7 +13595,13 @@ ACTIONS['con-man-save'] = () => {
   let min = clampN(f.fail.min, 0), max = clampN(f.fail.max, 0); if (min > max) { const t = min; min = max; max = t; }
   const m = { id: f.id, cat: f.cat || 'custom', name, desc: String(f.desc || '').trim(), env: f.env !== false, formation: !!f.formation, collide: !!f.collide,
     stages: f.stages.map((s, i) => ({ name: String(s.name || '').trim() || `Stage ${i + 1}`, skill: CON_CHECKS.some(x => x[0] === s.skill) ? s.skill : 'manoeuvre', diff: Math.max(-60, Math.min(40, Math.round(Number(s.diff) || 0))) })),
-    fail: f.fail.part === 'none' ? { part: 'none', min: 0, max: 0 } : { part: f.fail.part, min, max }, failText: String(f.failText || '').trim() };
+    fail: f.fail.part === 'none' ? { part: 'none', min: 0, max: 0 } : { part: f.fail.part, min, max }, failText: String(f.failText || '').trim(),
+    routes: f.routes.filter(r => String(r.name || '').trim()).map(r => ({ id: r.id || newId('rt'), name: String(r.name).trim(), diff: Math.max(-60, Math.min(40, Math.round(Number(r.diff) || 0))), style: CON_STYLE[r.style] ? r.style : 'standard' })),
+    graded: !!f.graded, xp: Object.keys(CON_XP_DEFAULT).reduce((o, k) => { const n = Math.round(Number(f.xp[k])); o[k] = isFinite(n) ? Math.max(0, Math.min(500, n)) : CON_XP_DEFAULT[k]; return o; }, {}),
+    element: !!f.element, elementXp: Math.max(0, Math.min(500, Math.round(Number(f.elementXp) || 0))),
+    event: f.event.part === 'none' ? null : { part: f.event.part, to: clampN(f.event.to, 50), who: f.event.who === 'all' ? 'all' : 'element' },
+    ground: combatRules().terrain[f.ground] ? f.ground : '' };
+  if (f.scoreAs) m.scoreAs = f.scoreAs;
   run(async () => {
     await conLibSave(lib => { lib.items = lib.items.filter(x => x.id !== m.id).concat([m]); lib.hidden = lib.hidden.filter(x => x !== m.id); });
     conForm().man = m.id; conForm().type = 'man'; S.ui.form.conman = null; S.ui.drawer = null;
@@ -13432,17 +13622,90 @@ ACTIONS['con-man-lib'] = () => { S.ui.form.conman = null; openDrawer('console-ma
 ACTIONS['con-man-unhide'] = d => run(async () => { await conLibSave(lib => { lib.hidden = lib.hidden.filter(x => x !== d.id); }); }, 'Back in the library.');
 ACTIONS['con-man-use'] = d => { const f = conForm(); f.man = d.id; f.type = 'man'; S.ui.drawer = null; render(); };
 DRAWERS_REG('console-man-lib', function () {
-  const ms = conManList(), hidden = (conLibrary().hidden || []).map(id => CON_MAN_BUILTIN.find(b => b.id === id)).filter(Boolean);
+  const ms = conManList(), base = conBaseList(), hidden = (conLibrary().hidden || []).map(id => base.find(b => b.id === id)).filter(Boolean);
   const tag = m => !conIsBuiltin(m.id) ? '<span class="chip">Yours</span>' : conIsEdited(m.id) ? '<span class="chip warn">Edited</span>' : '';
   return `<header><div><p class="kicker">COMBAT CONSOLE</p><h2>Manoeuvre library</h2><p>Every session uses this library. Edit a built-in manoeuvre or add your own.</p></div>
       <button class="btn ghost" data-act="close-drawer" aria-label="Close">${icon('x')}</button></header>
-    <div class="body">${CON_MAN_CATS.map(([k, l]) => { const g = ms.filter(m => (m.cat || 'custom') === k || (k === 'custom' && !CON_MAN_CATS.some(x => x[0] === m.cat))); return g.length ? `<section><h3>${esc(l)}</h3>
+    <div class="body">${conManGroups(ms).map(([l, g]) => `<section><h3>${esc(l)}</h3>
       <div class="scroll-x"><table class="data"><tbody>${g.map(m => `<tr><td><b>${esc(m.name)}</b> ${tag(m)}<br><span class="small muted">${m.stages.map(s => esc(s.name)).join(' → ')}</span></td>
-        <td class="num"><span class="btn-row"><button class="btn ghost" data-act="con-man-use" data-id="${esc(m.id)}">Use</button><button class="btn ghost" data-act="con-man-edit" data-id="${esc(m.id)}">Edit</button></span></td></tr>`).join('')}</tbody></table></div></section>` : ''; }).join('')}
+        <td class="num"><span class="btn-row"><button class="btn ghost" data-act="con-man-use" data-id="${esc(m.id)}">Use</button><button class="btn ghost" data-act="con-man-edit" data-id="${esc(m.id)}">Edit</button></span></td></tr>`).join('')}</tbody></table></div></section>`).join('')}
       ${hidden.length ? `<section><h3>Hidden</h3>${hidden.map(m => `<p class="small" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>${esc(m.name)}</span><button class="btn ghost" data-act="con-man-unhide" data-id="${esc(m.id)}">Bring it back</button></p>`).join('')}</section>` : ''}
     </div>
     <footer><button class="btn primary" data-act="con-man-new">${icon('plus', 14)} New manoeuvre</button></footer>`;
 });
+
+/* ---------------------------------------------------------------- exercise results: grades, XP and the overall grade */
+/* An exercise pack can describe its scoring: exercise: { name, stages: [{ label, ids: [manoeuvre ids] }], rp: [labels], rpXp, remark }.
+   Without one, every graded manoeuvre flown in the session is a stage of its own. */
+function conExDef(doc) {
+  const rounds = (doc.rounds || []).filter(r => r.type === 'man' && r.manId && r.results.some(x => x.grade));
+  if (!rounds.length) return null;
+  const ids = new Set(rounds.map(r => r.manId)), pack = conPacks().find(p => p.exercise && p.items.some(i => ids.has(i.id)));
+  if (pack) { const x = pack.exercise; return { name: x.name || pack.name, stages: (x.stages || []).map(s => ({ label: s.label, ids: s.ids || [s.id] })), rp: x.rp || [], rpXp: Number(x.rpXp) || 0, remark: x.remark || '', note: x.note || '' }; }
+  const stages = []; rounds.forEach(r => { if (!stages.some(s => s.ids[0] === r.manId)) { const m = conManGet(r.manId); stages.push({ label: m ? m.name : r.what, ids: [r.manId] }); } });
+  return { name: 'Graded manoeuvres', stages, rp: [], rpXp: 0, remark: '' };
+}
+function conExRows(doc, ex) {
+  const rounds = (doc.rounds || []).filter(r => r.type === 'man' && r.results.some(x => x.grade));
+  const latest = (id, pid) => { for (let i = rounds.length - 1; i >= 0; i--) if (rounds[i].manId === id) { const r = rounds[i].results.find(x => x.pid === pid && x.grade); if (r) return r; } return null; };
+  return doc.roster.filter(e => get('pilots', e.pid) && (e.on || rounds.some(r => r.results.some(x => x.pid === e.pid)))).map(e => {
+    const cells = ex.stages.map(s => {
+      const got = s.ids.map(id => latest(id, e.pid)), have = got.filter(Boolean);
+      if (!have.length) return { grade: null, xp: 0, bonus: 0 };
+      /* a stage flown over several turns: a sim-kill ends it; otherwise the worst turn counts */
+      const dead = have.find(r => r.grade === 'simkill'), g = dead ? 'simkill' : have.reduce((w, r) => (CON_EXPTS[r.grade] < CON_EXPTS[w] || (r.grade !== 'commended' && w === 'commended' && CON_EXPTS[r.grade] === 3) ? r.grade : w), have[0].grade);
+      const last = conManGet(s.ids[s.ids.length - 1]) || conManGet(s.ids[0]) || {};
+      return { grade: g, xp: conXp(last, g), bonus: have.reduce((t, r) => t + (Number(r.bonus) || 0), 0), partial: !dead && have.length < s.ids.length };
+    });
+    const rp = ex.rp.map((_, i) => !!((doc.rp || {})[e.pid] || [])[i]), flown = cells.filter(c => c.grade);
+    const pts = flown.length ? Math.floor(flown.reduce((t, c) => t + CON_EXPTS[c.grade], 0) / flown.length) : null, overall = pts == null ? null : CON_EXBYPT[pts];
+    const total = cells.reduce((t, c) => t + c.xp + c.bonus, 0) + rp.filter(Boolean).length * ex.rpXp;
+    return { e, pid: e.pid, name: conName(e), machine: conMachine(e), mention: conMention(get('pilots', e.pid)), cells, rp, overall, total,
+      complete: cells.every(c => c.grade && !c.partial), remark: overall === 'excellent' ? ex.remark : '', awarded: (doc.awarded || {})[e.pid] || null };
+  });
+}
+function conSummaryRound(doc) {
+  const ex = conExDef(doc); if (!ex) return null;
+  return { id: 'summary', summary: true, n: 0, at: nowIso(), type: 'summary', title: `${ex.name}: results`, what: 'results', mod: 0,
+    situation: `${ex.stages.map(s => s.label).join(' · ')} · E excellent, S satisfactory, M marginal, K sim-kill`,
+    results: conExRows(doc, ex).map(r => ({ pid: r.pid, name: r.name, machine: r.machine, mention: r.mention, outcome: r.overall || 'pending',
+      roll: r.cells.map(c => (c.grade ? CON_EXSHORT[c.grade] + (c.partial ? '?' : '') : '–')).join(' '),
+      note: `${r.total} XP${r.remark ? ' · ' + r.remark : ''}${r.complete ? '' : ' · provisional'}` })) };
+}
+function conExerciseHtml(doc, dReady) {
+  const ex = conExDef(doc); if (!ex) return '';
+  const rows = conExRows(doc, ex), gm = S.isGm && !S.readOnly, due = rows.filter(r => r.total > 0 && !r.awarded).length;
+  const chipOf = g => { const [w, t] = CON_OUT[g] || ['', 'muted']; return `<span class="chip ${t === 'accent' ? '' : t}">${esc(CON_EXNAME[g] || w)}</span>`; };
+  return `<section class="plate con-ex"><div class="record-head"><h2>${esc(ex.name)}: results</h2>
+      <div class="btn-row"><button class="btn" data-act="con-copy-img" data-r="summary">${icon('image', 14)} Copy image</button><button class="btn ghost" data-act="con-dl" data-r="summary">${icon('download', 14)} PNG</button>
+        <button class="btn ghost" data-act="con-copy-text" data-r="summary">Copy text</button>${dReady ? '<button class="btn ghost" data-act="con-post" data-r="summary">Post to Discord</button>' : ''}
+        ${gm ? `<button class="btn primary" data-act="con-award" ${due ? '' : 'disabled'}>Award XP${due ? ` (${due})` : ''}</button>` : ''}</div></div>
+    <div class="scroll-x"><table class="data"><thead><tr><th>Eishi</th>${ex.stages.map(s => `<th>${esc(s.label)}</th>`).join('')}${ex.rp.map(l => `<th>${esc(l)}</th>`).join('')}<th class="num">XP</th><th>Overall</th></tr></thead><tbody>
+      ${rows.map(r => `<tr><td><b>${esc(r.name)}</b></td>${r.cells.map(c => `<td>${c.grade ? chipOf(c.grade) + (c.partial ? ' <span class="small muted">so far</span>' : '') + (c.bonus ? ` <span class="small ok-text">+${c.bonus}</span>` : '') : '<span class="small muted">–</span>'}</td>`).join('')}
+        ${r.rp.map((v, i) => `<td><label><input type="checkbox" id="cx-rp-${esc(r.pid)}-${i}" data-act="con-rp" data-p="${esc(r.pid)}" data-k="${i}" ${v ? 'checked' : ''} ${gm ? '' : 'disabled'}> <span class="small">+${ex.rpXp}</span><span class="sr-only"> ${esc(ex.rp[i])} for ${esc(r.name)}</span></label></td>`).join('')}
+        <td class="num"><b>${r.total}</b>${r.awarded ? `<br><span class="small ok-text">Awarded${typeof pilotLevel === 'function' ? ` · level ${pilotLevel(get('pilots', r.pid) || { id: r.pid })}` : ''}</span>` : ''}</td>
+        <td>${r.overall ? chipOf(r.overall) : '<span class="small muted">Not flown</span>'}${r.complete || !r.overall ? '' : ' <span class="small muted">provisional</span>'}${r.remark ? `<br><span class="small remark">${esc(r.remark)}</span>` : ''}</td></tr>`).join('')}
+    </tbody></table></div>
+    <p class="small muted" style="margin:8px 0 0">Each stage shows the latest roll. Overall is the average of the stages flown, rounded down.${ex.rpXp ? ` Tick the roleplay posts for +${ex.rpXp} XP each.` : ''} Award XP adds each eishi’s total to their record once.</p></section>`;
+}
+ACTIONS['con-rp'] = (d, el) => conRun(doc => { doc.rp = Object.assign({}, doc.rp); const a = (doc.rp[d.p] || []).slice(); a[Number(d.k)] = !!el.checked; doc.rp[d.p] = a; });
+ACTIONS['con-award'] = () => {
+  const doc0 = conDoc(S.ui.conId), ex = conExDef(doc0); if (!ex) return;
+  const rows = conExRows(doc0, ex).filter(r => r.total > 0 && !r.awarded); if (!rows.length) return;
+  const open = rows.filter(r => !r.complete).length, ups = [];
+  askConfirm(`Add ${ex.name} XP to ${plural(rows.length, 'record')}: ${rows.map(r => `${r.name} ${r.total}`).join(', ')}.${open ? ` ${plural(open, 'eishi')} still ${open === 1 ? 'has' : 'have'} stages to fly, so their grade is provisional.` : ''} Each eishi is awarded once.`, 'Award XP', () => run(async () => {
+    const doc = clone(conDoc(S.ui.conId)); doc.awarded = Object.assign({}, doc.awarded); ups.length = 0;
+    for (const r of rows) {
+      const stages = ex.stages.map((s, i) => `${s.label} ${r.cells[i].grade ? CON_EXNAME[r.cells[i].grade] : 'not flown'}`).join(', ');
+      const rp = r.rp.filter(Boolean).length ? `; roleplay +${r.rp.filter(Boolean).length * ex.rpXp}` : '', bonus = r.cells.reduce((t, c) => t + c.bonus, 0);
+      const up = await awardXp(r.pid, r.total, `${ex.name}: overall ${CON_EXNAME[r.overall] || 'not graded'}${r.remark ? `. ${r.remark}` : ''} (${stages}${bonus ? `; element +${bonus}` : ''}${rp})`, 'award', doc.missionId || null);
+      doc.awarded[r.pid] = { xp: r.total, at: nowIso() }; if (up) ups.push(up);
+    }
+    if (ups.length && typeof levelUpText === 'function') setTimeout(() => toast(levelUpText(ups) + '.'), 1600);
+    await conSave(doc);
+    await Data.audit('pilot.xp', 'console', doc.id, `${ex.name}: XP awarded to ${plural(rows.length, 'eishi')}`).catch(() => {});
+  }, `XP added to ${plural(rows.length, 'record')}.`));
+};
 
 ;
 /* start-up: every module has registered its routes, drawers and actions */
