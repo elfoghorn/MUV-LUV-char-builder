@@ -12797,7 +12797,10 @@ const CON_CHECKS = [
   ['handling_awareness', 'TSF handling + tactical awareness', ['tsf_handling', 'tactical_awareness'], 'mobility', null, 0],
   ['mobility_handling', 'Mobility + TSF handling', ['mobility', 'tsf_handling'], 'handling', null, 0],
   ['formation_awareness', 'Formation combat + tactical awareness', ['formation_combat', 'tactical_awareness'], 'mobility', null, 0],
-  ['mobility_awareness', 'Mobility + tactical awareness', ['mobility', 'tactical_awareness'], 'mobility', null, 0]
+  ['mobility_awareness', 'Mobility + tactical awareness', ['mobility', 'tactical_awareness'], 'mobility', null, 0],
+  ['close_handling', 'Close combat + TSF handling', ['close_combat', 'tsf_handling'], 'handling', null, 0],
+  ['close_awareness', 'Close combat + tactical awareness', ['close_combat', 'tactical_awareness'], 'handling', null, 0],
+  ['formation_close', 'Formation combat + close combat', ['formation_combat', 'close_combat'], 'mobility', null, 0]
 ];
 const CON_TYPES = [['check', 'Check'], ['man', 'Manoeuvre'], ['attack', 'Attack and damage'], ['defence', 'BETA attack'], ['initiative', 'Initiative'], ['dice', 'Dice']];
 const CON_OUT = { pass: ['PASS', 'ok'], crit: ['CRITICAL', 'ok'], fail: ['FAIL', 'bad'], fumble: ['FUMBLE', 'bad'], hit: ['HIT', 'ok'], miss: ['MISS', 'bad'],
@@ -12820,7 +12823,8 @@ const CON_PARTS = [['none', 'Nothing (no damage)'], ['legs', 'Legs'], ['arms', '
 const CON_ENV = { terrain: { open: 0, urban: -10, mountain: -10, forest: -10, coastal: 0, hive: -20 }, weather: { clear: 0, rain: -5, storm: -15, snow: -5, fog: -10 }, visibility: { day: 0, dusk: -5, night: -10, smoke: -10 } };
 /* Which parts of the machine each skill leans on: damage there makes it harder */
 const CON_WEAR = { manoeuvre: ['legs', 'jump'], handling: ['legs', 'jump', 'arms'], formation: ['jump'], awareness: ['head'], close: ['arms', 'legs'], marksmanship: ['arms', 'head'],
-  handling_awareness: ['legs', 'jump', 'head'], mobility_handling: ['legs', 'jump', 'arms'], formation_awareness: ['jump', 'head'], mobility_awareness: ['legs', 'jump', 'head'] };
+  handling_awareness: ['legs', 'jump', 'head'], mobility_handling: ['legs', 'jump', 'arms'], formation_awareness: ['jump', 'head'], mobility_awareness: ['legs', 'jump', 'head'],
+  close_handling: ['arms', 'legs'], close_awareness: ['arms', 'head'], formation_close: ['jump', 'arms'] };
 const conStage = (name, skill, diff) => ({ name, skill, diff });
 const CON_MAN_BUILTIN = [
   { id: 'm-tight', cat: 'formation', name: 'Tight formation transit', desc: 'Holding a slot close on the lead through a hard turn.', env: true, formation: true, collide: true,
@@ -12945,7 +12949,7 @@ function conBase(u, code) {
 }
 function conSpecBonus(u, code) {
   const sp = u.spec || {};
-  return (code === 'manoeuvre' || code === 'handling' || code === 'handling_awareness' || code === 'mobility_handling' || code === 'mobility_awareness') ? (sp.evade || 0) : code === 'marksmanship' ? (sp.allHit || 0) : code === 'close' ? (sp.meleeHit || 0) + (sp.allHit || 0) : 0;
+  return (code === 'manoeuvre' || code === 'handling' || code === 'handling_awareness' || code === 'mobility_handling' || code === 'mobility_awareness') ? (sp.evade || 0) : code === 'marksmanship' ? (sp.allHit || 0) : (code === 'close' || code === 'close_handling' || code === 'close_awareness' || code === 'formation_close') ? (sp.meleeHit || 0) + (sp.allHit || 0) : 0;
 }
 function conCheck(e, u, opt, mods) {
   const b = conBase(u, opt.check), label = b.label, parts = [b.part];
@@ -13154,7 +13158,7 @@ function conRoll(doc, opt) {
     : opt.type === 'defence' ? `${R.beta[opt.enemy].label} attack${opt.evasive ? ', evasive action' : ''}`
     : opt.type === 'initiative' ? 'Initiative' : `Dice: ${String(opt.dice).replace(/\s/g, '')}`;
   const n = (doc.rounds || []).reduce((m, x) => Math.max(m, x.n || 0), 0) + 1;
-  return { id: newId('rnd'), n, at: nowIso(), type: opt.type, manId: mv ? mv.id : null, title: (opt.label || '').trim() || what, what, mod: opt.mod, situation: conSituation(doc, mv && mv.ground), results };
+  return { id: newId('rnd'), n, at: nowIso(), cdate: campaignDate(), type: opt.type, manId: mv ? mv.id : null, title: (opt.label || '').trim() || what, what, mod: opt.mod, situation: conSituation(doc, mv && mv.ground), results };
 }
 
 /* ---------------------------------------------------------------- the round as text (Discord markdown) */
@@ -13214,7 +13218,8 @@ async function conRoundImage(doc, rd) {
   });
   x.fillStyle = C.line; x.fillRect(0, H - footH, W, 1);
   x.fillStyle = C.muted; x.font = `500 11px ${F.body}`;
-  x.fillText(fit(`${new Date(rd.at).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })} · campaign date ${fmtCampaign(campaignDate())}`, W - pad * 2 - 120), pad, H - 13);
+  /* in-world date only: the campaign date when the round was rolled */
+  x.fillText(fit(`${fmtCampaign(rd.cdate || campaignDate())}${doc.kind === 'operation' ? '' : ' · JIVES simulator'}`, W - pad * 2 - 120), pad, H - 13);
   x.textAlign = 'right'; x.fillText('Simulation', W - pad, H - 13); x.textAlign = 'left';
   return new Promise((ok, no) => cv.toBlob(b => (b ? ok(b) : no(new Error('The image couldn’t be drawn.'))), 'image/png'));
 }
@@ -13380,7 +13385,7 @@ function conHelp(tab, R, c) {
     : 'The same dice for everyone, highest first. Each eishi’s modifier is added.';
 }
 function conRoundHtml(doc, rd, dReady) {
-  return `<article class="con-round"><div class="con-round-head"><div><b>Round ${rd.n}: ${esc(rd.title)}</b><br><span class="small muted">${fmtDT(rd.at)} · ${esc(rd.situation)}${rd.mod ? ` · GM ${conSigned(rd.mod)}` : ''}</span></div>
+  return `<article class="con-round"><div class="con-round-head"><div><b>Round ${rd.n}: ${esc(rd.title)}</b><br><span class="small muted">${rd.cdate ? esc(fmtCampaign(rd.cdate)) + ' · ' : ''}${fmtDT(rd.at)} · ${esc(rd.situation)}${rd.mod ? ` · GM ${conSigned(rd.mod)}` : ''}</span></div>
       <div class="btn-row"><button class="btn" data-act="con-copy-img" data-r="${rd.id}">${icon('image', 14)} Copy image</button><button class="btn ghost" data-act="con-dl" data-r="${rd.id}">${icon('download', 14)} PNG</button>
         <button class="btn ghost" data-act="con-copy-text" data-r="${rd.id}">Copy text</button>${dReady ? `<button class="btn ghost" data-act="con-post" data-r="${rd.id}">Post to Discord</button>` : ''}
         <button class="btn ghost" data-act="con-del-round" data-r="${rd.id}" aria-label="Delete round ${rd.n}">${icon('x', 14)}</button></div></div>
@@ -13666,7 +13671,7 @@ function conExRows(doc, ex) {
 }
 function conSummaryRound(doc) {
   const ex = conExDef(doc); if (!ex) return null;
-  return { id: 'summary', summary: true, n: 0, at: nowIso(), type: 'summary', title: `${ex.name}: results`, what: 'results', mod: 0,
+  return { id: 'summary', summary: true, n: 0, at: nowIso(), cdate: ((doc.rounds || []).slice(-1)[0] || {}).cdate || campaignDate(), type: 'summary', title: `${ex.name}: results`, what: 'results', mod: 0,
     situation: `${ex.stages.map(s => s.label).join(' · ')} · E excellent, S satisfactory, M marginal, K sim-kill`,
     results: conExRows(doc, ex).map(r => ({ pid: r.pid, name: r.name, machine: r.machine, mention: r.mention, outcome: r.overall || 'pending',
       roll: r.cells.map(c => (c.grade ? CON_EXSHORT[c.grade] + (c.partial ? '?' : '') : '–')).join(' '),
