@@ -2572,7 +2572,7 @@ document.addEventListener('change', e => {
   const el = e.target;
   if (!el.dataset) return;
   if (el.type === 'checkbox' && el.dataset.act) { ACTIONS[el.dataset.act](el.dataset, el); return; }
-  if (el.dataset.bind) { bindValue(el); render(); return; }
+  if (el.dataset.bind) { bindValue(el); if (el.dataset.norender === undefined) render(); return; }
   if (el.dataset.change && CHANGES[el.dataset.change]) CHANGES[el.dataset.change](el.value, el.dataset, el);
 });
 window.addEventListener('hashchange', () => {
@@ -11755,6 +11755,7 @@ ACTIONS['brief-open'] = d => {
   if (d.kind === 'mission' && !m) { toast('Save the mission first.', true); return; }
   S.ui.form.brief = { kind: d.kind, id: d.id || null, mode: d.mode || (S.isGm ? 'gm' : 'player'), blob: null, url: null, error: null, drawing: true, posting: false, channel: '',
     withBriefing: false, message: m ? `📡 **${m.name}**: mission plan issued.` : '🗺️ Operations map update.' };
+  if (m) { const cfg = discordSettings(); S.ui.form.brief.roleId = String(cfg.missionRole || ''); S.ui.form.brief.ping = !!cfg.missionPing && validRoleId(S.ui.form.brief.roleId); }
   openDrawer('brief-publish');
   ensureDiscord();
   briefDraw();
@@ -11800,16 +11801,32 @@ ACTIONS['brief-post'] = async () => {
   } else {
     embed = { title: f.update ? 'Operation update · ' + fmtCampaign(campaignDate()) : 'Operations map · ' + viewName(S.ui.map.vb), color: colourInt(rootVar('--accent', '#3e6684')), image: { url: 'attachment://' + name }, footer: { text: `${BRAND.code} · Operations Division` } };
   }
+  const role = m ? String(f.roleId || '').trim() : '', ping = !!(m && f.ping && validRoleId(role));
+  if (m && f.ping && !validRoleId(role)) { toast('The role ID should be the long number from Discord (right-click the role → Copy Role ID).', true); return; }
+  const content = ((ping ? `<@&${role}> ` : '') + (f.message || '').trim()).slice(0, 2000);
   f.posting = true; render();
   try {
-    await S.discordApi.post({ channel, payload: { content: (f.message || '').trim(), username: BRAND.code, embeds: [embed] }, file: { blob: f.blob, name } });
-    await Data.audit('discord.post', m ? 'mission' : 'map', m ? m.id : 'map', `${m ? m.name + ' mission plan' : 'Operations map'} posted to Discord (${channel})`).catch(() => {});
+    await S.discordApi.post({ channel, payload: { content, username: BRAND.code, embeds: [embed] }, file: { blob: f.blob, name } });
+    if (m) rememberMissionPing(role, !!f.ping);
+    await Data.audit('discord.post', m ? 'mission' : 'map', m ? m.id : 'map', `${m ? m.name + ' mission plan' : 'Operations map'} posted to Discord (${channel})${ping ? ', pinging role ' + role : ''}`).catch(() => {});
     toast(`Posted to Discord${ds.channels.length > 1 ? ' (' + channel + ')' : ''}.`);
     if (!m) rememberMapChannel(channel);
   } catch (e) { toast((e && e.message) || 'Discord didn’t accept the post.', true); }
   f.posting = false; render();
 };
 CHANGES['brief-channel'] = v => { S.ui.form.brief.channel = v; };
+/* Mission plans ping a Discord role (settings/discord missionRole); the ID and the tick-box are remembered after each post. */
+const DEFAULT_MISSION_ROLE = '1568213962418290705';
+const validRoleId = v => /^\d{15,21}$/.test(String(v || '').trim());
+const pingHint = v => validRoleId(v) ? `Adds <code>&lt;@&amp;${esc(String(v).trim())}&gt;</code> to the start of the message, so everyone with that role is notified.`
+  : 'Paste the role’s ID: in Discord, right-click the role → <b>Copy Role ID</b>.';
+document.addEventListener('input', e => { if (e.target && e.target.id === 'bp-role') { const h = document.getElementById('bp-role-hint'); if (h) h.innerHTML = pingHint(e.target.value); } });
+function rememberMissionPing(role, ping) {
+  const cfg = discordSettings();
+  if (cfg.missionRole === role && !!cfg.missionPing === ping) return;
+  const next = Object.assign({}, cfg, { missionRole: role, missionPing: ping }); delete next.id;
+  Data.put('settings', 'discord', next).catch(() => {});
+}
 
 DRAWERS_REG('brief-publish', function () {
   const f = S.ui.form.brief; if (!f) return '';
@@ -11818,8 +11835,11 @@ DRAWERS_REG('brief-publish', function () {
   const discord = !S.isGm ? '' : ds.status === 'loading' ? '<p class="small muted">Checking Discord…</p>'
     : ds.status !== 'ready' ? `<p class="small muted">${esc(ds.error || 'Discord isn’t set up.')} <button class="btn ghost" data-act="brief-recheck">Check again</button></p>`
     : `${ds.channels.length > 1 ? `<label class="field">Channel<select id="bp-ch" data-change="brief-channel">${ds.channels.map(c => `<option value="${esc(c)}" ${f.channel === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>` : ''}
-      <label class="field" style="margin-top:8px">Message with the image<textarea id="bp-msg" data-bind="ui/form/brief/message">${esc(f.message)}</textarea></label>
+      <label class="field" style="margin-top:8px">Message with the image<textarea id="bp-msg" data-bind="ui/form/brief/message" data-norender>${esc(f.message)}</textarea></label>
       ${m && m.briefing ? `<label class="small" style="display:block;margin-top:8px"><input type="checkbox" data-act="toggle-bool" data-path="ui/form/brief/withBriefing" ${f.withBriefing ? 'checked' : ''}> Include the full briefing text in the post</label>` : ''}
+      ${m ? `<div class="brief-ping"><label class="small" style="display:block;margin-top:8px"><input type="checkbox" id="bp-ping" data-act="toggle-bool" data-path="ui/form/brief/ping" ${f.ping ? 'checked' : ''}> Ping the mission role</label>
+        ${f.ping ? `<label class="field" style="margin-top:6px">Discord role ID<input id="bp-role" type="text" inputmode="numeric" autocomplete="off" data-bind="ui/form/brief/roleId" data-norender value="${esc(f.roleId || '')}"></label>
+        <p class="small muted" id="bp-role-hint" style="margin:4px 0 0">${pingHint(f.roleId)}</p>` : ''}</div>` : ''}
       ${m && m.status === 'planning' ? '<p class="small warn-text">This mission is still in planning: pilots don’t see it in the app until it’s briefed, but anyone in the Discord channel will see this post.</p>' : ''}
       ${!m && f.level ? `<p class="small warn-text">This report is ${esc(clearanceName(f.level))}: in the app only cleared eishi can read it, but anyone in the Discord channel will see this post.</p>` : ''}`;
   return `<div class="wide-drawer"></div><header><div><p class="kicker">OPERATIONS DIVISION · ${m ? 'MISSION PLAN' : 'THEATRE MAP'}</p><h2>${esc(m ? m.name : 'Operations map · ' + viewName(S.ui.map.vb))}</h2>
@@ -12181,7 +12201,7 @@ async function posterTabImg(p) {
    ping (if their record has a Discord user ID). The first time, a window shows the post for checking; tick
    "post automatically" and later approvals go straight out. Settings live in settings/discord (channel names
    and the toggle only; webhook addresses stay in Cloudflare). */
-const discordSettings = () => Object.assign({ acceptChannel: '', acceptAuto: false }, get('settings', 'discord') || {});
+const discordSettings = () => Object.assign({ acceptChannel: '', acceptAuto: false, missionRole: DEFAULT_MISSION_ROLE, missionPing: true }, get('settings', 'discord') || {});
 const SANS_BOLD = t => Array.from(String(t)).map(ch => { const c = ch.charCodeAt(0);
   return c >= 65 && c <= 90 ? String.fromCodePoint(0x1D5D4 + c - 65) : c >= 97 && c <= 122 ? String.fromCodePoint(0x1D5EE + c - 97) : c >= 48 && c <= 57 ? String.fromCodePoint(0x1D7EC + c - 48) : ch; }).join('');
 function acceptMention(p) {
