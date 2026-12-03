@@ -1,0 +1,44 @@
+{
+  "system": "UNTSF-COMM",
+  "importMode": "merge",
+  "note": "Exercise EMBER BLADE, Evaluation and Training: a Type-74 close-combat course and a bait-and-strike tactics trial. Load with Restore from backup.",
+  "collections": {
+    "courses": {
+      "crs-emberblade": {
+        "title": "Close-quarters combat: Type-74 PB Long Blade",
+        "kind": "equipment",
+        "subjectId": "eq-type74",
+        "qualification": "Trained: Type-74 PB Long Blade",
+        "instructorIds": [],
+        "traineeIds": [],
+        "weeks": 2,
+        "weeksDone": 0,
+        "restrict": false,
+        "status": "planned",
+        "startedOn": null
+      }
+    },
+    "trials": {
+      "trl-emberblade": {
+        "name": "EMBER BLADE: bait-and-strike pair against Destroyer class",
+        "subjectKind": "tactic",
+        "subjectId": "arrowhead",
+        "subjectText": "",
+        "objectives": [
+          "One frame draws a Destroyer class’s charge while its partner closes on the rear (Stage 4).",
+          "Strike the soft rear in the moment the Destroyer turns, before it can face either frame (Stage 4).",
+          "Keep the element together and fighting after one frame is clipped by the charge (Stage 4).",
+          "Find the decisive moment against a Grappler class: read, close, strike (Stage 3)."
+        ],
+        "testPilotIds": [],
+        "researchProjectId": "",
+        "status": "planned",
+        "verdict": null,
+        "verdictNote": "",
+        "startedOn": null,
+        "startedAt": null,
+        "concludedOn": null
+      }
+    }
+  }
+}

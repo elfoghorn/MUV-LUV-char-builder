@@ -1,0 +1,285 @@
+# Exercise EMBER BLADE: GM pack
+
+*Repository copy. The live, editable version is the Claude doc "Exercise EMBER BLADE: GM pack". The upload files are in this folder.*
+
+**Campaign date:** 19 March 2012 · **Where:** JIVES Simulator Bay 3, UN Yokohama Base (Map K-12, Atsugi Logistics Yard) · **Unit:** Kagaribi Squadron · **Evaluator:** Capt. Tōdō Akari (Kagaribi 01) · **Command post:** HEARTH
+
+## What we're doing
+
+EMBER BLADE is Kagaribi's close-combat baseline, two weeks after FIRST LIGHT. Every eishi fights the same four scored stages in the simulator with a melee weapon fitted: a blade course, a tunnel full of Soldier and Tank classes, a Grappler duel, and a two-ship bait-and-strike on a Destroyer. It runs exactly like FIRST LIGHT: one stage at a time, 48 hours for posts, one graded roll per eishi in the **Combat Console**, the same grades and XP, and **Award XP** at the end.
+
+What's different: the stages test close combat (paired with handling, awareness or formation). Stage 3 is three checks in a row, and the duel ends at the first one lost, so it's the hardest stage (roughly 6 in 10 come through). Stage 4 is flown in elements, and the Destroyer's charge clips one frame in each (arms at 60%). Storm Vanguard eishi get their melee bonus on every close-combat roll.
+
+On the training side, EMBER BLADE comes with a two-week **Type-74 PB Long Blade** course (qualification plus 50 XP on graduation) and a tactics trial for the bait-and-strike pair, which can become doctrine.
+
+## Before the game
+
+1. **Finish FIRST LIGHT first.** Award its XP and close its session.
+2. **Load the operation.** *System Administration → Restore from backup* → *ember-blade-operation.json* → **Update only the fields in this file** → **Import**.
+3. **Load the training records.** Same again with *ember-blade-training.json* (the course and the trial).
+4. **Move the date on.** *Global Situation → Campaign date* → **19 March 2012** → **Set the date**. Result images carry this date.
+5. **Assign the squadron.** *Missions → Exercise EMBER BLADE* → **Assign a whole unit** → Kagaribi → lead unit → **Save** → **Brief pilots**.
+6. **Check melee weapons.** Every evaluated frame should have a melee weapon in its approved configuration (Type-74 PB Long Blade, Type-77 Battle Halberd or a knife). Without one, the optional Attack rolls have nothing to swing.
+7. **Post the operation.** **Mission plan · Discord** with the role ping, then the briefing parts below.
+8. **Open the console** from the mission (**Combat console**) and untick Capt. Tōdō.
+9. **Training.** *Evaluation and Training → Field trials → EMBER BLADE* → add the Kagaribi pilots → **Begin trial**. For the course: Capt. Tōdō needs the **Instructor** qualification to teach it (Capt. Tōdō's pilot window → Qualifications). Then *Training courses → Close-quarters combat: Type-74 PB Long Blade* → tick Capt. Tōdō as instructor and up to 4 trainees per instructor → **Save course** → **Start course**. It completes after two campaign weeks, when you advance the campaign.
+
+The session is set to Urban ruins, Clear, Daylight, Close range, Grappler class. Stages 1 and 2 ignore terrain and weather (they're indoors or on a set course); Stages 3 and 4 are on open ground.
+
+## How a stage runs
+
+As FIRST LIGHT: post the opening, wait 48 hours, **Manoeuvre** tab → pick the stage under *Exercise EMBER BLADE* → set each eishi's **Route** and **Risk** from their post (**Missed the window** for no post) → **Roll** → **Copy image** → post the results. Same risk and route rules.
+
+## The operation post: briefing for Discord
+
+```
+**Briefing (1/4)**
+EXERCISE EMBER BLADE · CLOSE-QUARTERS COMBAT EVALUATION
+UN RESTRICTED · TRAINING
+Issued by Capt. Tōdō Akari, Kagaribi 01, Squadron Leader
+77th Tactical Evaluation Battalion "Lantern", Kagaribi Squadron
+JIVES Simulator Bay 3, UN Yokohama Base
+Date: 19 March 2012
+Report 0800 · cockpits sealed 0810 · ENDEX 1600
+Command Post: HEARTH (Simulator Control)
+
+━━━━━━━━━━━━━━━━━━━━
+1. SITUATION
+━━━━━━━━━━━━━━━━━━━━
+FIRST LIGHT showed us who can fly. EMBER BLADE shows who can fight when the BETA are close enough to touch. Behind the lines there's rarely room to stand off and shoot. Tunnels, depots and ruined towns put the BETA inside blade range before your rifle has a clear line, and ammunition runs out. The blade doesn't.
+
+Every frame Kagaribi trials in the coming months will be tested at close quarters. Before that starts, the squadron needs a close-combat baseline for every pilot, taken on the same course against the same simulated BETA.
+
+Simulated environment: JIVES Map K-12, Atsugi Logistics Yard. Container stacks, a collapsed rail depot with a 400 m loading tunnel, and an open marshalling yard. Clear, daylight. No Laser class today. Soldier and Tank classes in Stage 2, one Grappler class per pilot in Stage 3, one Destroyer class per element in Stage 4.
+
+━━━━━━━━━━━━━━━━━━━━
+2. MISSION
+━━━━━━━━━━━━━━━━━━━━
+All Kagaribi eishi will complete a four-stage close-quarters evaluation in their registered TSF, fitted with a melee weapon (Type-74 PB Long Blade or equivalent) and close-combat knives. Each pilot will be graded and given a close-combat baseline, entered on their personnel file.
+
+━━━━━━━━━━━━━━━━━━━━
+3. EXECUTION
+━━━━━━━━━━━━━━━━━━━━
+Evaluator's intent:
+"Your rifle is a guest. Your blade lives with you. I want clean cuts, short movements and eyes that never stop moving. Anyone can swing a blade. I'm grading who knows when not to." – Tōdō
+```
+
+```
+**Briefing (2/4)**
+Standing rules:
+• BLADES: only melee strikes are scored. Rifles stay holstered, except in Stage 2, where you may fire to clear your own path. Those shots aren't scored.
+• RADIO: use callsigns, keep it short, acknowledge every instruction from HEARTH.
+• KNOCK IT OFF: any pilot or HEARTH may call it. All pods freeze. Real safety or technical problems only.
+• SIM-KILL: you're reset at the start of the next stage with your grade capped for the stage you lost.
+• ENDEX: called by HEARTH only.
+
+STAGE 0 · COCKPIT AND WEAPONS CHECK (unscored, roleplay)
+Strap in, run start-up, check in with HEARTH by callsign, and confirm your frame, your melee weapon and which hand carries it.
+HEARTH: "All Kagaribi, HEARTH. Check in by callsign, frame and blade."
+
+STAGE 1 · BLADE FORMS (scored: close combat, TSF handling, machine handling)
+A timed strike course through the container stacks: twelve targets, static and moving, in three lanes. Strike each in order without touching the stacks.
+Decision: by-the-book forms (slower, clean) or chain the strikes into one combination (faster, less margin).
+
+STAGE 2 · TUNNEL CLEARANCE (scored: close combat, tactical awareness, machine handling)
+Clear the 400 m loading tunnel of a Soldier and Tank-class swarm. There's no room to jump, and the ceiling is at 30 m. Halfway through, the swarm comes from both ends.
+Decision: hold a chokepoint and let them come, push through to the far exit, or fight back to back with your wingman.
+
+STAGE 3 · GRAPPLER DUEL (scored: tactical awareness, mobility, close combat)
+One on one against a Grappler class in the marshalling yard. It's three moments, in order: read its forelimbs, get inside its reach, strike the joint. Lose any one of them and the duel is over.
+Decision: parry and counter, slip inside, or commit to the killing blow.
+```
+
+```
+**Briefing (3/4)**
+STAGE 4 · DESTROYER: BAIT AND STRIKE (scored: formation combat, close combat, machine mobility)
+Fly as a two-ship element with your assigned partner. One frame draws a Destroyer's charge, and the other strikes its soft rear as it turns. HEARTH decides who baits. The charge clips one frame in each element (arm at 60 %). The element finishes together or fails together.
+Decision: bait wide and strike from the flank, or bait tight and strike the instant it turns.
+
+STAGE 5 · DEBRIEF (unscored, roleplay)
+Pods open. Report to Briefing Room 2. Give a short in-character account: what worked, what didn't, and what you'd do differently with a real blade in your hand. Capt. Tōdō gives each pilot their grade and remarks.
+
+━━━━━━━━━━━━━━━━━━━━
+4. POSTING
+━━━━━━━━━━━━━━━━━━━━
+Each stage stays open for 48 hours (in real time) after the GM's opening post. If you miss a window, you're treated as having fought it cautiously and given a Satisfactory grade with no bonus.
+
+Header for every post:
+[STAGE # | Callsign | Rank Name | Frame]
+ACTION: what you do, in one or two lines
+RISK: Safe / Measured / Aggressive, plus why
+PROSE: your roleplay post
+
+Risk:
+• Safe: easier check, but you can't score higher than Satisfactory
+• Measured: normal check, all grades possible
+• Aggressive: harder check. Excellent becomes Excellent with commendation, Marginal becomes Sim-kill
+```
+
+```
+**Briefing (4/4)**
+━━━━━━━━━━━━━━━━━━━━
+5. GRADING AND AWARDS
+━━━━━━━━━━━━━━━━━━━━
+Each scored stage is a d100 check against your attributes and your machine; Stage 3 is three checks in a row. Roll under the target to pass.
+• Excellent: clean, decisive, good judgement at close quarters · 40 XP
+• Satisfactory: completed to standard · 25 XP
+• Marginal: completed with errors or close calls · 10 XP
+• Sim-kill: did not complete the stage · 0 XP
+Roleplay bonus: +10 XP each for Stage 0 and Stage 5 posts.
+Element bonus: +15 XP to both pilots if the element brings the Destroyer down together with no sim-kill.
+Bold choices turn a Satisfactory into an Excellent. Careful choices cap you at Satisfactory.
+Overall grade: the average of Stages 1–4, rounded down. It's entered in your service history with an evaluator's remark. An Excellent overall may earn "Noted for exceptional close-quarters skill".
+
+━━━━━━━━━━━━━━━━━━━━
+6. COMMAND AND SIGNAL
+━━━━━━━━━━━━━━━━━━━━
+HEARTH: Command Post / Simulator Control
+Kagaribi 01: Capt. Tōdō, Evaluator
+Kagaribi 02 onward: evaluated pilots, as on the roster
+
+LANTERN LIT: exercise start
+EMBER: contact at blade range, blades out
+KNOCK IT OFF: all pods freeze
+ENDEX: exercise complete
+
+Blades checked and helmets on by 0810.
+– Capt. Tōdō, Kagaribi 01
+```
+
+## Stage 0 · Cockpit and weapons check
+
+**Console:** no roll. Tick **Stage 0 post** in the results panel once it appears.
+
+```
+🔥 **LANTERN LIT** · Exercise EMBER BLADE
+-# 19 March 2012 · JIVES Simulator Bay 3, UN Yokohama Base · 0810
+
+**HEARTH:** All Kagaribi, HEARTH. Pods sealed. Check in by callsign, frame and blade.
+**Kagaribi 01:** Tell me what's in your hand and which hand it's in. If you have to think about it, think now.
+
+**STAGE 0 · Cockpit and weapons check** (unscored, roleplay, +10 XP)
+Strap in, run start-up, check in with HEARTH, and confirm your frame, your melee weapon and which arm carries it.
+-# Window: 48 hours. Header: [STAGE 0 | Callsign | Rank Name | Frame], then PROSE.
+```
+
+## Stage 1 · Blade forms
+
+**Console:** Manoeuvre → **Stage 1 · Blade forms** · Route: *By-the-book forms* (careful, +10) or *Chain the combination* (bold, −10) · Risk from their post.
+Scored on close combat, TSF handling and machine handling. An average eishi on Measured has a target of about 68.
+
+```
+⚔️ **STAGE 1 · Blade forms** · Exercise EMBER BLADE
+-# JIVES Map K-12, Atsugi Logistics Yard · the container stacks
+
+**HEARTH:** Kagaribi, HEARTH. Three lanes, twelve targets, static and moving. Strike each in order. Touch a stack and it counts against you.
+**Kagaribi 01:** Speed is nice. Clean is mandatory.
+
+**Your decision**
+• **By-the-book forms:** slower, clean *(careful: easier, but capped at Satisfactory)*
+• **Chain the combination:** one flowing sequence, less margin *(bold: harder, but Satisfactory becomes Excellent)*
+Scored on close combat, TSF handling and your machine's handling.
+-# Window: 48 hours. Header: [STAGE 1 | Callsign | Rank Name | Frame], then ACTION, RISK (Safe / Measured / Aggressive) and PROSE.
+```
+
+## Stage 2 · Tunnel clearance
+
+**Console:** Manoeuvre → **Stage 2 · Tunnel clearance** · Route: *Hold the chokepoint* (careful), *Back to back with your wingman* (standard), *Push through to the far exit* (bold) · Risk from their post.
+Scored on close combat, tactical awareness and machine handling.
+Optional, for the kill tally: **Attack and damage** tab → Weapon: *Melee weapons* → set Opposing BETA to *Tank class* → roll. It isn't scored, but it makes a good second image ("kills in the tunnel").
+
+```
+⚔️ **STAGE 2 · Tunnel clearance** · Exercise EMBER BLADE
+-# 400 m loading tunnel · ceiling 30 m · no room to jump
+
+**HEARTH:** Kagaribi, HEARTH. Soldier and Tank-class swarm in the loading tunnel. Clear it end to end.
+**HEARTH:** *(halfway)* **EMBER, EMBER.** Second swarm behind you. They're coming from both ends.
+**Kagaribi 01:** In a tunnel, the BETA aren't the problem. Your own wingman's blade is. Know where they are.
+
+**Your decision**
+• **Hold the chokepoint** and let them come *(careful)*
+• **Back to back with your wingman** *(standard)*
+• **Push through to the far exit** *(bold)*
+Rifles may clear your own path in this stage only. Shots aren't scored. Scored on close combat, tactical awareness and your machine's handling.
+-# Window: 48 hours. Header: [STAGE 2 | Callsign | Rank Name | Frame], then ACTION, RISK (Safe / Measured / Aggressive) and PROSE.
+```
+
+## Stage 3 · Grappler duel
+
+**Console:** Manoeuvre → **Stage 3 · Grappler duel** · Route: *Parry and counter* (careful), *Slip inside* (standard), *Commit to the killing blow* (bold) · Risk from their post.
+Three checks in a row: *Read the forelimbs* (tactical awareness, +15), *Get inside its reach* (manoeuvring, +5), *Strike the joint* (close combat). A flawless check gives +10 to the next; scraping through gives −10. The duel stops at the first failed check, which is a sim-kill. **Why** shows each check. The roll column reads like *21/72 · 55/74 · 34/60*.
+
+```
+⚔️ **STAGE 3 · Grappler duel** · Exercise EMBER BLADE
+-# The marshalling yard · one on one
+
+**HEARTH:** Kagaribi, HEARTH. One Grappler class each. Marshalling yard, open ground.
+**Kagaribi 01:** Three moments. Read the forelimbs. Get inside the reach. Take the joint. Miss any one and it's over, so don't rush the first.
+
+**Your decision**
+• **Parry and counter** *(careful)*
+• **Slip inside** *(standard)*
+• **Commit to the killing blow** *(bold)*
+Three checks in a row: tactical awareness, then mobility, then close combat.
+-# Window: 48 hours. Header: [STAGE 3 | Callsign | Rank Name | Frame], then ACTION, RISK (Safe / Measured / Aggressive) and PROSE.
+```
+
+## Stage 4 · Destroyer: bait and strike
+
+**Console:** Manoeuvre → **Stage 4 · Destroyer: bait and strike** · Spacing: Standard · set the **Element** column to your pairs · Route per element: *Bait wide, strike from the flank* (careful) or *Bait tight, strike as it turns* (bold) · Risk per eishi.
+Scored on formation combat, close combat and machine mobility. Before the roll, one random frame in each element has its arms drop to 60% (the charge clipping it), and that pilot rolls with a penalty. +15 XP each if neither is sim-killed. Which pilot baits is roleplay; the roll is the same for both.
+
+```
+⚔️ **STAGE 4 · Destroyer: bait and strike** · Exercise EMBER BLADE
+-# The marshalling yard · two-ship elements
+
+**HEARTH:** Kagaribi, HEARTH. Elements as follows:
+> **Element 1:** [callsign] (bait), [callsign] (strike)
+> **Element 2:** [callsign] (bait), [callsign] (strike)
+**HEARTH:** One Destroyer class per element. Expect the charge to clip one of you.
+**Kagaribi 01:** The shell is a wall. The back is a door. One of you knocks, the other walks in.
+
+**Your decision, as an element**
+• **Bait wide, strike from the flank** *(careful)*
+• **Bait tight, strike the instant it turns** *(bold)*
+Scored on formation combat, close combat and your machine's mobility. +15 XP each if your element brings it down with no sim-kill.
+-# Window: 48 hours. Header: [STAGE 4 | Callsign | Rank Name | Frame], then ACTION, RISK (Safe / Measured / Aggressive) and PROSE.
+```
+
+## Stage 5 · Debrief and results
+
+**Console:** tick **Stage 0 post** and **Stage 5 post**, check the overall grades, **Award XP** (once), then **Copy image** on the results panel.
+**Training:** pilots who file their debrief as their trial evaluation get +20 XP when you conclude the trial, and concluding gives each test pilot +60 XP. **Adopt** publishes the doctrine (for example *Kagaribi Doctrine 2: bait and strike*), which gives +2 to hit fighting in Arrowhead to pilots trained in it. The Type-74 course completes on its own after two campaign weeks.
+
+```
+📋 **STAGE 5 · Debrief** · Exercise EMBER BLADE
+
+**HEARTH:** ENDEX, ENDEX, ENDEX. All pods, power down. Blades safe.
+**Kagaribi 01:** Briefing Room 2. I watched every cut. Tell me what you'd do differently with a real blade in your hand.
+
+Give a short in-character account: what worked, what didn't, what you'd change. (+10 XP)
+-# Window: 48 hours. Header: [STAGE 5 | Callsign | Rank Name | Frame], then PROSE. File the same account as your trial evaluation for +20 XP.
+```
+
+```
+📋 **Exercise EMBER BLADE · Results**
+
+**Kagaribi 01:** Grades are on your files.
+> **[Callsign]:** [Grade]. [One line from Tōdō.]
+> **[Callsign]:** [Grade]. [One line from Tōdō.]
+**Kagaribi 01:** The Type-74 course starts tomorrow. If you think you don't need it, you're first on the list.
+-# XP is on your record. Level-ups: spend your points on your Progression tab.
+```
+
+## Quick reference
+
+| Stage | Pick in the console | Scored on | Choices |
+|---|---|---|---|
+| 0 | No roll; tick **Stage 0 post** | Roleplay | +10 XP |
+| 1 | Stage 1 · Blade forms | Close combat, TSF handling, machine handling | Forms (careful) · Chain (bold) |
+| 2 | Stage 2 · Tunnel clearance | Close combat, awareness, machine handling | Chokepoint (careful) · Back to back · Push (bold) |
+| 3 | Stage 3 · Grappler duel | Awareness → mobility → close combat | Parry (careful) · Slip inside · Commit (bold) |
+| 4 | Stage 4 · Destroyer: bait and strike | Formation, close combat, machine mobility | Wide (careful) · Tight (bold); elements; +15 XP pair bonus |
+| 5 | No roll; tick **Stage 5 post**, Award XP | Roleplay | +10 XP |
+
+Signals: **LANTERN LIT** start · **EMBER** contact at blade range, blades out · **KNOCK IT OFF** all pods freeze · **ENDEX** complete.

@@ -1,0 +1,368 @@
+{
+  "system": "UNTSF-COMM",
+  "importMode": "merge",
+  "note": "Exercise FIRST LIGHT: mission, graded stages, console session, and the campaign date (5 March 2012). Needs the Combat Console update. Load with System Administration → Restore from backup, keeping \"Update only the fields in this file\".",
+  "collections": {
+    "settings": {
+      "campaign": {
+        "date": "2012-03-05"
+      }
+    },
+    "missions": {
+      "msn-firstlight": {
+        "name": "Exercise FIRST LIGHT",
+        "zoneId": "zone-yokohama",
+        "type": "training",
+        "threat": 1,
+        "status": "planning",
+        "scheduledFor": "2012-03-05",
+        "objective": "Five-stage manoeuvre evaluation for every Kagaribi eishi in their registered TSF: a graded baseline for the coming frame and weapons trials.",
+        "briefing": "EXERCISE FIRST LIGHT · INITIAL MANOEUVRE EVALUATION\nUN RESTRICTED · TRAINING\nIssued by Capt. Tōdō Akari, Kagaribi 01, Squadron Leader\n77th Tactical Evaluation Battalion \"Lantern\", Kagaribi Squadron\nJIVES Simulator Bay 3, UN Yokohama Base\nDate: 5 March 2012\nReport 0800 · cockpits sealed 0810 · ENDEX 1600\nCommand Post: HEARTH (Simulator Control)\n\n━━━━━━━━━━━━━━━━━━━━\n1. SITUATION\n━━━━━━━━━━━━━━━━━━━━\nSince the BETA returned in late 2011 they have stopped attacking the front and started cutting supply lines instead: rail tunnels, fuel depots and convoys. Most of the fighting now happens behind the lines, in broken terrain, with little warning and Laser-class cover over the target. Eishi who can't fly low, move fast through ruins and stay in formation under fire won't last.\n\nKagaribi is a test unit. Over the coming months it will fly prototype frames, trial new weapons and write the doctrine other units will train on. Before that starts, the squadron needs a measured baseline for every pilot, taken on the same course under the same conditions.\n\nSimulated environment: JIVES Map K-7, Sagamihara–Atsugi Ruins. Destroyed urban sprawl, collapsed overpasses, a dry riverbed and open farmland to the west. Overcast, light rain, visibility 4 km. One simulated Laser-class group is active from Stage 1. Ground BETA appear in Stage 4 only.\n\n━━━━━━━━━━━━━━━━━━━━\n2. MISSION\n━━━━━━━━━━━━━━━━━━━━\nAll Kagaribi eishi will complete a five-stage manoeuvre evaluation in their registered TSF. Each pilot will be graded and given a baseline for future frame and weapons trials. Results will be entered on each pilot's personnel file.\n\n━━━━━━━━━━━━━━━━━━━━\n3. EXECUTION\n━━━━━━━━━━━━━━━━━━━━\nEvaluator's intent:\n\"I'm not looking for show-offs and I'm not looking for cowards. I want to see what you do when the course stops behaving the way you expected. Fly the way you'd fly for real. If you take a risk, own it on the radio.\" – Tōdō\n\nStanding rules:\n• LASER CEILING: hold below 50 m AGL in Stages 1 and 4. If you climb above it inside a Laser-class engagement envelope, you'll be marked as irradiated (a sim-kill).\n• RADIO: use callsigns, keep it short, acknowledge every instruction from HEARTH.\n• KNOCK IT OFF: any pilot or HEARTH may call it. All pods freeze. Real safety or technical problems only.\n• SIM-KILL: you're reset at the start of the next stage with your grade capped for the stage you lost. Nobody gets left behind.\n• ENDEX: called by HEARTH only.\n\nSTAGE 0 · COCKPIT AND COMMS CHECK (unscored, roleplay)\nStrap in, run start-up, check in with HEARTH by callsign and confirm your frame and loadout. Show us who your character is in the cockpit.\nHEARTH: \"All Kagaribi, HEARTH. Check in by callsign, frame and status.\"\n\nSTAGE 1 · LOW-LEVEL TRANSIT (scored: TSF handling, tactical awareness, machine mobility)\nFly 18 km north-east to Waypoint BRAVO along the riverbed and through the eastern ruins. Stay under the laser ceiling the whole way. Power lines, broken bridges and leaning buildings line the route. About halfway there, HEARTH reports a Laser-class group repositioning to the north and the safe corridor narrows.\nDecision: the riverbed (slower, covered, plenty of obstacles) or across the rooftops (faster, but closer to the ceiling with less margin for error).\n\nSTAGE 2 · URBAN MOBILITY COURSE (scored: mobility, TSF handling, machine handling)\nMove on foot and in short jump-unit bursts through 3 km of collapsed city to Waypoint CHARLIE, touching three marked checkpoints. A highway overpass collapses ahead of you, blocking the planned route. One checkpoint sits on an unstable rooftop.\nDecision: around the collapse, over it, or through it.\n\nSTAGE 3 · ELEMENT MANOEUVRE (scored: formation combat, tactical awareness, machine mobility)\nFly a 10 km route as a two-ship element with your assigned partner. HEARTH orders lead changes at random, and the new lead must take control on the radio straight away. Partway through, one frame in each pair takes simulated damage (jump unit at 50 %). The element must reach Waypoint DELTA together. Leaving your wingman behind counts as an element failure.\nDecision: how you adapt the formation, and who leads, when one frame can't keep up.\n\nSTAGE 4 · EVASION UNDER FIRE (scored: mobility, tactical awareness, machine mobility)\nCross 2 km of open farmland west of the ruins to extraction at ECHO under simulated Laser-class coverage. Destroyer and Grappler classes emerge from the treeline once you're halfway. Cover: drainage ditches, a farmhouse, a burnt-out convoy, one irrigation embankment. Every action uses up time, and the longer you stay in the open, the higher the chance of being irradiated. Engaging ground BETA is allowed but not scored. Getting across is.\nDecision: run, crawl, or fight your way across. This stage runs over two turns. Post Evade, Attack or Support as your app action.\n\nSTAGE 5 · DEBRIEF (unscored, roleplay)\nPods open. Report to Briefing Room 2. Give a short in-character account of your run: what went right, what went wrong, what you'd change. Capt. Tōdō gives each pilot their grade and remarks.\n\n━━━━━━━━━━━━━━━━━━━━\n4. POSTING\n━━━━━━━━━━━━━━━━━━━━\nEach stage stays open for 48 hours (in real time) after the GM's opening post. If you miss a window, you're treated as having flown it cautiously and given a Satisfactory grade with no bonus.\n\nHeader for every post:\n[STAGE # | Callsign | Rank Name | Frame]\nACTION: what you do, in one or two lines\nRISK: Safe / Measured / Aggressive, plus why\nPROSE: your roleplay post\n\nRisk:\n• Safe: easier check, but you can't score higher than Satisfactory\n• Measured: normal check, all grades possible\n• Aggressive: harder check. Excellent becomes Excellent with commendation, Marginal becomes Sim-kill\n\n━━━━━━━━━━━━━━━━━━━━\n5. GRADING AND AWARDS\n━━━━━━━━━━━━━━━━━━━━\nEach scored stage is one d100 check against your attributes and your machine. Roll under the target to pass.\n• Excellent: clean and fast, with good judgement under pressure · 40 XP\n• Satisfactory: completed to standard · 25 XP\n• Marginal: completed with errors or close calls · 10 XP\n• Sim-kill: did not complete the stage · 0 XP\nRoleplay bonus: +10 XP each for Stage 0 and Stage 5 posts.\nElement bonus: +15 XP to both pilots if the element reaches DELTA together with no sim-kill.\nBold routes turn a Satisfactory into an Excellent. Careful routes cap you at Satisfactory.\nOverall grade: the average of Stages 1–4, rounded down. It's entered in your service history with an evaluator's remark. An Excellent overall may earn \"Noted for exceptional airmanship\".\n\n━━━━━━━━━━━━━━━━━━━━\n6. COMMAND AND SIGNAL\n━━━━━━━━━━━━━━━━━━━━\nHEARTH: Command Post / Simulator Control\nKagaribi 01: Capt. Tōdō, Evaluator\nKagaribi 02 onward: evaluated pilots, as on the roster\n\nLANTERN LIT: exercise start\nSHADOW: Laser-class warning, get low now\nKNOCK IT OFF: all pods freeze\nENDEX: exercise complete\n\nSalute on entry. Helmets on by 0810. Don't make me wait.\n– Capt. Tōdō, Kagaribi 01",
+        "createdAt": "2026-12-03T15:30:00Z"
+      }
+    },
+    "consoles": {
+      "con-pack-firstlight": {
+        "pack": true,
+        "name": "Exercise FIRST LIGHT",
+        "createdAt": "2026-12-03T15:30:00Z",
+        "exercise": {
+          "name": "Exercise FIRST LIGHT",
+          "stages": [
+            {
+              "label": "Stage 1",
+              "ids": [
+                "fl-1"
+              ]
+            },
+            {
+              "label": "Stage 2",
+              "ids": [
+                "fl-2"
+              ]
+            },
+            {
+              "label": "Stage 3",
+              "ids": [
+                "fl-3"
+              ]
+            },
+            {
+              "label": "Stage 4",
+              "ids": [
+                "fl-4a",
+                "fl-4b"
+              ]
+            }
+          ],
+          "rp": [
+            "Stage 0 post",
+            "Stage 5 post"
+          ],
+          "rpXp": 10,
+          "remark": "Noted for exceptional airmanship"
+        },
+        "items": [
+          {
+            "cat": "exercise",
+            "env": true,
+            "ground": "urban",
+            "formation": false,
+            "collide": false,
+            "graded": true,
+            "xp": {
+              "excellent": 40,
+              "satisfactory": 25,
+              "marginal": 10,
+              "simkill": 0
+            },
+            "fail": {
+              "part": "none",
+              "min": 0,
+              "max": 0
+            },
+            "element": false,
+            "elementXp": 0,
+            "event": null,
+            "id": "fl-1",
+            "order": 1,
+            "name": "Stage 1 · Low-level transit",
+            "desc": "18 km north-east to Waypoint BRAVO, under the 50 m laser ceiling. Halfway there a Laser-class group repositions and the safe corridor narrows.",
+            "stages": [
+              {
+                "name": "Transit to BRAVO under the laser ceiling",
+                "skill": "handling_awareness",
+                "diff": 5
+              }
+            ],
+            "routes": [
+              {
+                "id": "fl1-river",
+                "name": "The riverbed",
+                "diff": 10,
+                "style": "careful"
+              },
+              {
+                "id": "fl1-roofs",
+                "name": "Across the rooftops",
+                "diff": -10,
+                "style": "bold"
+              }
+            ],
+            "failText": "Climbed through the laser ceiling: irradiated"
+          },
+          {
+            "cat": "exercise",
+            "env": true,
+            "ground": "urban",
+            "formation": false,
+            "collide": false,
+            "graded": true,
+            "xp": {
+              "excellent": 40,
+              "satisfactory": 25,
+              "marginal": 10,
+              "simkill": 0
+            },
+            "fail": {
+              "part": "none",
+              "min": 0,
+              "max": 0
+            },
+            "element": false,
+            "elementXp": 0,
+            "event": null,
+            "id": "fl-2",
+            "order": 2,
+            "name": "Stage 2 · Urban mobility course",
+            "desc": "3 km of collapsed city to Waypoint CHARLIE through three checkpoints, one on an unstable rooftop. A highway overpass collapses across the planned route.",
+            "stages": [
+              {
+                "name": "Checkpoints to CHARLIE",
+                "skill": "mobility_handling",
+                "diff": 5
+              }
+            ],
+            "routes": [
+              {
+                "id": "fl2-around",
+                "name": "Around the collapse",
+                "diff": 10,
+                "style": "careful"
+              },
+              {
+                "id": "fl2-through",
+                "name": "Through the wreckage",
+                "diff": 0,
+                "style": "standard"
+              },
+              {
+                "id": "fl2-over",
+                "name": "Over the top",
+                "diff": -10,
+                "style": "bold"
+              }
+            ],
+            "failText": "Lost the course or fell from the unstable rooftop"
+          },
+          {
+            "cat": "exercise",
+            "env": true,
+            "ground": "",
+            "formation": true,
+            "collide": false,
+            "graded": true,
+            "xp": {
+              "excellent": 40,
+              "satisfactory": 25,
+              "marginal": 10,
+              "simkill": 0
+            },
+            "fail": {
+              "part": "none",
+              "min": 0,
+              "max": 0
+            },
+            "element": true,
+            "elementXp": 15,
+            "event": {
+              "part": "jump",
+              "to": 50,
+              "who": "element"
+            },
+            "id": "fl-3",
+            "order": 3,
+            "name": "Stage 3 · Element manoeuvre",
+            "desc": "A 10 km two-ship route to Waypoint DELTA with random lead changes. Partway through, one frame in each element loses a jump unit to 50%. The element arrives together or fails.",
+            "stages": [
+              {
+                "name": "Element to DELTA",
+                "skill": "formation_awareness",
+                "diff": 5
+              }
+            ],
+            "routes": [
+              {
+                "id": "fl3-lead",
+                "name": "Damaged frame takes the lead",
+                "diff": 10,
+                "style": "careful"
+              },
+              {
+                "id": "fl3-cover",
+                "name": "Hold formation, cover the damaged frame",
+                "diff": 0,
+                "style": "standard"
+              },
+              {
+                "id": "fl3-push",
+                "name": "Push the pace",
+                "diff": -10,
+                "style": "bold"
+              }
+            ],
+            "failText": "Couldn’t hold the element together"
+          },
+          {
+            "cat": "exercise",
+            "env": true,
+            "ground": "open",
+            "formation": false,
+            "collide": false,
+            "graded": true,
+            "xp": {
+              "excellent": 40,
+              "satisfactory": 25,
+              "marginal": 10,
+              "simkill": 0
+            },
+            "fail": {
+              "part": "none",
+              "min": 0,
+              "max": 0
+            },
+            "element": false,
+            "elementXp": 0,
+            "event": null,
+            "id": "fl-4a",
+            "order": 4,
+            "name": "Stage 4 · Evasion under fire, turn 1",
+            "scoreAs": "fl-4",
+            "desc": "2 km of open farmland to extraction at ECHO under Laser-class coverage. Cover: drainage ditches, a farmhouse, a burnt-out convoy, an irrigation embankment. Set each eishi’s route from the action they posted.",
+            "stages": [
+              {
+                "name": "The first kilometre",
+                "skill": "mobility_awareness",
+                "diff": 5
+              }
+            ],
+            "routes": [
+              {
+                "id": "fl4-run",
+                "name": "Evade: run for the embankment",
+                "diff": -10,
+                "style": "bold"
+              },
+              {
+                "id": "fl4-crawl",
+                "name": "Evade: crawl the drainage ditches",
+                "diff": 10,
+                "style": "careful"
+              },
+              {
+                "id": "fl4-attack",
+                "name": "Attack: fight across",
+                "diff": -10,
+                "style": "standard"
+              },
+              {
+                "id": "fl4-support",
+                "name": "Support: cover a wingman",
+                "diff": -5,
+                "style": "standard"
+              }
+            ],
+            "failText": "Too long in the open: irradiated"
+          },
+          {
+            "cat": "exercise",
+            "env": true,
+            "ground": "open",
+            "formation": false,
+            "collide": false,
+            "graded": true,
+            "xp": {
+              "excellent": 40,
+              "satisfactory": 25,
+              "marginal": 10,
+              "simkill": 0
+            },
+            "fail": {
+              "part": "none",
+              "min": 0,
+              "max": 0
+            },
+            "element": false,
+            "elementXp": 0,
+            "event": null,
+            "id": "fl-4b",
+            "order": 5,
+            "name": "Stage 4 · Evasion under fire, turn 2",
+            "scoreAs": "fl-4",
+            "desc": "Destroyer and Grappler classes break from the treeline. Whoever crawled in turn 1 has spent longer in the open. Untick anyone sim-killed in turn 1 before rolling.",
+            "stages": [
+              {
+                "name": "BETA break from the treeline",
+                "skill": "mobility_awareness",
+                "diff": -5
+              }
+            ],
+            "routes": [
+              {
+                "id": "fl4-run",
+                "name": "Evade: run for the embankment",
+                "diff": -10,
+                "style": "bold"
+              },
+              {
+                "id": "fl4-crawl",
+                "name": "Evade: crawl the drainage ditches",
+                "diff": 0,
+                "style": "careful"
+              },
+              {
+                "id": "fl4-attack",
+                "name": "Attack: fight across",
+                "diff": -15,
+                "style": "standard"
+              },
+              {
+                "id": "fl4-support",
+                "name": "Support: cover a wingman",
+                "diff": -10,
+                "style": "standard"
+              }
+            ],
+            "failText": "Too long in the open: irradiated"
+          }
+        ]
+      },
+      "con-firstlight": {
+        "name": "Exercise FIRST LIGHT",
+        "kind": "training",
+        "missionId": "msn-firstlight",
+        "status": "open",
+        "createdAt": "2026-12-03T15:30:00Z",
+        "roster": [],
+        "rounds": [],
+        "conditions": {
+          "terrain": "urban",
+          "weather": "rain",
+          "visibility": "day",
+          "range": "medium",
+          "enemy": "laser"
+        }
+      }
+    }
+  }
+}

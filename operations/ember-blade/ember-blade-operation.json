@@ -1,0 +1,298 @@
+{
+  "system": "UNTSF-COMM",
+  "importMode": "merge",
+  "note": "Exercise EMBER BLADE (close-quarters combat): mission, graded stages and console session. Load with Restore from backup after FIRST LIGHT is done, then set the campaign date to 19 March 2012 on Global Situation.",
+  "collections": {
+    "missions": {
+      "msn-emberblade": {
+        "name": "Exercise EMBER BLADE",
+        "zoneId": "zone-yokohama",
+        "type": "training",
+        "threat": 1,
+        "status": "planning",
+        "scheduledFor": "2012-03-19",
+        "objective": "Four-stage close-quarters evaluation for every Kagaribi eishi in their registered TSF with a melee weapon fitted: a graded close-combat baseline.",
+        "briefing": "EXERCISE EMBER BLADE · CLOSE-QUARTERS COMBAT EVALUATION\nUN RESTRICTED · TRAINING\nIssued by Capt. Tōdō Akari, Kagaribi 01, Squadron Leader\n77th Tactical Evaluation Battalion \"Lantern\", Kagaribi Squadron\nJIVES Simulator Bay 3, UN Yokohama Base\nDate: 19 March 2012\nReport 0800 · cockpits sealed 0810 · ENDEX 1600\nCommand Post: HEARTH (Simulator Control)\n\n━━━━━━━━━━━━━━━━━━━━\n1. SITUATION\n━━━━━━━━━━━━━━━━━━━━\nFIRST LIGHT showed us who can fly. EMBER BLADE shows who can fight when the BETA are close enough to touch. Behind the lines there's rarely room to stand off and shoot. Tunnels, depots and ruined towns put the BETA inside blade range before your rifle has a clear line, and ammunition runs out. The blade doesn't.\n\nEvery frame Kagaribi trials in the coming months will be tested at close quarters. Before that starts, the squadron needs a close-combat baseline for every pilot, taken on the same course against the same simulated BETA.\n\nSimulated environment: JIVES Map K-12, Atsugi Logistics Yard. Container stacks, a collapsed rail depot with a 400 m loading tunnel, and an open marshalling yard. Clear, daylight. No Laser class today. Soldier and Tank classes in Stage 2, one Grappler class per pilot in Stage 3, one Destroyer class per element in Stage 4.\n\n━━━━━━━━━━━━━━━━━━━━\n2. MISSION\n━━━━━━━━━━━━━━━━━━━━\nAll Kagaribi eishi will complete a four-stage close-quarters evaluation in their registered TSF, fitted with a melee weapon (Type-74 PB Long Blade or equivalent) and close-combat knives. Each pilot will be graded and given a close-combat baseline, entered on their personnel file.\n\n━━━━━━━━━━━━━━━━━━━━\n3. EXECUTION\n━━━━━━━━━━━━━━━━━━━━\nEvaluator's intent:\n\"Your rifle is a guest. Your blade lives with you. I want clean cuts, short movements and eyes that never stop moving. Anyone can swing a blade. I'm grading who knows when not to.\" – Tōdō\n\nStanding rules:\n• BLADES: only melee strikes are scored. Rifles stay holstered, except in Stage 2, where you may fire to clear your own path. Those shots aren't scored.\n• RADIO: use callsigns, keep it short, acknowledge every instruction from HEARTH.\n• KNOCK IT OFF: any pilot or HEARTH may call it. All pods freeze. Real safety or technical problems only.\n• SIM-KILL: you're reset at the start of the next stage with your grade capped for the stage you lost.\n• ENDEX: called by HEARTH only.\n\nSTAGE 0 · COCKPIT AND WEAPONS CHECK (unscored, roleplay)\nStrap in, run start-up, check in with HEARTH by callsign, and confirm your frame, your melee weapon and which hand carries it.\nHEARTH: \"All Kagaribi, HEARTH. Check in by callsign, frame and blade.\"\n\nSTAGE 1 · BLADE FORMS (scored: close combat, TSF handling, machine handling)\nA timed strike course through the container stacks: twelve targets, static and moving, in three lanes. Strike each in order without touching the stacks.\nDecision: by-the-book forms (slower, clean) or chain the strikes into one combination (faster, less margin).\n\nSTAGE 2 · TUNNEL CLEARANCE (scored: close combat, tactical awareness, machine handling)\nClear the 400 m loading tunnel of a Soldier and Tank-class swarm. There's no room to jump, and the ceiling is at 30 m. Halfway through, the swarm comes from both ends.\nDecision: hold a chokepoint and let them come, push through to the far exit, or fight back to back with your wingman.\n\nSTAGE 3 · GRAPPLER DUEL (scored: tactical awareness, mobility, close combat)\nOne on one against a Grappler class in the marshalling yard. It's three moments, in order: read its forelimbs, get inside its reach, strike the joint. Lose any one of them and the duel is over.\nDecision: parry and counter, slip inside, or commit to the killing blow.\n\nSTAGE 4 · DESTROYER: BAIT AND STRIKE (scored: formation combat, close combat, machine mobility)\nFly as a two-ship element with your assigned partner. One frame draws a Destroyer's charge, and the other strikes its soft rear as it turns. HEARTH decides who baits. The charge clips one frame in each element (arm at 60 %). The element finishes together or fails together.\nDecision: bait wide and strike from the flank, or bait tight and strike the instant it turns.\n\nSTAGE 5 · DEBRIEF (unscored, roleplay)\nPods open. Report to Briefing Room 2. Give a short in-character account: what worked, what didn't, and what you'd do differently with a real blade in your hand. Capt. Tōdō gives each pilot their grade and remarks.\n\n━━━━━━━━━━━━━━━━━━━━\n4. POSTING\n━━━━━━━━━━━━━━━━━━━━\nEach stage stays open for 48 hours (in real time) after the GM's opening post. If you miss a window, you're treated as having fought it cautiously and given a Satisfactory grade with no bonus.\n\nHeader for every post:\n[STAGE # | Callsign | Rank Name | Frame]\nACTION: what you do, in one or two lines\nRISK: Safe / Measured / Aggressive, plus why\nPROSE: your roleplay post\n\nRisk:\n• Safe: easier check, but you can't score higher than Satisfactory\n• Measured: normal check, all grades possible\n• Aggressive: harder check. Excellent becomes Excellent with commendation, Marginal becomes Sim-kill\n\n━━━━━━━━━━━━━━━━━━━━\n5. GRADING AND AWARDS\n━━━━━━━━━━━━━━━━━━━━\nEach scored stage is a d100 check against your attributes and your machine; Stage 3 is three checks in a row. Roll under the target to pass.\n• Excellent: clean, decisive, good judgement at close quarters · 40 XP\n• Satisfactory: completed to standard · 25 XP\n• Marginal: completed with errors or close calls · 10 XP\n• Sim-kill: did not complete the stage · 0 XP\nRoleplay bonus: +10 XP each for Stage 0 and Stage 5 posts.\nElement bonus: +15 XP to both pilots if the element brings the Destroyer down together with no sim-kill.\nBold choices turn a Satisfactory into an Excellent. Careful choices cap you at Satisfactory.\nOverall grade: the average of Stages 1–4, rounded down. It's entered in your service history with an evaluator's remark. An Excellent overall may earn \"Noted for exceptional close-quarters skill\".\n\n━━━━━━━━━━━━━━━━━━━━\n6. COMMAND AND SIGNAL\n━━━━━━━━━━━━━━━━━━━━\nHEARTH: Command Post / Simulator Control\nKagaribi 01: Capt. Tōdō, Evaluator\nKagaribi 02 onward: evaluated pilots, as on the roster\n\nLANTERN LIT: exercise start\nEMBER: contact at blade range, blades out\nKNOCK IT OFF: all pods freeze\nENDEX: exercise complete\n\nBlades checked and helmets on by 0810.\n– Capt. Tōdō, Kagaribi 01",
+        "createdAt": "2026-12-03T15:30:00Z"
+      }
+    },
+    "consoles": {
+      "con-pack-emberblade": {
+        "pack": true,
+        "name": "Exercise EMBER BLADE",
+        "createdAt": "2026-12-03T15:30:00Z",
+        "exercise": {
+          "name": "Exercise EMBER BLADE",
+          "stages": [
+            {
+              "label": "Stage 1",
+              "ids": [
+                "eb-1"
+              ]
+            },
+            {
+              "label": "Stage 2",
+              "ids": [
+                "eb-2"
+              ]
+            },
+            {
+              "label": "Stage 3",
+              "ids": [
+                "eb-3"
+              ]
+            },
+            {
+              "label": "Stage 4",
+              "ids": [
+                "eb-4"
+              ]
+            }
+          ],
+          "rp": [
+            "Stage 0 post",
+            "Stage 5 post"
+          ],
+          "rpXp": 10,
+          "remark": "Noted for exceptional close-quarters skill"
+        },
+        "items": [
+          {
+            "cat": "exercise",
+            "env": false,
+            "ground": "",
+            "formation": false,
+            "collide": false,
+            "graded": true,
+            "xp": {
+              "excellent": 40,
+              "satisfactory": 25,
+              "marginal": 10,
+              "simkill": 0
+            },
+            "fail": {
+              "part": "none",
+              "min": 0,
+              "max": 0
+            },
+            "element": false,
+            "elementXp": 0,
+            "event": null,
+            "id": "eb-1",
+            "order": 1,
+            "name": "Stage 1 · Blade forms",
+            "desc": "A timed strike course through the container stacks: twelve targets, static and moving, in three lanes, struck in order without touching the stacks.",
+            "stages": [
+              {
+                "name": "Twelve targets, three lanes",
+                "skill": "close_handling",
+                "diff": 0
+              }
+            ],
+            "routes": [
+              {
+                "id": "eb1-forms",
+                "name": "By-the-book forms",
+                "diff": 10,
+                "style": "careful"
+              },
+              {
+                "id": "eb1-chain",
+                "name": "Chain the combination",
+                "diff": -10,
+                "style": "bold"
+              }
+            ],
+            "failText": "Struck a stack or missed a target"
+          },
+          {
+            "cat": "exercise",
+            "env": false,
+            "ground": "",
+            "formation": false,
+            "collide": false,
+            "graded": true,
+            "xp": {
+              "excellent": 40,
+              "satisfactory": 25,
+              "marginal": 10,
+              "simkill": 0
+            },
+            "fail": {
+              "part": "none",
+              "min": 0,
+              "max": 0
+            },
+            "element": false,
+            "elementXp": 0,
+            "event": null,
+            "id": "eb-2",
+            "order": 2,
+            "name": "Stage 2 · Tunnel clearance",
+            "desc": "A 400 m loading tunnel, ceiling at 30 m, no room to jump. A Soldier and Tank-class swarm, coming from both ends halfway through.",
+            "stages": [
+              {
+                "name": "Clear the tunnel",
+                "skill": "close_awareness",
+                "diff": -5
+              }
+            ],
+            "routes": [
+              {
+                "id": "eb2-choke",
+                "name": "Hold the chokepoint",
+                "diff": 10,
+                "style": "careful"
+              },
+              {
+                "id": "eb2-pair",
+                "name": "Back to back with your wingman",
+                "diff": 0,
+                "style": "standard"
+              },
+              {
+                "id": "eb2-push",
+                "name": "Push through to the far exit",
+                "diff": -10,
+                "style": "bold"
+              }
+            ],
+            "failText": "Overrun in the tunnel"
+          },
+          {
+            "cat": "exercise",
+            "env": true,
+            "ground": "open",
+            "formation": false,
+            "collide": false,
+            "graded": true,
+            "xp": {
+              "excellent": 40,
+              "satisfactory": 25,
+              "marginal": 10,
+              "simkill": 0
+            },
+            "fail": {
+              "part": "none",
+              "min": 0,
+              "max": 0
+            },
+            "element": false,
+            "elementXp": 0,
+            "event": null,
+            "id": "eb-3",
+            "order": 3,
+            "name": "Stage 3 · Grappler duel",
+            "desc": "One on one against a Grappler class in the marshalling yard: read its forelimbs, get inside its reach, strike the joint. Lose any one and the duel is over.",
+            "stages": [
+              {
+                "name": "Read the forelimbs",
+                "skill": "awareness",
+                "diff": 15
+              },
+              {
+                "name": "Get inside its reach",
+                "skill": "manoeuvre",
+                "diff": 5
+              },
+              {
+                "name": "Strike the joint",
+                "skill": "close",
+                "diff": 0
+              }
+            ],
+            "routes": [
+              {
+                "id": "eb3-parry",
+                "name": "Parry and counter",
+                "diff": 10,
+                "style": "careful"
+              },
+              {
+                "id": "eb3-slip",
+                "name": "Slip inside",
+                "diff": 0,
+                "style": "standard"
+              },
+              {
+                "id": "eb3-commit",
+                "name": "Commit to the killing blow",
+                "diff": -10,
+                "style": "bold"
+              }
+            ],
+            "failText": "Caught by the forelimbs"
+          },
+          {
+            "cat": "exercise",
+            "env": true,
+            "ground": "open",
+            "formation": true,
+            "collide": false,
+            "graded": true,
+            "xp": {
+              "excellent": 40,
+              "satisfactory": 25,
+              "marginal": 10,
+              "simkill": 0
+            },
+            "fail": {
+              "part": "none",
+              "min": 0,
+              "max": 0
+            },
+            "element": true,
+            "elementXp": 15,
+            "event": {
+              "part": "arms",
+              "to": 60,
+              "who": "element"
+            },
+            "id": "eb-4",
+            "order": 4,
+            "name": "Stage 4 · Destroyer: bait and strike",
+            "desc": "Two-ship element against a Destroyer class: one frame draws the charge, the other strikes the soft rear as it turns. The charge clips one frame in each element (arm at 60%).",
+            "stages": [
+              {
+                "name": "Draw the charge and strike",
+                "skill": "formation_close",
+                "diff": -5
+              }
+            ],
+            "routes": [
+              {
+                "id": "eb4-wide",
+                "name": "Bait wide, strike from the flank",
+                "diff": 10,
+                "style": "careful"
+              },
+              {
+                "id": "eb4-tight",
+                "name": "Bait tight, strike as it turns",
+                "diff": -10,
+                "style": "bold"
+              }
+            ],
+            "failText": "Caught by the charge"
+          }
+        ]
+      },
+      "con-emberblade": {
+        "name": "Exercise EMBER BLADE",
+        "kind": "training",
+        "missionId": "msn-emberblade",
+        "status": "open",
+        "createdAt": "2026-12-03T15:30:00Z",
+        "roster": [],
+        "rounds": [],
+        "conditions": {
+          "terrain": "urban",
+          "weather": "clear",
+          "visibility": "day",
+          "range": "close",
+          "enemy": "grappler"
+        }
+      }
+    }
+  }
+}

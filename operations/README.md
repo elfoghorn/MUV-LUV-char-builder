@@ -1,0 +1,138 @@
+# Operations
+
+Every operation run through the Combat Console lives in its own folder here, with everything needed to run it again or build the next one. This folder is **not** part of the website (only `site/` is published), so GM notes and planned rolls stay out of players' sight.
+
+| Folder | Operation | Campaign date | Type |
+| --- | --- | --- | --- |
+| `first-light/` | Exercise FIRST LIGHT: Kagaribi's five-stage manoeuvre baseline | 5 March 2012 | Training |
+| `ember-blade/` | Exercise EMBER BLADE: Kagaribi's four-stage close-combat baseline | 19 March 2012 | Training |
+
+## What each operation folder holds
+
+| File | What it is | How it's used |
+| --- | --- | --- |
+| `<name>-operation.json` | The mission (name, zone, briefing, date), the graded stages as an exercise pack, the console session, and (if it moves the clock) the campaign date | *System Administration → Restore from backup*, keeping **Update only the fields in this file** |
+| `<name>-training.json` | Training missions only: the Evaluation and Training records (tactics trials, courses) | Same, after the operation file |
+| `GM pack.md` | What we're doing, setup in order, each stage's console settings, and every Discord post (briefing in parts, stage openers, debrief, results) | Read while running the operation; copy the posts into Discord. The live, editable version is the Claude doc of the same name |
+
+Load the operation file first, then the training file. Both are "merge" imports: they add what's missing and update only the fields they contain, so loading one again is safe.
+
+## Building a new operation
+
+Every operation needs the same three pieces: the **operation file**, the **GM pack** (with its posts and a description of what we're doing), and, for a training mission, the **training file**. Copy the closest existing folder and change it.
+
+### 1. The mission
+
+In `collections.missions.<id>`:
+
+| Field | Notes |
+| --- | --- |
+| `name` | As players will see it, e.g. `Exercise EMBER BLADE` |
+| `zoneId` | An existing zone, e.g. `zone-yokohama` |
+| `type` | `training`, `assault`, `defence`, `reconnaissance`, `escort`, `interception`, `patrol`, `support`. A `training` mission opens a *training* console session |
+| `threat` | 1 to 5 |
+| `status` | `planning`. Loading the file sets this, so brief pilots again afterwards |
+| `scheduledFor` | Campaign date, `YYYY-MM-DD` |
+| `objective`, `briefing` | Plain text. Put a `Date:` line in the briefing header |
+| `createdAt` | Any ISO time |
+
+Leave `assignments` out. The import then keeps any pilots already assigned; assign the unit in the app with **Assign a whole unit**.
+
+To move the campaign clock, add `collections.settings.campaign = { "date": "YYYY-MM-DD" }`. Only the date changes. Leave this out when the operation runs later than another one you're loading at the same time, and set the date on *Global Situation* when you start it instead.
+
+### 2. The exercise pack (graded stages)
+
+A pack is a `consoles` record with `"pack": true`. Its stages appear at the top of the console's **Manoeuvre** tab, under the pack's name.
+
+```json
+"con-pack-<name>": {
+  "pack": true,
+  "name": "Exercise <NAME>",
+  "exercise": {
+    "name": "Exercise <NAME>",
+    "stages": [{ "label": "Stage 1", "ids": ["xx-1"] }, { "label": "Stage 4", "ids": ["xx-4a", "xx-4b"] }],
+    "rp": ["Stage 0 post", "Stage 5 post"],
+    "rpXp": 10,
+    "remark": "Noted for exceptional airmanship"
+  },
+  "items": [ ...manoeuvres... ]
+}
+```
+
+- `stages` is the results panel's columns. A stage flown over several turns lists every turn's id: a sim-kill in any turn is a sim-kill; otherwise the worst turn counts.
+- `rp` labels are the roleplay tick boxes, each worth `rpXp`.
+- `remark` goes on an overall Excellent.
+
+Each item in `items` is one manoeuvre:
+
+| Field | Notes |
+| --- | --- |
+| `id` | Unique across all packs, e.g. `eb-3`. Prefix with the operation's initials |
+| `order` | Position in the list |
+| `cat` | `exercise` |
+| `name`, `desc` | Shown on the Manoeuvre tab |
+| `stages` | One or more checks rolled in order: `{ "name", "skill", "diff" }`. The run stops at the first failed check. A flawless check gives +10 to the next; scraping through gives −10 |
+| `skill` | See the table below |
+| `diff` | Added to the target. Usual values: +20 routine, +10 easy, 0 standard, −10 hard, −20 very hard |
+| `routes` | The choices eishi post: `{ "id", "name", "diff", "style" }`. `style` is `careful` (graded: capped at Satisfactory), `standard`, or `bold` (graded: Satisfactory becomes Excellent) |
+| `graded` | `true` for Excellent / Satisfactory / Marginal / Sim-kill grading with XP, Safe / Measured / Aggressive risk, and Missed the window |
+| `xp` | `{ "excellent": 40, "satisfactory": 25, "marginal": 10, "simkill": 0 }` |
+| `env` | `true`: terrain, weather and visibility make it harder (urban, mountain, forest −10, hive −20; rain, snow −5, fog −10, storm −15; dusk −5, night, smoke −10). `false` for indoor or set courses |
+| `ground` | Terrain this stage is flown over whatever the session says: `open`, `urban`, `mountain`, `forest`, `coastal`, `hive`, or `""` for the session's terrain |
+| `formation` | `true`: the spacing picked in the console counts (loose +5 to very tight −20) |
+| `element` | `true`: flown as two-ship pairs (Element column). `elementXp` is paid to both if neither is sim-killed |
+| `event` | Damage applied before the roll, for that roll only: `{ "part": "jump", "to": 50, "who": "element" }`. `part` is `legs`, `arms`, `jump`, `head` or `torso`. `who` is `element` (one frame per pair) or `all` |
+| `fail`, `failText` | Damage when the run fails, `{ "part", "min", "max" }`, or `{ "part": "none", "min": 0, "max": 0 }` for simulator stages. `failText` is the line shown on a failure, e.g. `Too long in the open: irradiated` |
+| `collide` | `true`: a crash, or a failure at tight spacing, hits a wingmate |
+| `scoreAs` | Optional label tying turns of one stage together |
+
+**Skills.** Each check averages the pilot's attribute(s) with the machine's statistic:
+
+| `skill` | Pilot | Machine |
+| --- | --- | --- |
+| `manoeuvre` | Mobility | Mobility |
+| `handling` | TSF handling | Handling |
+| `marksmanship` | Marksmanship | Accuracy |
+| `close` | Close combat | Handling |
+| `awareness` | Tactical awareness | – |
+| `formation` | Formation combat | – |
+| `handling_awareness` | TSF handling + tactical awareness | Mobility |
+| `mobility_handling` | Mobility + TSF handling | Handling |
+| `formation_awareness` | Formation combat + tactical awareness | Mobility |
+| `mobility_awareness` | Mobility + tactical awareness | Mobility |
+| `close_handling` | Close combat + TSF handling | Handling |
+| `close_awareness` | Close combat + tactical awareness | Handling |
+| `formation_close` | Formation combat + close combat | Mobility |
+
+Damage to the parts a skill relies on lowers the target (legs and jump units for mobility, arms for close combat, head for awareness).
+
+**Balance.** Aim for a target of about 60 to 70 for an average eishi on Measured with no route: roughly two in three pass. A stage of three checks in a row needs easier checks (+15, +5, 0) to stay near six in ten. Check a new stage by rolling it a few times in a test session before posting.
+
+### 3. The console session
+
+A `consoles` record without `pack`, linked to the mission. Pressing **Combat console** in the mission window opens it, and fills it with the mission's assigned eishi the first time.
+
+```json
+"con-<name>": {
+  "name": "Exercise <NAME>", "kind": "training", "missionId": "msn-<name>", "status": "open",
+  "createdAt": "…", "roster": [], "rounds": [],
+  "conditions": { "terrain": "urban", "weather": "rain", "visibility": "day", "range": "medium", "enemy": "laser" }
+}
+```
+
+- **Terrain:** `open`, `urban`, `mountain`, `forest`, `coastal`, `hive`.
+- **Weather:** `clear`, `rain`, `storm`, `snow`, `fog`.
+- **Visibility:** `day`, `dusk`, `night`, `smoke`.
+- **Range:** `melee`, `close`, `medium`, `long`, `extreme`.
+- **Enemy:** `soldier`, `tank`, `grappler`, `destroyer`, `laser`, `heavy_laser`, `fort`.
+
+### 4. The training file (training missions)
+
+- **Tactics trial:** `collections.trials.<id>`, with `name`, `subjectKind: "tactic"`, and `subjectId` set to a formation (`arrowhead`, `wedge`, `box`, `trail`). It also needs `objectives` (list of text), `testPilotIds: []`, `status: "planned"`, plus empty `verdict`, `verdictNote`, `startedOn`, `startedAt` and `concludedOn`. Adopting it publishes a doctrine: +2 to hit in that formation for pilots trained in it.
+- **Course:** `collections.courses.<id>`, with `title`, `kind: "equipment"` and `subjectId` (an equipment id such as `eq-type74`). It also needs `qualification`, `weeks`, `instructorIds: []`, `traineeIds: []`, `status: "planned"`, `weeksDone: 0`, `restrict: false` and `startedOn: null`. Instructors need the **Instructor** qualification. A course completes as the campaign advances.
+
+### 5. The GM pack
+
+Follow the existing packs: **What we're doing**, **Before the game** (numbered steps), **How a stage runs**, the **operation post** (the briefing split into Discord-sized parts), then one section per stage. Each stage section has its console settings and the HEARTH opening post, and the pack ends with the debrief and results posts and a quick-reference table.
+
+Every post must fit in one Discord message (2,000 characters). The posts use Discord markdown: `**bold**`, `-#` for small grey lines, `>` for quoted lines.

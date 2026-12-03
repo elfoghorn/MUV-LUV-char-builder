@@ -1,0 +1,29 @@
+{
+  "system": "UNTSF-COMM",
+  "importMode": "merge",
+  "note": "Exercise FIRST LIGHT, Evaluation and Training: a tactics trial for the Kagaribi pilots. Their Stage 5 debrief can be filed as their trial evaluation. Load with Restore from backup.",
+  "collections": {
+    "trials": {
+      "trl-firstlight": {
+        "name": "FIRST LIGHT: low-level transit and element changeover",
+        "subjectKind": "tactic",
+        "subjectId": "wedge",
+        "subjectText": "",
+        "objectives": [
+          "Hold below the 50 m laser ceiling through an 18 km transit while the safe corridor narrows (Stage 1).",
+          "Cross 3 km of collapsed city on foot and in short jumps, adapting to a blocked route (Stage 2).",
+          "Hand over the lead of a two-ship element on command without breaking formation, with one frame at 50% jump thrust (Stage 3).",
+          "Cross 2 km of open ground under Laser-class coverage as ground BETA emerge (Stage 4)."
+        ],
+        "testPilotIds": [],
+        "researchProjectId": "",
+        "status": "planned",
+        "verdict": null,
+        "verdictNote": "",
+        "startedOn": null,
+        "startedAt": null,
+        "concludedOn": null
+      }
+    }
+  }
+}
