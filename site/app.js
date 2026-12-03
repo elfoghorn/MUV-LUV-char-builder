@@ -11866,13 +11866,13 @@ ACTIONS['brief-post'] = async () => {
   f.posting = true; render();
   try {
     const prev = m && f.editPrev && m.discordPost && m.discordPost.channel === channel ? m.discordPost.messageId : null;
-    let res = null;
-    if (prev) { try { res = await S.discordApi.post({ channel, payload: { content, username: BRAND.code, embeds: [embed] }, file: { blob: f.blob, name }, edit: prev }) || {}; } catch (e) { if (!e || e.code !== 'gone') throw e; } }
+    let res = null, edited = false;
+    if (prev) { try { res = await S.discordApi.post({ channel, payload: { content, username: BRAND.code, embeds: [embed] }, file: { blob: f.blob, name }, edit: prev }) || {}; edited = true; } catch (e) { if (!e || e.code !== 'gone') throw e; } }
     if (!res) res = await S.discordApi.post({ channel, payload: { content, username: BRAND.code, embeds: [embed] }, file: { blob: f.blob, name } });
     if (m) await briefPosted(m, channel, res, prev);
     if (m) rememberMissionPing(role, !!f.ping);
     await Data.audit('discord.post', m ? 'mission' : 'map', m ? m.id : 'map', `${m ? m.name + ' mission plan' : 'Operations map'} posted to Discord (${channel})${ping ? ', pinging role ' + role : ''}`).catch(() => {});
-    toast(`Posted to Discord${ds.channels.length > 1 ? ' (' + channel + ')' : ''}.`);
+    toast(`${edited ? 'Updated the Discord post' : 'Posted to Discord'}${ds.channels.length > 1 ? ' (' + channel + ')' : ''}.`);
     if (!m) rememberMapChannel(channel);
   } catch (e) { toast((e && e.message) || 'Discord didn’t accept the post.', true); }
   f.posting = false; render();
@@ -13020,6 +13020,87 @@ DRAWERS_REG('mission-edit', d => { const html = _missionEditPage(d), m = S.ui.ed
   return !m || S.ui.edit.isNew ? html : html.replace('<footer><div class="btn-row">', `<footer><div class="btn-row"><button class="btn ghost" data-act="brief-page" data-id="${esc(m.id)}">Briefing page</button>`); });
 const _missionCardPage = missionCard;
 missionCard = function (m, full) { return _missionCardPage(m, full).replace(/<\/article>$/, `<button class="btn ghost" data-act="brief-page" data-id="${esc(m.id)}">Briefing page</button></article>`); };
+
+/* ---------------------------------------------------------------- Discord: update a mission's post from anywhere
+   Every place Command Authority sees a mission (briefing page, mission editor, Command Centre and GM operations panel, zone record,
+   Operations register) offers "Update the Discord post" once it has been posted, or "Post to Discord" before. Updating
+   redraws the plan and edits the earlier message in place, without opening the publish window. A post made before
+   the site kept message IDs can be linked by pasting its message link. */
+function briefDiscordBtn(m, ghost) {
+  if (!m || !S.isGm || S.ui.previewAs || S.readOnly) return '';
+  const dp = m.discordPost && m.discordPost.messageId, busy = S.ui.briefUpdating === m.id;
+  return `<button class="btn ${ghost ? 'ghost' : ''}" data-act="${dp ? 'brief-update' : 'brief-open'}" data-kind="mission" data-id="${esc(m.id)}" ${busy || (S.ui.briefUpdating && dp) ? 'disabled' : ''}
+    title="${dp ? `Redraw the plan and edit the post in ${esc(m.discordPost.channel)}` : 'Preview the plan and post it to Discord'}">${icon('radio', 14)} ${busy ? 'Updating…' : dp ? 'Update the Discord post' : 'Post to Discord'}</button>`;
+}
+ACTIONS['brief-update'] = async d => {
+  const m = get('missions', d.id), dp = m && m.discordPost;
+  if (!m || S.ui.briefUpdating) return;
+  if (!dp || !dp.messageId) { ACTIONS['brief-open']({ kind: 'mission', id: d.id }); return; }
+  const back = S.ui.drawer, form = S.ui.form.brief;
+  S.ui.briefUpdating = m.id; render();
+  try {
+    ACTIONS['brief-open']({ kind: 'mission', id: d.id });
+    const f = S.ui.form.brief;
+    for (let i = 0; i < 120 && (f.drawing || !S.discordState || S.discordState.status === 'loading'); i++) await new Promise(r => setTimeout(r, 250));
+    if (f.error) throw new Error(f.error);
+    if (!S.discordState || S.discordState.status !== 'ready') throw new Error((S.discordState && S.discordState.error) || 'Discord isn’t available.');
+    if (S.discordState.channels.indexOf(dp.channel) === -1) throw new Error(`The ${dp.channel} webhook isn’t set up any more: post it again from the mission plan window.`);
+    f.channel = dp.channel; f.editPrev = true;
+    await ACTIONS['brief-post']();
+  } catch (e) { toast(`${m.name}: ${(e && e.message) || 'the Discord post didn’t update.'}`, true); }
+  if (S.ui.form.brief && S.ui.form.brief.url) URL.revokeObjectURL(S.ui.form.brief.url);
+  S.ui.form.brief = form; S.ui.drawer = back; S.ui.briefUpdating = null; render();
+};
+/* Link a post made before the site kept message IDs. */
+ACTIONS['brief-link-post'] = d => {
+  const f = S.ui.form.bLink || {}, id = (String(f.url || '').match(/(\d{15,21})\s*\/?\s*$/) || [])[1];
+  const chans = (S.discordState && S.discordState.channels) || [], ch = f.channel || chans[0];
+  if (!id) { toast('Paste the message link: in Discord, right-click the post → Copy Message Link.', true); return; }
+  if (!ch) { toast('Discord isn’t set up on this site yet.', true); return; }
+  const raw = clone(S.store.missions[d.id]); raw.discordPost = { channel: ch, messageId: id, at: nowIso(), linked: true }; raw.sharedBrief = true;
+  run(async () => { await Data.put('missions', d.id, raw); await Data.audit('discord.link', 'mission', d.id, `${raw.name}: linked the Discord post ${id} (${ch})`).catch(() => {}); S.ui.form.bLink = {}; }, 'Post linked. Update the Discord post to refresh it.');
+};
+function briefLinkHtml(m) {
+  if (!S.isGm || S.ui.previewAs || S.readOnly || (m.discordPost && m.discordPost.messageId)) return '';
+  ensureDiscord();
+  const f = S.ui.form.bLink || (S.ui.form.bLink = {}), chans = (S.discordState && S.discordState.channels) || [];
+  return `<details style="margin-top:8px"><summary class="small">Already posted before? Link that post so it can be updated</summary>
+    <div class="row-edit" style="margin-top:6px;flex-wrap:wrap"><label style="flex:1"><span class="sr-only">Discord message link</span><input type="text" id="bl-url" data-bind="ui/form/bLink/url" data-norender value="${esc(f.url || '')}" placeholder="https://discord.com/channels/…/…/…"></label>
+      ${chans.length > 1 ? `<label><span class="sr-only">Channel it was posted in</span><select id="bl-ch" data-bind="ui/form/bLink/channel" data-norender>${chans.map(c => `<option value="${esc(c)}" ${(f.channel || chans[0]) === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>` : ''}
+      <button class="btn" data-act="brief-link-post" data-id="${esc(m.id)}">Link post</button></div>
+    <p class="small muted" style="margin:4px 0 0">In Discord, right-click the mission plan post → <b>Copy Message Link</b>. Only posts made by this site’s webhook can be updated.</p></details>`;
+}
+/* Briefing page: in the header and under the element. */
+const _briefingPageUpd = ROUTES.briefing.view;
+ROUTES.briefing.view = function () {
+  let html = _briefingPageUpd.apply(this, arguments);
+  const m = get('missions', S.ui.briefingId); if (!m || !S.isGm || S.ui.previewAs) return html;
+  html = html.replace(/(<button class="btn" data-act="mission-open" data-id="[^"]*">Edit mission<\/button>)/, `$1${briefDiscordBtn(m)}`);
+  return html.replace(/<button class="btn [^"]*" data-act="brief-open" data-kind="mission" data-id="[^"]*">(?:Update the Discord post|Post to Discord)<\/button><\/p>/, briefDiscordBtn(m, true) + '</p>' + briefLinkHtml(m));
+};
+/* Mission editor footer. */
+const _missionEditUpd = DRAWERS['mission-edit'];
+DRAWERS_REG('mission-edit', d => {
+  const html = _missionEditUpd(d), e = S.ui.edit, m = e && !e.isNew && e.m ? get('missions', e.m.id) : null;
+  return m && m.discordPost && m.discordPost.messageId ? html.replace('<footer><div class="btn-row">', `<footer><div class="btn-row">${briefDiscordBtn(m)}`) : html;
+});
+/* Mission lists: Campaign Map open missions, a zone's missions, the Operations register. */
+const _opsPanelUpd = operationsPanel;
+operationsPanel = function () {
+  return _opsPanelUpd.apply(this, arguments).replace(/(<li><button class="link-row" data-act="mission-open" data-id="([^"]+)">[\s\S]*?<\/button>)(<\/li>)/g,
+    (all, a, id, c) => { const b = briefDiscordBtn(get('missions', id), true); return b ? `${a}<div style="margin:2px 0 8px">${b} <button class="btn ghost" data-act="brief-page" data-id="${esc(id)}">Briefing page</button></div>${c}` : all; });
+};
+const _zoneEditUpd = DRAWERS['zone-edit'];
+if (_zoneEditUpd) DRAWERS_REG('zone-edit', d => _zoneEditUpd(d).replace(/(<tr class="click" data-act="mission-open" data-id="([^"]+)">[\s\S]*?)(<\/tr>)/g,
+  (all, a, id, c) => { const b = briefDiscordBtn(get('missions', id), true); return b ? `${a}<td>${b}</td>${c}` : all; }));
+const _operationsUpd = ROUTES.operations.view;
+ROUTES.operations.view = function () {
+  let html = _operationsUpd.apply(this, arguments);
+  if (!S.isGm || S.ui.previewAs) return html;
+  html = html.replace('<th>Pilots wounded / lost</th></tr>', '<th>Pilots wounded / lost</th><th>Discord</th></tr>');
+  return html.replace(/(<tr class="click" data-act="mission-open" data-id="([^"]+)">[\s\S]*?)(<\/tr>)/g, (all, a, id, c) => { const m = get('missions', id);
+    return `${a}<td>${m && (m.status === 'complete' || m.status === 'aborted') && !(m.discordPost && m.discordPost.messageId) ? '' : briefDiscordBtn(m, true)}</td>${c}`; });
+};
 
 /* ---------------------------------------------------------------- operation updates on Discord
    Map posts go to a channel of their own: one named for operations (DISCORD_WEBHOOK_OPERATIONS in Cloudflare) unless
