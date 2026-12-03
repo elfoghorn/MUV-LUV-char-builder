@@ -11718,12 +11718,42 @@ function briefFrame(kicker, ref, title, sub, body, width) {
 }
 const briefChip = (text, colour) => `<span style="display:inline-block;padding:3px 10px;border-radius:3px;border:1px solid ${colour};color:${colour};font:600 12px/1.4 var(--font-mono);letter-spacing:.1em;text-transform:uppercase;margin-right:6px">${esc(text)}</span>`;
 
+/* The mission plan image carries a summary, not the whole briefing: the opening of its Situation and Mission
+   sections (numbered headings such as "1. SITUATION"). A briefing without those headings gives its opening lines. */
+function briefClip(text, max) {
+  const t = String(text || '').replace(/[ \t]+\n/g, '\n').trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max), end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('.\n'), cut.lastIndexOf('! '), cut.lastIndexOf('? '));
+  return end > max * 0.5 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/, '') + ' …';
+}
+function briefSummary(briefing) {
+  const lines = String(briefing || '').replace(/\r/g, '').split('\n'), secs = [];
+  let cur = null;
+  lines.forEach(l => {
+    const h = l.trim().match(/^(?:\d+\s*[.)]\s*)?([A-Z][A-Z &/\-]{2,40})\s*:?$/);
+    if (/^[\s_\-–—=*·.]{3,}$/.test(l) && /[_\-–—=]{3,}/.test(l)) return;
+    if (h && /^\s*\d/.test(l)) { cur = { h: h[1].trim(), body: [] }; secs.push(cur); return; }
+    if (h && /^(SITUATION|MISSION)$/.test(h[1].trim())) { cur = { h: h[1].trim(), body: [] }; secs.push(cur); return; }
+    if (cur) cur.body.push(l);
+  });
+  const paras = sec => sec.body.join('\n').split(/\n\s*\n/).map(x => x.trim()).filter(Boolean);
+  const take = (name, max) => {
+    const sec = secs.find(x => x.h.toUpperCase() === name); if (!sec) return null;
+    const ps = paras(sec); if (!ps.length) return null;
+    let out = ps[0]; if (out.length < max * 0.45 && ps[1]) out += '\n\n' + ps[1];
+    return [name, briefClip(out, max)];
+  };
+  const got = [take('SITUATION', 520), take('MISSION', 520)].filter(Boolean);
+  if (got.length) return got;
+  const all = String(briefing || '').trim();
+  return all ? [['BRIEFING', briefClip(all, 700)]] : [];
+}
 async function missionPlanBlob(m) {
   const z = get('zones', m.zoneId), threatC = rootVar('--z' + m.threat, '#d9a441');
   const mapC = await missionMapCanvas(m, 1200);
   const type = (MISSION_TYPES.find(x => x[0] === m.type) || [])[1] || m.type;
   const date = m.scheduledFor ? fmtDate(m.scheduledFor + 'T00:00:00Z') : 'Date to be confirmed';
-  const brief = String(m.briefing || '').trim(), short = brief.length > 1500 ? brief.slice(0, 1500).replace(/\s+\S*$/, '') + ' …' : brief;
+  const parts = briefSummary(m.briefing);
   const rows = (m.assignments || []).map(a => {
     const p = get('pilots', a.pilotId), t = get('tsfs', a.tsfId), rk = p ? rankById(p.rankId) : null;
     return `<tr><td style="padding:7px 10px;font:700 17px/1.2 var(--font-cond);letter-spacing:.06em">${esc(p ? (p.callsign || '–').toUpperCase() : '?')}</td>
@@ -11736,7 +11766,8 @@ async function missionPlanBlob(m) {
       <div><div style="border-left:4px solid ${threatC};background:var(--panel);padding:12px 14px;border-radius:0 4px 4px 0;margin-bottom:12px">
           <div style="font:600 12px/1.4 var(--font-mono);letter-spacing:.12em;color:var(--muted)">OBJECTIVE</div>
           <div style="font:600 18px/1.4 var(--font-body);margin-top:4px">${esc(m.objective || 'To be confirmed at briefing.')}</div></div>
-        ${short ? `<div style="font:600 12px/1.4 var(--font-mono);letter-spacing:.12em;color:var(--muted);margin-bottom:4px">BRIEFING</div><div style="white-space:pre-wrap;font:400 14.5px/1.55 var(--font-body)">${esc(short)}</div>` : ''}</div></div>
+        ${parts.map(([h, t]) => `<div style="font:600 12px/1.4 var(--font-mono);letter-spacing:.12em;color:var(--muted);margin:12px 0 4px">${esc(h)}</div><div style="white-space:pre-wrap;font:400 14.5px/1.55 var(--font-body)">${esc(t)}</div>`).join('')}
+        ${parts.length ? '<div style="margin-top:12px;font:500 11.5px/1.4 var(--font-mono);letter-spacing:.08em;color:var(--muted)">SUMMARY · FULL BRIEFING ON UNTSF-COMM</div>' : ''}</div></div>
     <div style="margin-top:18px;font:600 12px/1.4 var(--font-mono);letter-spacing:.12em;color:var(--muted)">ASSIGNED ELEMENT · ${(m.assignments || []).length} EISHI</div>
     ${rows ? `<table style="width:100%;border-collapse:collapse;margin-top:6px;background:var(--panel);border-radius:4px;font:400 14.5px/1.3 var(--font-body)"><tbody>${rows}</tbody></table>`
       : `<div style="margin-top:6px;padding:10px 12px;background:var(--panel);color:var(--muted)">Assignments to follow.</div>`}`;
