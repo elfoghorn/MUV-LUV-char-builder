@@ -4162,7 +4162,7 @@ function issueTabHtml(m, vids) {
   const ids = new Set(vids), mine = list('tsfs').filter(t => ids.has(t.variantId)).sort((a, b) => String(a.serial).localeCompare(String(b.serial)));
   const depot = mine.filter(t => !t.ownerPilotId), held = mine.filter(t => t.ownerPilotId);
   const hidden = vs.some(v => v.availability !== 'public');
-  return `<p class="small">Register a new machine of this model straight into a pilot’s hangar, whatever its availability. It arrives with its factory configuration approved and active, exactly like an approved allocation request.${hidden ? ' Restricted and GM-only frames stay hidden from other players; each pilot sees only the ones they hold.' : ''}</p>
+  return `<p class="small">Register a new machine of this model straight into a pilot’s hangar, whatever its availability. It arrives with its factory configuration approved and active, exactly like an approved allocation request.${hidden ? ' Restricted and GM-only frames show as restricted in the catalogue; players can’t request them.' : ''}</p>
     <div class="form-grid"><label class="field">Variant${sel('iss-var', 'ui/form/issue/variantId', f.variantId, vs.map(v => [v.id, vlabel(v)]), 'Choose a variant')}</label>
       <label class="field">Pilot${sel('iss-pil', 'ui/form/issue/pilotId', f.pilotId, pilots, 'Choose a pilot')}</label>
       <label class="field wide">Note for the TSF’s service record (optional)${txt('iss-note', 'ui/form/issue/note', f.note, 'e.g. Issued for Operation Lightning Shield')}</label></div>
@@ -11183,10 +11183,10 @@ ROUTES['tsf-db'].view = function () {
       badge: m.availability !== 'public' ? esc(AVAIL_LABEL[m.availability] || m.availability) : '',
       chips: `${chip(m.availability, AVAIL_LABEL[m.availability])} ${m.publishStatus !== 'published' ? chip(m.publishStatus) : ''} <span class="chip">${esc(PROD_TEXT[m.productionStatus] || m.productionStatus || '')}</span>
         <span class="chip">${x.vs.length} variant${x.vs.length === 1 ? '' : 's'}: ${esc(x.vs.map(v => v.code).join(', '))}</span>${svc ? `<span class="chip ok">${svc} in service</span>` : ''}${m.origin === 'original' ? '<span class="chip acc">Original</span>' : ''}`,
-      note: hidden ? `${hidden} variant${hidden === 1 ? ' is' : 's are'} hidden from players` : (m.availability !== 'public' ? 'Hidden from players' : '')
+      note: hidden ? `${hidden} variant${hidden === 1 ? ' is' : 's are'} restricted for players` : (m.availability !== 'public' ? 'Restricted for players' : '')
     });
   };
-  return `<div class="page-head"><div><h1>TSF Database</h1><p>Master records for every model and variant. Restricted and GM-only frames are hidden from players. Select a pane to edit the model, its variants and artwork.</p></div>
+  return `<div class="page-head"><div><h1>TSF Database</h1><p>Master records for every model and variant. Players see every published frame; restricted and GM-only ones are marked and can't be requested. Select a pane to edit the model, its variants and artwork.</p></div>
     <button class="btn primary" data-act="open-drawer" data-type="model-new">New model</button></div>
     ${tsfFilterBar('ui/tdb', f, 'tdb', { gens: usedGens(models.map(x => x.m)), extra })}
     <p class="small muted">${shown.length} of ${models.length} models · ${models.filter(x => !variantArtId(x.ev)).length} without artwork (upload it on the Artwork and BETA Fronts page or in the model record).</p>
@@ -11718,12 +11718,42 @@ function briefFrame(kicker, ref, title, sub, body, width) {
 }
 const briefChip = (text, colour) => `<span style="display:inline-block;padding:3px 10px;border-radius:3px;border:1px solid ${colour};color:${colour};font:600 12px/1.4 var(--font-mono);letter-spacing:.1em;text-transform:uppercase;margin-right:6px">${esc(text)}</span>`;
 
+/* The mission plan image carries a summary, not the whole briefing: the opening of its Situation and Mission
+   sections (numbered headings such as "1. SITUATION"). A briefing without those headings gives its opening lines. */
+function briefClip(text, max) {
+  const t = String(text || '').replace(/[ \t]+\n/g, '\n').trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max), end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('.\n'), cut.lastIndexOf('! '), cut.lastIndexOf('? '));
+  return end > max * 0.5 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/, '') + ' …';
+}
+function briefSummary(briefing) {
+  const lines = String(briefing || '').replace(/\r/g, '').split('\n'), secs = [];
+  let cur = null;
+  lines.forEach(l => {
+    const h = l.trim().match(/^(?:\d+\s*[.)]\s*)?([A-Z][A-Z &/\-]{2,40})\s*:?$/);
+    if (/^[\s_\-–—=*·.]{3,}$/.test(l) && /[_\-–—=]{3,}/.test(l)) return;
+    if (h && /^\s*\d/.test(l)) { cur = { h: h[1].trim(), body: [] }; secs.push(cur); return; }
+    if (h && /^(SITUATION|MISSION)$/.test(h[1].trim())) { cur = { h: h[1].trim(), body: [] }; secs.push(cur); return; }
+    if (cur) cur.body.push(l);
+  });
+  const paras = sec => sec.body.join('\n').split(/\n\s*\n/).map(x => x.trim()).filter(Boolean);
+  const take = (name, max) => {
+    const sec = secs.find(x => x.h.toUpperCase() === name); if (!sec) return null;
+    const ps = paras(sec); if (!ps.length) return null;
+    let out = ps[0]; if (out.length < max * 0.45 && ps[1]) out += '\n\n' + ps[1];
+    return [name, briefClip(out, max)];
+  };
+  const got = [take('SITUATION', 520), take('MISSION', 520)].filter(Boolean);
+  if (got.length) return got;
+  const all = String(briefing || '').trim();
+  return all ? [['BRIEFING', briefClip(all, 700)]] : [];
+}
 async function missionPlanBlob(m) {
   const z = get('zones', m.zoneId), threatC = rootVar('--z' + m.threat, '#d9a441');
   const mapC = await missionMapCanvas(m, 1200);
   const type = (MISSION_TYPES.find(x => x[0] === m.type) || [])[1] || m.type;
   const date = m.scheduledFor ? fmtDate(m.scheduledFor + 'T00:00:00Z') : 'Date to be confirmed';
-  const brief = String(m.briefing || '').trim(), short = brief.length > 1500 ? brief.slice(0, 1500).replace(/\s+\S*$/, '') + ' …' : brief;
+  const parts = briefSummary(m.briefing);
   const rows = (m.assignments || []).map(a => {
     const p = get('pilots', a.pilotId), t = get('tsfs', a.tsfId), rk = p ? rankById(p.rankId) : null;
     return `<tr><td style="padding:7px 10px;font:700 17px/1.2 var(--font-cond);letter-spacing:.06em">${esc(p ? (p.callsign || '–').toUpperCase() : '?')}</td>
@@ -11736,7 +11766,8 @@ async function missionPlanBlob(m) {
       <div><div style="border-left:4px solid ${threatC};background:var(--panel);padding:12px 14px;border-radius:0 4px 4px 0;margin-bottom:12px">
           <div style="font:600 12px/1.4 var(--font-mono);letter-spacing:.12em;color:var(--muted)">OBJECTIVE</div>
           <div style="font:600 18px/1.4 var(--font-body);margin-top:4px">${esc(m.objective || 'To be confirmed at briefing.')}</div></div>
-        ${short ? `<div style="font:600 12px/1.4 var(--font-mono);letter-spacing:.12em;color:var(--muted);margin-bottom:4px">BRIEFING</div><div style="white-space:pre-wrap;font:400 14.5px/1.55 var(--font-body)">${esc(short)}</div>` : ''}</div></div>
+        ${parts.map(([h, t]) => `<div style="font:600 12px/1.4 var(--font-mono);letter-spacing:.12em;color:var(--muted);margin:12px 0 4px">${esc(h)}</div><div style="white-space:pre-wrap;font:400 14.5px/1.55 var(--font-body)">${esc(t)}</div>`).join('')}
+        ${parts.length ? '<div style="margin-top:12px;font:500 11.5px/1.4 var(--font-mono);letter-spacing:.08em;color:var(--muted)">SUMMARY · FULL BRIEFING ON UNTSF-COMM</div>' : ''}</div></div>
     <div style="margin-top:18px;font:600 12px/1.4 var(--font-mono);letter-spacing:.12em;color:var(--muted)">ASSIGNED ELEMENT · ${(m.assignments || []).length} EISHI</div>
     ${rows ? `<table style="width:100%;border-collapse:collapse;margin-top:6px;background:var(--panel);border-radius:4px;font:400 14.5px/1.3 var(--font-body)"><tbody>${rows}</tbody></table>`
       : `<div style="margin-top:6px;padding:10px 12px;background:var(--panel);color:var(--muted)">Assignments to follow.</div>`}`;
@@ -11820,8 +11851,8 @@ ACTIONS['brief-post'] = async () => {
   let embed;
   if (m) {
     const z = get('zones', m.zoneId), team = (m.assignments || []).map(a => { const p = get('pilots', a.pilotId); return p ? (p.callsign || p.fullName) + (a.role ? ` (${a.role})` : '') : null; }).filter(Boolean);
-    const desc = [m.objective ? `**Objective:** ${m.objective}` : '', f.withBriefing && m.briefing ? String(m.briefing).slice(0, 3200) : ''].filter(Boolean).join('\n\n');
-    embed = { title: m.name, description: desc || undefined, color: colourInt(rootVar('--z' + m.threat, '#d9a441')),
+    const desc = [m.objective ? `**Objective:** ${m.objective}` : '', f.withBriefing && m.briefing ? String(m.briefing).slice(0, 3000) : '', `🔗 **[Full briefing and assignments](${briefingUrl(m)})**`].filter(Boolean).join('\n\n');
+    embed = { title: m.name, url: briefingUrl(m), description: desc || undefined, color: colourInt(rootVar('--z' + m.threat, '#d9a441')),
       fields: [{ name: 'Zone', value: z ? z.name : '–', inline: true }, { name: 'Type', value: (MISSION_TYPES.find(x => x[0] === m.type) || [])[1] || m.type || '–', inline: true },
         { name: 'Threat', value: THREAT_NAMES[m.threat] || '–', inline: true }, { name: 'Date', value: m.scheduledFor ? fmtDate(m.scheduledFor + 'T00:00:00Z') : 'To be confirmed', inline: true },
         { name: 'Element', value: team.join(', ').slice(0, 1000) || 'Assignments to follow', inline: false }],
@@ -11834,10 +11865,14 @@ ACTIONS['brief-post'] = async () => {
   const content = ((ping ? `<@&${role}> ` : '') + (f.message || '').trim()).slice(0, 2000);
   f.posting = true; render();
   try {
-    await S.discordApi.post({ channel, payload: { content, username: BRAND.code, embeds: [embed] }, file: { blob: f.blob, name } });
+    const prev = m && f.editPrev && m.discordPost && m.discordPost.channel === channel ? m.discordPost.messageId : null;
+    let res = null, edited = false;
+    if (prev) { try { res = await S.discordApi.post({ channel, payload: { content, username: BRAND.code, embeds: [embed] }, file: { blob: f.blob, name }, edit: prev }) || {}; edited = true; } catch (e) { if (!e || e.code !== 'gone') throw e; } }
+    if (!res) res = await S.discordApi.post({ channel, payload: { content, username: BRAND.code, embeds: [embed] }, file: { blob: f.blob, name } });
+    if (m) await briefPosted(m, channel, res, prev);
     if (m) rememberMissionPing(role, !!f.ping);
     await Data.audit('discord.post', m ? 'mission' : 'map', m ? m.id : 'map', `${m ? m.name + ' mission plan' : 'Operations map'} posted to Discord (${channel})${ping ? ', pinging role ' + role : ''}`).catch(() => {});
-    toast(`Posted to Discord${ds.channels.length > 1 ? ' (' + channel + ')' : ''}.`);
+    toast(`${edited ? 'Updated the Discord post' : 'Posted to Discord'}${ds.channels.length > 1 ? ' (' + channel + ')' : ''}.`);
     if (!m) rememberMapChannel(channel);
   } catch (e) { toast((e && e.message) || 'Discord didn’t accept the post.', true); }
   f.posting = false; render();
@@ -12724,6 +12759,349 @@ ROUTES.orbat.view = function () {
   const html = _orbatBoards.apply(this, arguments), panel = boardsPanelHtml();
   return panel ? html.replace('<div class="apr-stats">', panel + '<div class="apr-stats">') : html;
 };
+/* ---------------------------------------------------------------- bulk artwork upload (Artwork and BETA Fronts)
+   Choose a whole folder (subfolders included) or several images at once. Each image is matched to a TSF variant by
+   the id at the start of its name (var-f14-a__F-14_Tomcat.webp), else by its name against the variants' designations
+   and names. Nothing uploads until Command Authority has checked the list: each row can be pointed at another variant
+   or left out, and art already on a variant is replaced only where that's ticked. Files marked CHECK_ are left out
+   until ticked. */
+const BULK = { rows: [], busy: false, done: 0 };
+const bulkNorm = t => String(t || '').toLowerCase().replace(/\.(png|jpe?g|webp|gif)$/, '').replace(/^check_/, '').replace(/\bstandin\b/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+/* One image can name several variants, joined with '+': var-tornado-e+var-tornado-g__Tornado.png. */
+function bulkMatchAll(name) {
+  const base = String(name || '').replace(/^CHECK_/i, ''), head = base.split('__')[0].replace(/\.(png|jpe?g|webp|gif)$/i, '');
+  const ids = /^var-[a-z0-9-]+(\+var-[a-z0-9-]+)+$/i.test(head) ? head.toLowerCase().split('+') : [];
+  if (!ids.length) return [bulkMatch(name)];
+  return ids.map(id => ({ vid: get('variants', id) ? id : '', wanted: id, how: get('variants', id) ? 'id' : 'missing' }));
+}
+function bulkMatch(name) {
+  /* The id is everything before '__' (or the extension); a tag such as _alt or _2 after it is ignored. */
+  const base = String(name || '').replace(/^CHECK_/i, ''), id = ((base.split('__')[0].replace(/\.(png|jpe?g|webp|gif)$/i, '')).match(/^(var-[a-z0-9-]*[a-z0-9])(?:_[a-z0-9]+)?$/i) || [])[1];
+  if (id) return { vid: get('variants', id) ? id : '', wanted: id, how: get('variants', id) ? 'id' : 'missing' };
+  const want = bulkNorm(base.split('__').pop()), hits = new Map();
+  list('variants').forEach(v => { const m = get('models', v.modelId) || {};
+    const keys = [v.name, `${m.designation || ''} ${m.name || ''}`, m.name, m.designation, `${m.designation || ''} ${v.name || ''}`].map(bulkNorm).filter(Boolean);
+    if (keys.indexOf(want) !== -1) hits.set(v.id, v); });
+  const found = [...hits.values()];
+  if (!found.length) return { vid: '', how: 'none' };
+  const byModel = new Set(found.map(v => v.modelId)), pick = byModel.size === 1 ? (found.find(v => v.isDefault) || found[0]) : null;
+  return pick ? { vid: pick.id, how: 'name' } : { vid: '', how: 'ambiguous', options: found.map(v => v.id) };
+}
+CHANGES['bulk-art-files'] = (v, d, el) => {
+  const files = [...(el.files || [])].filter(f => /^image\/(png|jpeg|webp|gif)$/.test(f.type));
+  new Set(BULK.rows.map(r => r.url)).forEach(u => u && URL.revokeObjectURL(u));
+  const seen = {};
+  BULK.rows = files.sort((a, b) => (a.webkitRelativePath || a.name).localeCompare(b.webkitRelativePath || b.name)).flatMap(f => {
+    const all = bulkMatchAll(f.name), path = f.webkitRelativePath || f.name, folder = path.indexOf('/') !== -1 ? path.slice(0, path.lastIndexOf('/')) : '', url = URL.createObjectURL(f);
+    const check = /^CHECK_/i.test(f.name);
+    return all.map((m, k) => { const dup = m.vid && seen[m.vid]; if (m.vid) seen[m.vid] = true;
+      return { file: f, name: f.name, folder, url, vid: m.vid, how: m.how, wanted: m.wanted || '', shared: all.length > 1 ? `${k + 1} of ${all.length}` : '', check, dup: !!dup, on: !!m.vid && !check && !dup, status: '' }; });
+  }).map((r, i) => Object.assign(r, { i }));
+  BULK.done = 0; el.value = ''; render();
+  if (files.length && !BULK.rows.length) toast('No PNG, JPEG, WebP or GIF images in that selection.', true);
+};
+CHANGES['bulk-art-vid'] = (v, d) => { const r = BULK.rows[Number(d.i)]; if (!r) return; r.vid = v; r.how = v ? 'chosen' : 'none'; r.on = !!v; render(); };
+ACTIONS['bulk-art-on'] = (d, el) => { const r = BULK.rows[Number(d.i)]; if (r) { r.on = !!el.checked; render(); } };
+ACTIONS['bulk-art-all'] = d => { BULK.rows.forEach(r => { if (r.vid && !r.status) r.on = d.v === 'on' ? true : d.v === 'off' ? false : d.v === 'new' ? !get('variants', r.vid).artAssetId : r.on; }); render(); };
+ACTIONS['bulk-art-clear'] = () => { new Set(BULK.rows.map(r => r.url)).forEach(u => u && URL.revokeObjectURL(u)); BULK.rows = []; BULK.done = 0; render(); };
+ACTIONS['bulk-art-rematch'] = () => { BULK.rows.forEach(r => { if (r.status || r.how === 'chosen') return; const m = r.wanted ? { vid: get('variants', r.wanted) ? r.wanted : '', how: get('variants', r.wanted) ? 'id' : 'missing' } : bulkMatch(r.name); r.vid = m.vid; r.how = m.how; r.on = !!m.vid && !r.check && !r.dup; }); render(); };
+ACTIONS['bulk-art-run'] = async () => {
+  const todo = BULK.rows.filter(r => r.on && r.vid && !r.status);
+  if (!todo.length || BULK.busy) return;
+  const replacing = todo.filter(r => (get('variants', r.vid) || {}).artAssetId).length;
+  askConfirm(`Upload ${plural(todo.length, 'image')}${replacing ? `, replacing the artwork on ${plural(replacing, 'variant')}` : ''}?`, 'Upload', async () => {
+    BULK.busy = true; BULK.done = 0; render();
+    let ok = 0, bad = 0;
+    const sent = new Map();
+    for (const r of todo) {
+      try {
+        if (!sent.has(r.file)) sent.set(r.file, await uploadImage(r.file, 1400));
+        const id = sent.get(r.file), v = clone(S.store.variants[r.vid]), prev = v.artAssetId || null; v.artAssetId = id;
+        await Data.put('variants', r.vid, v);
+        await auditDiff('variant.art', 'variant', r.vid, `Artwork ${prev ? 'replaced' : 'uploaded'} for ${v.name} (bulk: ${r.name})`, { artAssetId: prev }, { artAssetId: id });
+        r.status = prev ? 'replaced' : 'added'; r.on = false; ok++;
+      } catch (e) { r.status = 'failed: ' + ((e && (e.message || e.code)) || 'error'); bad++; }
+      BULK.done++; scheduleRender();
+    }
+    BULK.busy = false; render();
+    toast(`${plural(ok, 'image')} uploaded${bad ? `, ${bad} failed (see the list)` : ''}.`, !!bad);
+  }, replacing > 0);
+};
+function bulkArtPanel() {
+  if (!S.isGm || !S.assets) return '';
+  const rows = BULK.rows, variants = list('variants').map(v => { const m = get('models', v.modelId) || {}; return [v.id, `${m.designation || ''} ${m.name || ''} · ${v.name}`]; }).sort((a, b) => a[1].localeCompare(b[1], undefined, { numeric: true }));
+  const pick = `<label class="btn primary file-btn">Choose a folder<input type="file" webkitdirectory directory multiple data-change="bulk-art-files" ${BULK.busy ? 'disabled' : ''}></label>
+    <label class="btn file-btn">Choose images<input type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif" data-change="bulk-art-files" ${BULK.busy ? 'disabled' : ''}></label>`;
+  const head = `<h2>Bulk upload <span class="sub">Name files after the variant (var-f14-a__F-14_Tomcat.webp) and they go straight to it; other names are matched to a designation or name. Check the list, then upload.</span></h2>`;
+  if (!rows.length) return `<section class="plate" style="margin-bottom:16px">${head}<div class="btn-row">${pick}</div></section>`;
+  const sel = rows.filter(r => r.on && r.vid && !r.status), rep = sel.filter(r => (get('variants', r.vid) || {}).artAssetId).length;
+  const count = k => rows.filter(k).length;
+  const howText = r => r.status ? (/^failed/.test(r.status) ? `<span class="chip bad">${esc(r.status)}</span>` : `<span class="chip ok">${r.status === 'replaced' ? 'Replaced' : 'Added'}</span>`)
+    : r.how === 'missing' ? `<span class="small warn-text">No variant ${esc(r.wanted)} yet: load its TSF data first, then Match again</span>`
+    : r.how === 'ambiguous' ? '<span class="small warn-text">Several models fit: choose one</span>' : r.how === 'none' ? '<span class="small warn-text">No match: choose a variant</span>'
+    : `<span class="small muted">${r.how === 'id' ? 'Matched by id' : r.how === 'name' ? 'Matched by name' : 'Chosen'}${r.shared ? ` · shared image (${r.shared})` : ''}${r.check ? ' · <b>CHECK file</b>' : ''}${r.dup ? ' · <b>another file has this variant</b>' : ''}</span>`;
+  const groups = {}; rows.forEach(r => (groups[r.folder] = groups[r.folder] || []).push(r));
+  const body = Object.keys(groups).map(fd => `<tr><th colspan="5" style="text-align:left;padding-top:12px">${esc(fd || 'Chosen files')} <span class="small muted">· ${plural(groups[fd].length, 'image')}</span></th></tr>` + groups[fd].map(r => {
+    const v = r.vid && get('variants', r.vid), cur = v && v.artAssetId;
+    return `<tr><td><input type="checkbox" aria-label="Upload ${esc(r.name)}" data-act="bulk-art-on" data-i="${r.i}" ${r.on ? 'checked' : ''} ${!r.vid || r.status || BULK.busy ? 'disabled' : ''}></td>
+      <td><img src="${r.url}" alt="" style="width:84px;height:56px;object-fit:cover;border-radius:3px;border:1px solid var(--line)"></td>
+      <td style="min-width:180px"><b class="small" style="word-break:break-all">${esc(r.name)}</b><div>${howText(r)}</div></td>
+      <td><select style="max-width:260px" aria-label="Variant for ${esc(r.name)}" data-change="bulk-art-vid" data-i="${r.i}" ${r.status || BULK.busy ? 'disabled' : ''}><option value="">Skip this image</option>${variants.map(([id, l]) => `<option value="${esc(id)}" ${id === r.vid ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></td>
+      <td>${cur ? `<img src="${ASSET_BASE}${esc(cur)}" alt="Current artwork" data-fallback="1" style="width:84px;height:56px;object-fit:cover;border-radius:3px;border:1px solid var(--line)"><div class="small ${r.on ? 'warn-text' : 'muted'}">${r.on ? 'Will be replaced' : 'Kept'}</div>` : r.vid ? '<span class="small muted">No artwork yet</span>' : ''}</td></tr>`; }).join('')).join('');
+  return `<section class="plate" style="margin-bottom:16px">${head}
+    <p class="small">${plural(rows.length, 'image')}: ${count(r => r.how === 'id')} matched by id, ${count(r => r.how === 'name')} by name, ${count(r => !r.vid)} need a choice${count(r => r.status) ? `, ${count(r => r.status && !/^failed/.test(r.status))} uploaded` : ''}.</p>
+    <div class="btn-row" style="margin-bottom:8px">${pick}<button class="btn ghost" data-act="bulk-art-all" data-v="on" ${BULK.busy ? 'disabled' : ''}>Tick every match</button><button class="btn ghost" data-act="bulk-art-all" data-v="new" ${BULK.busy ? 'disabled' : ''}>Only variants without art</button>
+      <button class="btn ghost" data-act="bulk-art-all" data-v="off" ${BULK.busy ? 'disabled' : ''}>Untick all</button><button class="btn ghost" data-act="bulk-art-rematch" ${BULK.busy ? 'disabled' : ''}>Match again</button><button class="btn ghost" data-act="bulk-art-clear" ${BULK.busy ? 'disabled' : ''}>Clear</button></div>
+    <div class="scroll-x" style="max-height:60vh;overflow:auto"><table class="data"><thead><tr><th></th><th>Image</th><th>File</th><th>Goes to</th><th>Current artwork</th></tr></thead><tbody>${body}</tbody></table></div>
+    <div class="btn-row" style="margin-top:10px"><button class="btn primary" data-act="bulk-art-run" ${sel.length && !BULK.busy ? '' : 'disabled'}>${BULK.busy ? `Uploading ${BULK.done} of ${BULK.done + rows.filter(r => r.on && !r.status).length}…` : `Upload ${plural(sel.length, 'image')}${rep ? ` (replaces ${rep})` : ''}`}</button></div></section>`;
+}
+const _mediaBulk = ROUTES.media.view;
+ROUTES.media.view = function () {
+  const html = _mediaBulk.apply(this, arguments);
+  if ((S.ui.mediaTab || 'art') !== 'art') return html;
+  return html.replace('<div class="filters"><span class="small">', bulkArtPanel() + '<div class="filters"><span class="small">');
+};
+/* ---------------------------------------------------------------- open TSF catalogue
+   Every published TSF shows in the Equipment Catalogue for everyone. Restricted and GM-only frames are marked as
+   such and still can't be requested: Command Authority allocates them directly. */
+variantVisible = function (v) { return !!v && v.publishStatus === 'published'; };
+const RESTRICT_TEXT = { restricted: 'Restricted', gm_only: 'Command Authority issue' };
+catalogueView = (function (prev) {
+  return function (mode) {
+    if (mode !== 'models') return prev(mode);
+    const f = S.ui.tcat || (S.ui.tcat = { q: '', gen: '', cls: '', av: '' });
+    const locked = v => v.availability === 'restricted' || v.availability === 'gm_only';
+    const all = list('variants').map(v => effVariant(v.id)).filter(variantVisible).sort(byGenThenName);
+    const shown = all.filter(v => tsfMatches(v, f) && (!f.av || (f.av === 'open' ? !locked(v) : locked(v))));
+    const canAsk = !S.isGm && S.pilotId && !S.readOnly;
+    const card = v => {
+      const lk = locked(v), mine = ownsVariant(v.id);
+      return tsfCardHtml(v, {
+        attrs: `data-act="open-drawer" data-type="variant" data-id="${v.id}"`, ref: esc(REF.model ? REF.model(v.model) : ''),
+        badge: mine ? 'In your hangar' : lk ? esc(RESTRICT_TEXT[v.availability]).toUpperCase() : '',
+        chips: `${S.isGm || lk ? chip(v.availability === 'gm_only' ? 'restricted' : v.availability, RESTRICT_TEXT[v.availability] || AVAIL_LABEL[v.availability]) : ''}<span class="chip ${v.productionStatus === 'prototype' ? 'warn' : ''}">${esc(PROD_TEXT[v.productionStatus] || '')}</span>`,
+        note: lk && !S.isGm && !mine ? 'Allocated by Command Authority only: it can\'t be requested' : ''
+      });
+    };
+    const nLocked = all.filter(locked).length;
+    const avSel = `<label class="field">Availability<select id="tcat-av" data-bind="ui/tcat/av" data-rerender="1"><option value="">Any</option><option value="open" ${f.av === 'open' ? 'selected' : ''}>Open to request</option><option value="locked" ${f.av === 'locked' ? 'selected' : ''}>Restricted</option></select></label>`;
+    return `<div class="page-head"><div><h1>Equipment Catalogue</h1><p>Every TSF model and variant in service records. Restricted frames are marked: Command Authority allocates them directly. Select a frame for its specification.</p></div>
+      ${canAsk ? `<button class="btn primary" data-act="open-drawer" data-type="acquire">Request TSF allocation</button>` : ''}</div>
+      ${tsfFilterBar('ui/tcat', f, 'tcat', { gens: usedGens(all), extra: avSel })}
+      <p class="small muted">${shown.length} of ${all.length} frames shown · ${nLocked} restricted.</p>
+      ${shown.length ? tsfGroupedGrid(shown, card) : '<div class="empty">No frames match these filters.</div>'}`;
+  };
+})(catalogueView);
+
+/* ---------------------------------------------------------------- briefing pages
+   Every mission has its own page at #briefing/<id>: the full briefing, objectives, map and the assigned element.
+   Command Authority keeps assigning pilots there. A mission plan posted to Discord links to it, and posting opens the
+   page to every enlisted eishi cleared for it (it's already public in the channel). Re-posting can update the earlier
+   Discord message in place, so the element shown there keeps up with new assignments. */
+const briefingUrl = m => location.origin + location.pathname + '#briefing/' + encodeURIComponent(m.id);
+const briefHashId = () => { const x = (location.hash || '').slice(1).match(/^briefing\/(.+)$/); return x ? decodeURIComponent(x[1]) : null; };
+const _afterReadyBrief = afterReady;
+afterReady = function () { _afterReadyBrief(); const id = briefHashId(); if (id) { S.ui.briefingId = id; S.route = 'briefing'; } };
+window.addEventListener('hashchange', () => { const id = briefHashId(); if (id && (S.route !== 'briefing' || S.ui.briefingId !== id)) { S.ui.briefingId = id; S.route = 'briefing'; S.ui.drawer = null; render(); } });
+
+const _viewFilterBrief = VIEW_FILTER;
+VIEW_FILTER = (col, d) => {
+  if (_viewFilterBrief(col, d)) return true;
+  if (col !== 'missions' || !d.sharedBrief) return false;
+  const v = viewer(); return !!v && !v.applicant && levelOf(col, d) <= v.clearance;
+};
+
+ACTIONS['brief-page'] = d => { S.ui.briefingId = d.id; go('briefing'); };
+ACTIONS['brief-copy-link'] = d => { const m = get('missions', d.id); if (!m) return; const url = briefingUrl(m);
+  (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('Link copied.'), () => toast('Copy this link: ' + url)); };
+
+async function briefSaveAssignments(id, fn, msg) {
+  const raw = clone(S.store.missions[id]); raw.assignments = raw.assignments || []; fn(raw);
+  const pr = missionProblems(Object.assign({ id }, raw)); if (pr) { toast(pr, true); return false; }
+  await Data.put('missions', id, raw);
+  await Data.audit('mission.update', 'mission', id, `${raw.name}: ${msg}`).catch(() => {});
+  toast(msg + (raw.discordPost ? ' Update the Discord post to show it there.' : '')); render(); return true;
+}
+const machinesOf = pid => list('tsfs').filter(x => x.ownerPilotId === pid && x.status !== 'retired' && x.status !== 'destroyed')
+  .sort((a, b) => (b.status === 'operational') - (a.status === 'operational') || b.isPrimary - a.isPrimary);
+CHANGES['brief-as-pilot'] = v => { const f = S.ui.form.bAssign || (S.ui.form.bAssign = {}); const p = get('pilots', v);
+  f.pilotId = v; f.tsfId = (machinesOf(v)[0] || {}).id || ''; f.role = p ? roleName(p.unitRole) : ''; render(); };
+ACTIONS['brief-assign-add'] = d => {
+  const f = S.ui.form.bAssign || {}, p = get('pilots', f.pilotId);
+  if (!p) { toast('Choose a pilot.', true); return; }
+  if (!f.tsfId) { toast(`${p.callsign || p.fullName} has no machine to fly.`, true); return; }
+  run(async () => { if (await briefSaveAssignments(d.id, m => m.assignments.push({ pilotId: p.id, tsfId: f.tsfId, role: (f.role || '').trim(), unitId: p.unitId || null, outcome: null, note: null, damage: null }),
+    `Assigned ${p.callsign || p.fullName}.`)) S.ui.form.bAssign = {}; });
+};
+ACTIONS['brief-assign-remove'] = d => {
+  const m = get('missions', d.id), a = m && (m.assignments || [])[Number(d.i)], p = a && get('pilots', a.pilotId); if (!a) return;
+  askConfirm(`Take ${p ? p.callsign || p.fullName : 'this pilot'} off ${m.name}?`, 'Remove', () => run(() => briefSaveAssignments(d.id, x => x.assignments.splice(Number(d.i), 1), `Removed ${p ? p.callsign || p.fullName : 'the pilot'}.`)));
+};
+CHANGES['brief-as-role'] = (v, d) => { run(() => briefSaveAssignments(d.id, x => { if (x.assignments[Number(d.i)]) x.assignments[Number(d.i)].role = v.trim(); }, 'Role updated.')); };
+ACTIONS['brief-unit-add'] = d => {
+  const uid = (S.ui.form.bAssign || {}).unitId; if (!uid) { toast('Choose a unit.', true); return; }
+  const m = get('missions', d.id), taken = new Set((m.assignments || []).map(a => a.pilotId)), add = [], skipped = [];
+  unitPersonnel(uid, true).filter(p => p.status === 'active' && !taken.has(p.id)).sort((a, b) => roleOrder(a.unitRole) - roleOrder(b.unitRole)).forEach(p => {
+    const t = machinesOf(p.id)[0]; if (!t) { skipped.push(p.callsign || p.fullName); return; }
+    add.push({ pilotId: p.id, tsfId: t.id, role: roleName(p.unitRole), unitId: p.unitId || null, outcome: null, note: null, damage: null }); });
+  if (!add.length) { toast('Everyone in that unit is already assigned or has no machine.', true); return; }
+  run(async () => { if (await briefSaveAssignments(d.id, x => { x.assignments.push(...add); if (!x.unitId) x.unitId = uid; },
+    `Assigned ${plural(add.length, 'pilot')}${skipped.length ? '; no machine for ' + skipped.join(', ') : ''}.`)) S.ui.form.bAssign = {}; });
+};
+
+route('briefing', 'Mission briefing', function () {
+  const id = S.ui.briefingId, m = id ? get('missions', id) : null;
+  if (id && (location.hash || '') !== '#briefing/' + encodeURIComponent(id)) { try { history.replaceState(null, '', '#briefing/' + encodeURIComponent(id)); } catch (e) { /* ignore */ } }
+  if (!m || (!(S.isGm && !S.ui.previewAs) && m.status === 'planning' && !m.sharedBrief))
+    return `<div class="page-head"><div><p class="kicker">OPERATIONS DIVISION · MISSION BRIEFING</p><h1>Briefing not available</h1></div></div>
+      <div class="notice">This briefing hasn’t been released to you. It may still be in planning, or above your clearance. Command Authority can tell you more.</div>
+      <div class="btn-row" style="margin-top:12px"><button class="btn" data-act="nav" data-route="missions">Your missions</button></div>`;
+  const gm = S.isGm && !S.ui.previewAs && !S.readOnly, locked = m.status === 'complete' || m.status === 'aborted';
+  const z = get('zones', m.zoneId), type = (MISSION_TYPES.find(x => x[0] === m.type) || [])[1] || m.type, as = m.assignments || [];
+  const objs = (m.objectives || []).filter(o => o.text).length ? m.objectives.filter(o => o.text) : m.objective ? [{ text: m.objective, priority: 'primary' }] : [];
+  const me = as.find(a => a.pilotId === S.pilotId);
+  const rows = as.map((a, i) => { const p = get('pilots', a.pilotId), t = get('tsfs', a.tsfId), rk = p ? rankById(p.rankId) : null, u = get('units', a.unitId || (p || {}).unitId);
+    return `<tr${a.pilotId === S.pilotId ? ' class="on"' : ''}><td><b>${esc(p ? (p.callsign || '–').toUpperCase() : '?')}</b></td><td>${esc(rk ? rk.abbr + ' ' : '')}${esc(p ? p.fullName : 'Unknown')}</td>
+      <td>${gm && !locked ? `<input type="text" aria-label="Role for ${esc(p ? p.callsign || p.fullName : '')}" value="${esc(a.role || '')}" data-change="brief-as-role" data-id="${esc(m.id)}" data-i="${i}" placeholder="Role">` : esc(a.role || '–')}</td>
+      <td class="small">${t ? esc(t.serial + ' · ' + tsfLabel(t)) + (t.status !== 'operational' ? ' ' + chip(t.status) : '') : '–'}</td><td class="small muted">${esc(u ? u.name : '')}</td>
+      ${gm && !locked ? `<td><button class="btn ghost" data-act="brief-assign-remove" data-id="${esc(m.id)}" data-i="${i}">Remove</button></td>` : ''}</tr>`; }).join('');
+  let add = '';
+  if (gm && !locked) {
+    const f = S.ui.form.bAssign || (S.ui.form.bAssign = {}), taken = new Set(as.map(a => a.pilotId));
+    const pilots = list('pilots').filter(p => p.status === 'active' && !taken.has(p.id)).sort((a, b) => String(a.personnelId).localeCompare(String(b.personnelId)));
+    const mach = f.pilotId ? machinesOf(f.pilotId) : [];
+    add = `<div class="row-edit" style="margin-top:10px;flex-wrap:wrap">
+        <label><span class="sr-only">Pilot to assign</span><select id="ba-p" data-change="brief-as-pilot"><option value="">Assign a pilot…</option>${pilots.map(p => `<option value="${p.id}" ${p.id === f.pilotId ? 'selected' : ''}>${esc(p.personnelId + ' ' + (p.callsign || p.fullName))}</option>`).join('')}</select></label>
+        <label><span class="sr-only">Their TSF</span><select id="ba-t" data-bind="ui/form/bAssign/tsfId" data-norender ${f.pilotId ? '' : 'disabled'}>${f.pilotId && !mach.length ? '<option value="">No machine</option>' : mach.map(t => `<option value="${t.id}" ${t.id === f.tsfId ? 'selected' : ''}>${esc(tsfOptionLabel(t))}</option>`).join('') || '<option value="">TSF</option>'}</select></label>
+        <label><span class="sr-only">Role</span><input type="text" id="ba-r" data-bind="ui/form/bAssign/role" data-norender value="${esc(f.role || '')}" placeholder="Role, e.g. Flight lead"></label>
+        <button class="btn primary" data-act="brief-assign-add" data-id="${esc(m.id)}" ${f.pilotId ? '' : 'disabled'}>Assign</button></div>
+      <div class="row-edit" style="margin-top:6px"><label><span class="sr-only">Unit to assign</span>${sel('ba-u', 'ui/form/bAssign/unitId', f.unitId || '', activeUnits().map(u => [u.id, u.name + ' (' + unitPersonnel(u.id, true).length + ')']), 'Assign a whole unit…')}</label>
+        <button class="btn" data-act="brief-unit-add" data-id="${esc(m.id)}">Add its pilots</button></div>`;
+  }
+  const dp = m.discordPost;
+  const discordLine = gm ? `<p class="small muted" style="margin-top:10px">${dp ? `Posted to Discord (${esc(dp.channel)}) ${esc(fmtDate(dp.at))}. ` : 'Not posted to Discord yet. '}
+      <button class="btn ${dp ? '' : 'primary'}" data-act="brief-open" data-kind="mission" data-id="${esc(m.id)}">${dp ? 'Update the Discord post' : 'Post to Discord'}</button></p>` : '';
+  return `<div class="page-head"><div><p class="kicker">OPERATIONS DIVISION · MISSION BRIEFING · ${esc(REF.ops(m))}</p><h1>${esc(m.name)}</h1>
+      <p>${chip(MISSION_CHIP[m.status] ? m.status : '', m.status)} <span class="chip t${m.threat}">${esc(THREAT_NAMES[m.threat])} threat</span> <span class="chip">${esc(type)}</span>
+        ${esc(z ? z.name : 'No zone')} · ${m.scheduledFor ? fmtDate(m.scheduledFor + 'T00:00:00Z') : 'date to be confirmed'}</p></div>
+    <div class="btn-row"><button class="btn ghost" data-act="brief-copy-link" data-id="${esc(m.id)}">${icon('file', 16)} Copy link</button>
+      ${gm ? `<button class="btn" data-act="mission-open" data-id="${esc(m.id)}">Edit mission</button>` : ''}</div></div>
+    ${me ? `<div class="notice">You are assigned${me.role ? ' as <b>' + esc(me.role) + '</b>' : ''}${get('tsfs', me.tsfId) ? ', flying ' + esc(get('tsfs', me.tsfId).serial) : ''}.</div>` : ''}
+    <div class="grid g2" style="align-items:start;margin-top:12px">
+      <section class="plate">${missionThumb(m)}${z ? `<p class="small muted" style="margin:6px 0 0">${esc(z.name)} · ${esc(THREAT_NAMES[z.threat])} threat${z.description ? ' · ' + esc(z.description) : ''}</p>` : ''}</section>
+      <section class="plate"><h2>Objectives</h2>${objs.length ? `<ul>${objs.map(o => `<li>${esc(o.text)} <span class="small muted">${o.priority === 'secondary' ? 'Secondary' : 'Primary'}</span>${o.result ? ' ' + chip(o.result === 'achieved' ? 'completed' : 'rejected', o.result) : ''}</li>`).join('')}</ul>` : '<p class="small muted">To be confirmed at briefing.</p>'}</section></div>
+    <section class="plate" style="margin-top:16px"><h2>Briefing</h2>${m.briefing ? `<div style="white-space:pre-wrap;line-height:1.6">${esc(m.briefing)}</div>` : '<p class="small muted">The full briefing will follow.</p>'}</section>
+    <section class="plate" style="margin-top:16px"><h2>Assigned element <span class="sub">${as.length} eishi</span></h2>
+      ${as.length ? `<div class="scroll-x"><table class="data"><thead><tr><th>Callsign</th><th>Eishi</th><th>Role</th><th>Machine</th><th>Unit</th>${gm && !locked ? '<th></th>' : ''}</tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="small muted">Assignments to follow.</p>'}
+      ${add}${discordLine}</section>
+    ${m.debrief ? `<section class="plate" style="margin-top:16px"><h2>Debrief</h2><p style="white-space:pre-wrap">${esc(m.debrief)}</p></section>` : ''}`;
+}, { shared: true, dept: 'OPS' });
+
+/* Discord: the post links to the page, and can replace the earlier post instead of adding another. */
+async function briefPosted(m, channel, res, prev) {
+  const raw = clone(S.store.missions[m.id]); if (!raw) return;
+  raw.sharedBrief = true; raw.discordPost = { channel, messageId: (res && res.messageId) || prev || null, at: nowIso() };
+  await Data.put('missions', m.id, raw);
+}
+const _briefOpenPage = ACTIONS['brief-open'];
+ACTIONS['brief-open'] = d => { _briefOpenPage(d); const f = S.ui.form.brief, m = d.kind === 'mission' ? get('missions', d.id) : null;
+  if (f && m && m.discordPost && m.discordPost.messageId) { f.editPrev = true; if (!f.channel) f.channel = m.discordPost.channel; render(); } };
+const _briefPublishPage = DRAWERS['brief-publish'];
+DRAWERS_REG('brief-publish', d => {
+  let html = _briefPublishPage(d); const f = S.ui.form.brief, m = f && f.kind === 'mission' ? get('missions', f.id) : null;
+  if (!m) return html;
+  const dp = m.discordPost, tick = dp && dp.messageId ? `<label class="small" style="display:block;margin-top:8px"><input type="checkbox" data-act="toggle-bool" data-path="ui/form/brief/editPrev" ${f.editPrev ? 'checked' : ''}> Update the earlier post (${esc(dp.channel)}, ${esc(fmtDate(dp.at))}) instead of posting a new one</label>` : '';
+  html = html.replace('<div class="brief-ping">', `${tick}<p class="small muted" style="margin:8px 0 0">The post links to the full briefing page: <a href="${esc(briefingUrl(m))}" target="_blank" rel="noopener">${esc(briefingUrl(m))}</a></p><div class="brief-ping">`);
+  return html.replace('pilots don’t see it in the app until it’s briefed, but anyone in the Discord channel will see this post.', 'posting it opens its briefing page to every enlisted eishi, since anyone in the Discord channel will see it.');
+});
+/* Ways in: the mission editor and the player's mission cards. */
+const _missionEditPage = DRAWERS['mission-edit'];
+DRAWERS_REG('mission-edit', d => { const html = _missionEditPage(d), m = S.ui.edit && S.ui.edit.m;
+  return !m || S.ui.edit.isNew ? html : html.replace('<footer><div class="btn-row">', `<footer><div class="btn-row"><button class="btn ghost" data-act="brief-page" data-id="${esc(m.id)}">Briefing page</button>`); });
+const _missionCardPage = missionCard;
+missionCard = function (m, full) { return _missionCardPage(m, full).replace(/<\/article>$/, `<button class="btn ghost" data-act="brief-page" data-id="${esc(m.id)}">Briefing page</button></article>`); };
+
+/* ---------------------------------------------------------------- Discord: update a mission's post from anywhere
+   Every place Command Authority sees a mission (briefing page, mission editor, Command Centre and GM operations panel, zone record,
+   Operations register) offers "Update the Discord post" once it has been posted, or "Post to Discord" before. Updating
+   redraws the plan and edits the earlier message in place, without opening the publish window. A post made before
+   the site kept message IDs can be linked by pasting its message link. */
+function briefDiscordBtn(m, ghost) {
+  if (!m || !S.isGm || S.ui.previewAs || S.readOnly) return '';
+  const dp = m.discordPost && m.discordPost.messageId, busy = S.ui.briefUpdating === m.id;
+  return `<button class="btn ${ghost ? 'ghost' : ''}" data-act="${dp ? 'brief-update' : 'brief-open'}" data-kind="mission" data-id="${esc(m.id)}" ${busy || (S.ui.briefUpdating && dp) ? 'disabled' : ''}
+    title="${dp ? `Redraw the plan and edit the post in ${esc(m.discordPost.channel)}` : 'Preview the plan and post it to Discord'}">${icon('radio', 14)} ${busy ? 'Updating…' : dp ? 'Update the Discord post' : 'Post to Discord'}</button>`;
+}
+ACTIONS['brief-update'] = async d => {
+  const m = get('missions', d.id), dp = m && m.discordPost;
+  if (!m || S.ui.briefUpdating) return;
+  if (!dp || !dp.messageId) { ACTIONS['brief-open']({ kind: 'mission', id: d.id }); return; }
+  const back = S.ui.drawer, form = S.ui.form.brief;
+  S.ui.briefUpdating = m.id; render();
+  try {
+    ACTIONS['brief-open']({ kind: 'mission', id: d.id });
+    const f = S.ui.form.brief;
+    for (let i = 0; i < 120 && (f.drawing || !S.discordState || S.discordState.status === 'loading'); i++) await new Promise(r => setTimeout(r, 250));
+    if (f.error) throw new Error(f.error);
+    if (!S.discordState || S.discordState.status !== 'ready') throw new Error((S.discordState && S.discordState.error) || 'Discord isn’t available.');
+    if (S.discordState.channels.indexOf(dp.channel) === -1) throw new Error(`The ${dp.channel} webhook isn’t set up any more: post it again from the mission plan window.`);
+    f.channel = dp.channel; f.editPrev = true;
+    await ACTIONS['brief-post']();
+  } catch (e) { toast(`${m.name}: ${(e && e.message) || 'the Discord post didn’t update.'}`, true); }
+  if (S.ui.form.brief && S.ui.form.brief.url) URL.revokeObjectURL(S.ui.form.brief.url);
+  S.ui.form.brief = form; S.ui.drawer = back; S.ui.briefUpdating = null; render();
+};
+/* Link a post made before the site kept message IDs. */
+ACTIONS['brief-link-post'] = d => {
+  const f = S.ui.form.bLink || {}, id = (String(f.url || '').match(/(\d{15,21})\s*\/?\s*$/) || [])[1];
+  const chans = (S.discordState && S.discordState.channels) || [], ch = f.channel || chans[0];
+  if (!id) { toast('Paste the message link: in Discord, right-click the post → Copy Message Link.', true); return; }
+  if (!ch) { toast('Discord isn’t set up on this site yet.', true); return; }
+  const raw = clone(S.store.missions[d.id]); raw.discordPost = { channel: ch, messageId: id, at: nowIso(), linked: true }; raw.sharedBrief = true;
+  run(async () => { await Data.put('missions', d.id, raw); await Data.audit('discord.link', 'mission', d.id, `${raw.name}: linked the Discord post ${id} (${ch})`).catch(() => {}); S.ui.form.bLink = {}; }, 'Post linked. Update the Discord post to refresh it.');
+};
+function briefLinkHtml(m) {
+  if (!S.isGm || S.ui.previewAs || S.readOnly || (m.discordPost && m.discordPost.messageId)) return '';
+  ensureDiscord();
+  const f = S.ui.form.bLink || (S.ui.form.bLink = {}), chans = (S.discordState && S.discordState.channels) || [];
+  return `<details style="margin-top:8px"><summary class="small">Already posted before? Link that post so it can be updated</summary>
+    <div class="row-edit" style="margin-top:6px;flex-wrap:wrap"><label style="flex:1"><span class="sr-only">Discord message link</span><input type="text" id="bl-url" data-bind="ui/form/bLink/url" data-norender value="${esc(f.url || '')}" placeholder="https://discord.com/channels/…/…/…"></label>
+      ${chans.length > 1 ? `<label><span class="sr-only">Channel it was posted in</span><select id="bl-ch" data-bind="ui/form/bLink/channel" data-norender>${chans.map(c => `<option value="${esc(c)}" ${(f.channel || chans[0]) === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>` : ''}
+      <button class="btn" data-act="brief-link-post" data-id="${esc(m.id)}">Link post</button></div>
+    <p class="small muted" style="margin:4px 0 0">In Discord, right-click the mission plan post → <b>Copy Message Link</b>. Only posts made by this site’s webhook can be updated.</p></details>`;
+}
+/* Briefing page: in the header and under the element. */
+const _briefingPageUpd = ROUTES.briefing.view;
+ROUTES.briefing.view = function () {
+  let html = _briefingPageUpd.apply(this, arguments);
+  const m = get('missions', S.ui.briefingId); if (!m || !S.isGm || S.ui.previewAs) return html;
+  html = html.replace(/(<button class="btn" data-act="mission-open" data-id="[^"]*">Edit mission<\/button>)/, `$1${briefDiscordBtn(m)}`);
+  return html.replace(/<button class="btn [^"]*" data-act="brief-open" data-kind="mission" data-id="[^"]*">(?:Update the Discord post|Post to Discord)<\/button><\/p>/, briefDiscordBtn(m, true) + '</p>' + briefLinkHtml(m));
+};
+/* Mission editor footer. */
+const _missionEditUpd = DRAWERS['mission-edit'];
+DRAWERS_REG('mission-edit', d => {
+  const html = _missionEditUpd(d), e = S.ui.edit, m = e && !e.isNew && e.m ? get('missions', e.m.id) : null;
+  return m && m.discordPost && m.discordPost.messageId ? html.replace('<footer><div class="btn-row">', `<footer><div class="btn-row">${briefDiscordBtn(m)}`) : html;
+});
+/* Mission lists: Campaign Map open missions, a zone's missions, the Operations register. */
+const _opsPanelUpd = operationsPanel;
+operationsPanel = function () {
+  return _opsPanelUpd.apply(this, arguments).replace(/(<li><button class="link-row" data-act="mission-open" data-id="([^"]+)">[\s\S]*?<\/button>)(<\/li>)/g,
+    (all, a, id, c) => { const b = briefDiscordBtn(get('missions', id), true); return b ? `${a}<div style="margin:2px 0 8px">${b} <button class="btn ghost" data-act="brief-page" data-id="${esc(id)}">Briefing page</button></div>${c}` : all; });
+};
+const _zoneEditUpd = DRAWERS['zone-edit'];
+if (_zoneEditUpd) DRAWERS_REG('zone-edit', d => _zoneEditUpd(d).replace(/(<tr class="click" data-act="mission-open" data-id="([^"]+)">[\s\S]*?)(<\/tr>)/g,
+  (all, a, id, c) => { const b = briefDiscordBtn(get('missions', id), true); return b ? `${a}<td>${b}</td>${c}` : all; }));
+const _operationsUpd = ROUTES.operations.view;
+ROUTES.operations.view = function () {
+  let html = _operationsUpd.apply(this, arguments);
+  if (!S.isGm || S.ui.previewAs) return html;
+  html = html.replace('<th>Pilots wounded / lost</th></tr>', '<th>Pilots wounded / lost</th><th>Discord</th></tr>');
+  return html.replace(/(<tr class="click" data-act="mission-open" data-id="([^"]+)">[\s\S]*?)(<\/tr>)/g, (all, a, id, c) => { const m = get('missions', id);
+    return `${a}<td>${m && (m.status === 'complete' || m.status === 'aborted') && !(m.discordPost && m.discordPost.messageId) ? '' : briefDiscordBtn(m, true)}</td>${c}`; });
+};
+
 /* ---------------------------------------------------------------- operation updates on Discord
    Map posts go to a channel of their own: one named for operations (DISCORD_WEBHOOK_OPERATIONS in Cloudflare) unless
    Command Authority picks another, which is then remembered. Posting a situation report offers to send it with the map. */
