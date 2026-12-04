@@ -4780,7 +4780,7 @@ ROUTES.tuning.dept = 'ENG'; ROUTES.media.dept = 'CMD'; ROUTES.design.dept = 'CMD
    ===================================================================== */
 'use strict';
 
-const UNIT_ROLES = [['commander', 'Commanding officer'], ['deputy', 'Deputy'], ['flight_lead', 'Flight lead'], ['member', 'Member']];
+const UNIT_ROLES = [['commander', 'Commanding officer'], ['deputy', 'Executive officer (XO)'], ['flight_lead', 'Flight lead'], ['member', 'Member']];
 const roleName = r => (UNIT_ROLES.find(x => x[0] === r) || [r, 'Member'])[1];
 function unitTypes() {
   const v = vocab('unit_types');
@@ -8320,9 +8320,37 @@ ACTIONS['nat-save'] = () => {
 const SLOT_TEMPLATES = [
   ['flight4', 'Four-ship flight', [['Flight Lead', 'flight_lead', ''], ['Element Lead', 'member', ''], ['Wingman (No. 2)', 'member', ''], ['Wingman (No. 4)', 'member', '']]],
   ['element2', 'Two-ship element', [['Element Lead', 'flight_lead', ''], ['Wingman', 'member', '']]],
-  ['command', 'Squadron command', [['Commanding Officer', 'commander', ''], ['Deputy Commander', 'deputy', ''], ['CP Officer', 'cp_officer', '']]]
+  ['command', 'Squadron command', [['Commanding Officer', 'commander', ''], ['Executive Officer', 'deputy', ''], ['CP Officer', 'cp_officer', '']]]
 ];
-const slotsOf = unitId => list('slots').filter(s => s.unitId === unitId).sort((a, b) => (a.order || 0) - (b.order || 0) || a.title.localeCompare(b.title));
+/* Slot order: until a GM drags a unit's slots into place, the command element sits on top (commander, then XO, then flight leads, eishi and support).
+   Once the unit has been reordered by hand (unit.slotsOrdered), the stored order wins. */
+const slotRank = r => { const i = ['commander', 'deputy', 'flight_lead', 'member'].indexOf(r || 'member'); return i < 0 ? 4 : i; };
+const slotsOf = unitId => { const u = get('units', unitId), manual = !!(u && u.slotsOrdered);
+  return list('slots').filter(s => s.unitId === unitId).sort((a, b) => (manual ? 0 : slotRank(a.role) - slotRank(b.role)) || (a.order || 0) - (b.order || 0) || a.title.localeCompare(b.title)); };
+/* Save a unit's slots in the given order and mark the unit as ordered by hand. */
+function reorderSlots(unitId, ids, okMsg) {
+  run(async () => {
+    for (let i = 0; i < ids.length; i++) { const x = S.store.slots[ids[i]]; if (x && x.order !== i) { const c = clone(x); c.order = i; await Data.put('slots', ids[i], c); } }
+    const u = S.store.units[unitId]; if (u && !u.slotsOrdered) { const c = clone(u); c.slotsOrdered = true; await Data.put('units', unitId, c); }
+  }, okMsg || 'Slot order saved.');
+}
+ACTIONS['slot-move'] = d => { const ids = slotsOf(d.unit).map(s => s.id), i = ids.indexOf(d.id), j = i + Number(d.dir);
+  if (i < 0 || j < 0 || j >= ids.length) return; ids.splice(j, 0, ids.splice(i, 1)[0]); reorderSlots(d.unit, ids, 'Slot moved.'); };
+ACTIONS['slot-order-reset'] = d => { const u = clone(S.store.units[d.unit]); if (!u) return; u.slotsOrdered = false;
+  run(async () => { await Data.put('units', d.unit, u); }, 'Back to the standard order: command element first.'); };
+/* Drag and drop: rows can only be dropped within their own unit's table. */
+let slotDrag = null;
+document.addEventListener('dragstart', e => { const tr = e.target.closest && e.target.closest('tr[data-slot]'); if (!tr) return;
+  slotDrag = { id: tr.dataset.slot, unit: tr.dataset.unit }; tr.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', tr.dataset.slot); } catch (_) {} });
+document.addEventListener('dragover', e => { if (!slotDrag) return; const tr = e.target.closest && e.target.closest('tr[data-slot]');
+  document.querySelectorAll('.st-slots tr.drop-before, .st-slots tr.drop-after').forEach(x => x.classList.remove('drop-before', 'drop-after'));
+  if (!tr || tr.dataset.unit !== slotDrag.unit || tr.dataset.slot === slotDrag.id) return;
+  e.preventDefault(); e.dataTransfer.dropEffect = 'move'; const r = tr.getBoundingClientRect(); tr.classList.add(e.clientY < r.top + r.height / 2 ? 'drop-before' : 'drop-after'); });
+document.addEventListener('drop', e => { if (!slotDrag) return; const tr = e.target.closest && e.target.closest('tr[data-slot]'); const drag = slotDrag; slotDrag = null;
+  if (!tr || tr.dataset.unit !== drag.unit || tr.dataset.slot === drag.id) return; e.preventDefault();
+  const before = tr.classList.contains('drop-before'), ids = slotsOf(drag.unit).map(s => s.id).filter(x => x !== drag.id);
+  ids.splice(ids.indexOf(tr.dataset.slot) + (before ? 0 : 1), 0, drag.id); reorderSlots(drag.unit, ids); });
+document.addEventListener('dragend', () => { slotDrag = null; document.querySelectorAll('.st-slots tr.dragging, .st-slots tr.drop-before, .st-slots tr.drop-after').forEach(x => x.classList.remove('dragging', 'drop-before', 'drop-after')); });
 const slotVacant = s => !s.holderPilotId && !(s.holderName || '').trim();
 const slotHolder = s => s.holderPilotId ? get('pilots', s.holderPilotId) || S.store.pilots[s.holderPilotId] : null;
 const posName = c => { const sp = c && progRules().specialisations.find(x => x.code === c); return sp ? sp.name : ''; };
@@ -8363,10 +8391,10 @@ function structureUnitHtml(u, depth) {
       <div class="btn-row">${t.echelon > 10 && !t.support ? `<button class="btn" data-act="st-unit-new" data-type="flight" data-parent="${u.id}">Add flight</button>` : ''}${supportTypeUnder(t) ? `<button class="btn" data-act="st-unit-new" data-type="${supportTypeUnder(t).code}" data-parent="${u.id}">${icon('tool', 14)} Add support unit</button>` : ''}
         <button class="btn" data-act="slot-new" data-unit="${u.id}">Add slot</button>
         <select id="st-tpl-${u.id}" data-change="st-template" data-unit="${u.id}" aria-label="Add slots from a template to ${esc(u.name)}"><option value="">Add from template…</option><optgroup label="Eishi">${SLOT_TEMPLATES.filter(x => !x[3]).map(([k, l, xs]) => `<option value="${k}">${esc(l)} (${xs.length})</option>`).join('')}</optgroup><optgroup label="Support staff">${SLOT_TEMPLATES.filter(x => x[3]).map(([k, l, xs]) => `<option value="${k}">${esc(l)} (${xs.length})</option>`).join('')}</optgroup></select>
-        <button class="btn ghost" data-act="st-unit-edit" data-id="${u.id}">Edit</button>${!slots.length && !kids.length ? `<button class="btn ghost" data-act="st-unit-remove" data-id="${u.id}">Remove</button>` : ''}</div></div>
-    ${slots.length ? `<div class="scroll-x"><table class="data st-slots"><thead><tr><th>Slot</th><th>Role</th><th>Position</th><th>Held by</th><th>Applications</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>
-      ${slots.map(s => { const h = slotHolder(s), ch = slotChoosers(s.id);
-        return `<tr class="${slotVacant(s) ? 'vacant' : ''}"><td><b>${esc(s.title)}</b>${s.notes ? `<br><span class="small muted">${esc(s.notes)}</span>` : ''}</td><td>${esc(roleLabel(s.role))}${isSupportRole(s.role) ? ' <span class="chip">SUPPORT</span>' : ''}</td><td>${esc(posName(s.position) || '–')}</td>
+        <button class="btn ghost" data-act="st-unit-edit" data-id="${u.id}">Edit</button>${u.slotsOrdered && slots.length > 1 ? `<button class="btn ghost" data-act="slot-order-reset" data-unit="${u.id}" title="Put the command element back on top">Reset order</button>` : ''}${!slots.length && !kids.length ? `<button class="btn ghost" data-act="st-unit-remove" data-id="${u.id}">Remove</button>` : ''}</div></div>
+    ${slots.length ? `<div class="scroll-x"><table class="data st-slots"><thead><tr><th><span class="sr-only">Order</span></th><th>Slot</th><th>Role</th><th>Position</th><th>Held by</th><th>Applications</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>
+      ${slots.map((s, i) => { const h = slotHolder(s), ch = slotChoosers(s.id);
+        return `<tr class="${slotVacant(s) ? 'vacant' : ''}" draggable="true" data-slot="${s.id}" data-unit="${u.id}"><td class="st-order nowrap"><span class="st-grip" title="Drag to reorder" aria-hidden="true">⠿</span><button class="btn ghost st-move" data-act="slot-move" data-id="${s.id}" data-unit="${u.id}" data-dir="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move ${esc(s.title)} up">↑</button><button class="btn ghost st-move" data-act="slot-move" data-id="${s.id}" data-unit="${u.id}" data-dir="1" ${i === slots.length - 1 ? 'disabled' : ''} aria-label="Move ${esc(s.title)} down">↓</button></td><td><b>${esc(s.title)}</b>${s.notes ? `<br><span class="small muted">${esc(s.notes)}</span>` : ''}</td><td>${esc(roleLabel(s.role))}${isSupportRole(s.role) ? ' <span class="chip">SUPPORT</span>' : ''}</td><td>${esc(posName(s.position) || '–')}</td>
           <td>${h ? `${avatarHtml(h, 24)} ${esc(pilotLabel(h))}${h.fcIrl || h.fcAnime ? `<br><span class="small muted">FC: ${esc([h.fcIrl, h.fcAnime].filter(Boolean).join(' · '))}</span>` : ''}` : s.holderName ? `<span class="npc-avatar sm">${esc(s.holderName.slice(0, 2).toUpperCase())}</span> ${esc(s.holderName)} <span class="small muted">(NPC)</span>${s.fcIrl || s.fcAnime ? `<br><span class="small muted">FC: ${esc([s.fcIrl, s.fcAnime].filter(Boolean).join(' · '))}</span>` : ''}` : `<span class="chip ${s.open ? 'ok' : ''}">${s.open ? 'OPEN' : 'VACANT'}</span>${s.minBracket && chargenBracket(s.minBracket) ? ` <span class="small muted">${esc(chargenBracket(s.minBracket).label)} or above</span>` : ''}`}</td>
           <td>${ch.length ? ch.map(p => `<span class="chip acc">${esc(p.callsign || p.fullName)}${(p.postingChoices || [])[0] === s.id ? ' · 1st' : ' · 2nd'}</span>`).join(' ') : '<span class="small muted">–</span>'}</td>
           <td class="btn-row nowrap"><button class="btn ghost" data-act="slot-fill" data-id="${s.id}">${slotVacant(s) ? 'Fill' : 'Change'}</button>${!slotVacant(s) ? `<button class="btn ghost" data-act="slot-vacate" data-id="${s.id}">Vacate</button>` : ''}
