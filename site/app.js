@@ -575,7 +575,8 @@ const clone = o => o == null ? o : JSON.parse(JSON.stringify(o));
 /* Need-to-know hook: the access module sets VIEW_FILTER so each character only sees what their clearance allows. */
 /* Where uploaded images are served from: the artifact's asset store here, a Supabase Storage bucket when self-hosted. */
 const HOSTED = () => typeof window !== 'undefined' && !!window.UNTSF_ACCOUNT;
-const isMod = () => HOSTED() && window.UNTSF_ACCOUNT.role === 'mod';
+/* Moderators: a legacy 'mod' account, or (once roles are set up) anyone holding a command role who isn't the Administrator. */
+const isMod = () => HOSTED() && (window.UNTSF_ACCOUNT.role === 'mod' || (window.UNTSF_ACCOUNT.role !== 'owner' && !!window.UNTSF_ACCOUNT.command));
 const ASSET_BASE = (typeof window !== 'undefined' && window.UNTSF_ASSET_BASE) || '/_blob/';
 let VIEW_FILTER = null, routeAllowed = () => true, sessionExtras = () => '';
 const list = col => { const out = Object.keys(S.store[col] || {}).map(id => Object.assign({}, S.store[col][id], { id })); return VIEW_FILTER ? out.filter(d => VIEW_FILTER(col, d)) : out; };
@@ -807,6 +808,8 @@ async function run(fn, okMsg) {
       toast(HOSTED() ? 'Your account isn’t permitted to change this. Ask Command Authority.' : 'Your sharing level can’t change this data. Ask the artifact owner for Contributor (player) or Editor (GM) access.', true);
     } else if (code === 'quota_exceeded') {
       toast(HOSTED() ? 'The database is full. Remove old audit entries, or move to a larger Supabase plan.' : 'The demo database is full. Remove old audit entries or move to Supabase.', true);
+    } else if (code === 'view_only') {
+      toast(e.message, true);
     } else {
       toast('Couldn’t save: ' + ((e && e.message) || 'unknown error') + '. Try again.', true);
     }
@@ -9359,6 +9362,7 @@ const MOD_TOOLS = [
 const OWNER_ONLY_ROUTES = ['rules', 'tuning', 'media', 'audit'];
 const modAllows = r => {
   if (!isMod() || S.ui.previewAs) return true;
+  if (window.UNTSF_ACCOUNT.rolesReady && window.UNTSF_ACCOUNT.role !== 'mod') return roleRouteAllowed(r);
   if (OWNER_ONLY_ROUTES.indexOf(r) !== -1) return false;
   const t = MOD_TOOLS.find(x => x[2].indexOf(r) !== -1);
   return !t || window.UNTSF_ACCOUNT.modTools.indexOf(t[0]) !== -1;
@@ -14117,6 +14121,536 @@ ACTIONS['con-award'] = () => {
     await Data.audit('pilot.xp', 'console', doc.id, `${ex.name}: XP awarded to ${plural(rows.length, 'eishi')}`).catch(() => {});
   }, `XP added to ${plural(rows.length, 'record')}.`));
 };
+
+;
+/* =====================================================================
+   ROLES — the Administrator creates roles and adds them to accounts.
+   A role lists Command Authority pages, each one "see" (read only) or
+   "use". A player role keeps its holder a player: the pages appear in a
+   "Your roles" menu section and open in their Command Authority form.
+   A command role opens the Command Authority side (as Moderators did),
+   limited to the pages it grants. The database enforces the same rules
+   (supabase/migrations/…_roles.sql).
+   ===================================================================== */
+const ROLE_SUB = { engagement: 'combat', access: 'personnel' };
+const ROLE_SEE_MSG = 'View only: your role lets you see this page but not change it.';
+const roleAcct = () => (HOSTED() && window.UNTSF_ACCOUNT && window.UNTSF_ACCOUNT.rolesReady ? window.UNTSF_ACCOUNT : null);
+/* Every Command Authority page a role can grant: [route, icon, label, group label, group code]. World and rules stay with the Administrator. */
+function rolePages() {
+  const out = [];
+  CA_GROUPS.forEach(g => { if (g[0] === 'world') return; g[3].forEach(([r, i, l]) => { if (OWNER_ONLY_ROUTES.indexOf(r) === -1 && ROUTES[r]) out.push([r, i, l, g[1], g[0]]); }); });
+  return out;
+}
+const rolePageOf = r => ROLE_SUB[r] || r;
+/* 'use', 'see', null (hidden) or 'free' (a page roles don't govern, such as the dashboard). */
+function permFor(r) {
+  const a = roleAcct();
+  if (!a || S.isOwner || (S.staff && S.staff.isOwner)) return 'use';
+  const p = rolePageOf(r);
+  if (!rolePages().some(x => x[0] === p)) return 'free';
+  return a.perms[p] === 'use' || a.perms[p] === 'see' ? a.perms[p] : null;
+}
+/* A player (not Command Authority) holding a role that grants this page. */
+const _roleState = { off: 0 };
+function roleElevated(r) {
+  const a = roleAcct();
+  if (!a || a.command || a.role === 'owner' || _roleState.off || S.staff || S.ui.previewAs) return false;
+  const p = permFor(r);
+  return p === 'use' || p === 'see';
+}
+/* Read-only right now: on a page the account's roles only let them see. */
+function roleSeeOnly() {
+  const a = roleAcct();
+  if (!a || a.role === 'owner' || S.isOwner || S.ui.previewAs || S.staff) return false;
+  if (!a.command && !roleElevated(S.route)) return false;
+  return permFor(S.route) === 'see';
+}
+/* S.isGm: true for Command Authority, and for a role holder while they're on a page their role grants. */
+{
+  let gmReal = !!S.isGm;
+  Object.defineProperty(S, 'isGm', { configurable: true, enumerable: true,
+    get() { return gmReal || roleElevated(S.route); },
+    set(v) { gmReal = !!v; } });
+  S.isGmReal = () => gmReal;
+}
+const roleNoElev = fn => function () { _roleState.off++; try { return fn.apply(this, arguments); } finally { _roleState.off--; } };
+topbarHtml = roleNoElev(topbarHtml);
+bottomNavHtml = roleNoElev(bottomNavHtml);
+/* Command roles: pages the role hides are hidden; called from the Moderator check. */
+function roleRouteAllowed(r) {
+  if (OWNER_ONLY_ROUTES.indexOf(r) !== -1) return false;
+  return permFor(r) !== null;
+}
+/* Player roles: their granted pages are reachable even though they're Command Authority pages. */
+const _routeAllowedRoles = routeAllowed;
+routeAllowed = r => (roleAcct() && !S.isGmReal() && (permFor(r) === 'use' || permFor(r) === 'see') && !S.staff) || _routeAllowedRoles(r);
+/* Opening the app on a granted page's address goes straight there. */
+const _afterReadyRoles = afterReady;
+afterReady = function () {
+  _afterReadyRoles();
+  const h = (location.hash || '').slice(1);
+  if (ROUTES[h] && h !== S.route && roleElevated(h)) S.route = h;
+};
+/* The menu: the player menu as usual, plus a section listing what the account's roles grant. */
+function roleNavSection() {
+  const a = roleAcct();
+  if (!a || a.command || S.isGmReal() || S.staff || !a.myRoles.length) return '';
+  const pages = rolePages().filter(([r]) => permFor(r) === 'use' || permFor(r) === 'see');
+  if (!pages.length) return '';
+  const names = a.myRoles.map(r => r.name).join(' · ');
+  return `<div class="nav-group authority role-nav"><h4 title="Your roles: ${esc(names)}">${icon('shield', 14)}<span class="nav-label">${esc(a.myRoles.length > 1 ? 'Your roles' : a.myRoles[0].name + ' role')}</span></h4>`
+    + pages.map(([r, ic, label]) => `<button class="nav-item" data-act="nav" data-route="${r}" ${S.route === r || ROLE_SUB[S.route] === r ? 'aria-current="page"' : ''} title="${esc(label)}">${icon(ic)}<span class="nav-label">${esc(label)}</span>${permFor(r) === 'see' ? '<span class="count role-see-tag">VIEW</span>' : ''}</button>`).join('')
+    + `</div>`;
+}
+const _navHtmlRoles = navHtml;
+navHtml = roleNoElev(function () {
+  const h = _navHtmlRoles(), extra = roleNavSection();
+  if (!extra) return h;
+  const at = h.indexOf('<button class="nav-item nav-collapse"');
+  return at === -1 ? h + extra : h.slice(0, at) + extra + h.slice(at);
+});
+/* A strip on granted pages, so it's clear which role is in use and whether it is view only. */
+const _mainHtmlRoles = mainHtml;
+mainHtml = function () {
+  const html = _mainHtmlRoles(), a = roleAcct();
+  if (!a || S.isOwner || S.ui.previewAs || S.staff) return html;
+  const p = permFor(S.route);
+  if (p !== 'use' && p !== 'see') return html;
+  if (a.command && p === 'use') return html;
+  if (!a.command && !roleElevated(S.route)) return html;
+  const holders = a.myRoles.filter(r => (r.perms || {})[rolePageOf(S.route)]).map(r => r.name).join(', ');
+  const note = p === 'see' ? `<b>View only.</b> Your ${esc(holders || 'role')} role lets you see this page but not change anything on it.`
+    : `You're using this Command Authority page through your <b>${esc(holders || 'role')}</b> role.`;
+  return `<div class="notice role-strip ${p === 'see' ? 'warn' : ''}" role="status">${icon('shield', 16)} <span>${note}</span></div>${html}`;
+};
+/* View-only pages can't write: the database refuses too, this just says so straight away. */
+['put', 'remove'].forEach(k => { const f = Data[k]; Data[k] = async function () { if (roleSeeOnly()) throw { code: 'view_only', message: ROLE_SEE_MSG }; return f.apply(this, arguments); }; });
+if (typeof window !== 'undefined' && window.claude && window.claude.use) {
+  const _use = window.claude.use;
+  window.claude.use = async name => { const x = await _use(name);
+    if (name !== 'discord' || !x) return x;
+    return Object.assign({}, x, { post: async o => { if (roleSeeOnly()) throw { code: 'forbidden', message: ROLE_SEE_MSG }; return x.post(o); } }); };
+}
+
+/* ---------------------------------------------------------------- System Administration: roles */
+const roleBlank = () => ({ id: '', name: '', command: false, perms: {}, builtin: false, isNew: true });
+function roleSlug(name) {
+  const base = String(name || 'role').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'role';
+  return base + '-' + Math.random().toString(36).slice(2, 6);
+}
+function loadRoles() {
+  const a = roleAcct(); if (!a) return;
+  S.mem.rolesLoading = true;
+  a.listRoles().then(r => { S.mem.roles = r; S.mem.rolesLoading = false; render(); }, e => { S.mem.rolesLoading = false; toast('Couldn’t load roles: ' + (e.message || e), true); });
+}
+const roleCounts = r => { const v = Object.values(r.perms || {}); return { use: v.filter(x => x === 'use').length, see: v.filter(x => x === 'see').length }; };
+function rolesPanelHtml() {
+  const a = roleAcct(); if (!a) return '';
+  if (S.mem.roles === undefined && !S.mem.rolesLoading) { S.mem.roles = a.roles.slice(); loadRoles(); }
+  const roles = S.mem.roles || [], ms = S.mem.members || [], ed = S.ui.roleEdit, msg = S.ui.roleMsg;
+  const held = id => ms.filter(m => (m.role_ids || []).indexOf(id) !== -1).map(m => m.username);
+  return `<section class="plate" style="margin-top:16px" aria-labelledby="roles-h"><div class="record-head"><h2 id="roles-h">Roles</h2><button class="btn primary" data-act="role-new">${icon('plus', 16)} New role</button></div>
+    <p class="small muted" style="margin-top:0">A role gives an account Command Authority pages, each one <b>Can see</b> (read only) or <b>Can use</b>. A <b>player role</b> keeps them a player: the pages appear in a section of their menu. A <b>command role</b> opens the Command Authority side for them, limited to its pages, as Moderators had. Rules, Stat Tuning, Artwork and BETA Fronts, Audit Records and System Administration always stay with you. Changes apply at each holder's next sign-in.</p>
+    ${msg ? `<div class="notice ${msg.bad ? 'warn' : ''}" role="status">${msg.html}</div>` : ''}
+    <div class="scroll-x"><table class="data roles-table"><thead><tr><th>Role</th><th>Opens</th><th>Pages</th><th>Held by</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>
+      ${roles.map(r => { const c = roleCounts(r), h = held(r.id);
+        return `<tr><td><b>${esc(r.name)}</b>${r.builtin ? ' <span class="chip">BUILT-IN</span>' : ''}</td><td>${r.command ? 'Command Authority side' : 'Player menu'}</td>
+          <td>${c.use ? `${c.use} can use` : ''}${c.use && c.see ? ' · ' : ''}${c.see ? `${c.see} view only` : ''}${!c.use && !c.see ? '<span class="small muted">None yet</span>' : ''}</td>
+          <td>${h.length ? h.map(esc).join(', ') : '<span class="small muted">Nobody</span>'}</td>
+          <td class="btn-row nowrap"><button class="btn ghost" data-act="role-edit" data-id="${esc(r.id)}">Edit</button>${r.builtin ? '' : `<button class="btn ghost" data-act="role-delete" data-id="${esc(r.id)}" data-name="${esc(r.name)}">Delete</button>`}</td></tr>`; }).join('')
+        || '<tr><td colspan="5"><span class="small muted">No roles yet.</span></td></tr>'}
+    </tbody></table></div>${ed ? roleEditorHtml(ed) : ''}</section>`;
+}
+function roleEditorHtml(ed) {
+  const groups = [];
+  rolePages().forEach(p => { let g = groups.find(x => x.code === p[4]); if (!g) groups.push(g = { code: p[4], label: p[3], pages: [] }); g.pages.push(p); });
+  const opt = (r, v, label) => { const cur = ed.perms[r] || ''; return `<label class="role-opt ${cur === v ? 'on' : ''}"><input type="radio" name="rp-${esc(r)}" id="rp-${esc(r)}-${v || 'none'}" data-act="role-perm" data-page="${esc(r)}" data-v="${v}" ${cur === v ? 'checked' : ''}><span>${label}</span></label>`; };
+  return `<div class="role-editor" id="role-editor"><h3>${ed.isNew ? 'New role' : 'Edit ' + esc(ed.name || 'role')}</h3>
+    <div class="form-grid"><label class="field">Name<input type="text" id="re-name" maxlength="60" data-bind="ui/roleEdit/name" value="${esc(ed.name)}" placeholder="For example Operations officer"></label>
+      <fieldset class="field role-kind"><legend>Opens</legend>
+        <label><input type="radio" name="re-kind" id="re-kind-player" data-act="role-kind" data-v="player" ${ed.command ? '' : 'checked'}> <b>Player menu</b> <span class="small muted">They stay a player; these pages appear in their menu.</span></label>
+        <label><input type="radio" name="re-kind" id="re-kind-command" data-act="role-kind" data-v="command" ${ed.command ? 'checked' : ''}> <b>Command Authority side</b> <span class="small muted">Like a Moderator, limited to these pages. They can also change campaign settings, read GM notes and post to Discord.</span></label></fieldset></div>
+    ${groups.map(g => `<div class="role-group"><div class="role-group-head"><h4>${esc(g.label)}</h4><span class="btn-row">
+        <button class="btn ghost" data-act="role-all" data-g="${g.code}" data-v="use">All can use</button><button class="btn ghost" data-act="role-all" data-g="${g.code}" data-v="see">All view only</button><button class="btn ghost" data-act="role-all" data-g="${g.code}" data-v="">None</button></span></div>
+      <div class="role-rows">${g.pages.map(([r, ic, label]) => `<div class="role-row" role="radiogroup" aria-label="${esc(label)}"><span class="role-page">${icon(ic, 16)} ${esc(label)}</span><span class="role-opts">${opt(r, '', 'Hidden')}${opt(r, 'see', 'Can see')}${opt(r, 'use', 'Can use')}</span></div>`).join('')}</div></div>`).join('')}
+    <div class="btn-row" style="margin-top:14px"><button class="btn primary" data-act="role-save">${ed.isNew ? 'Create role' : 'Save role'}</button><button class="btn" data-act="role-cancel">Cancel</button></div></div>`;
+}
+ACTIONS['role-new'] = () => { S.ui.roleMsg = null; S.ui.roleEdit = roleBlank(); render(); const el = document.getElementById('re-name'); if (el) { el.focus(); el.scrollIntoView({ block: 'center' }); } };
+ACTIONS['role-edit'] = d => { const r = (S.mem.roles || []).find(x => x.id === d.id); if (!r) return; S.ui.roleMsg = null; S.ui.roleEdit = Object.assign(clone(r), { isNew: false }); render();
+  const el = document.getElementById('role-editor'); if (el) el.scrollIntoView({ block: 'start' }); };
+ACTIONS['role-cancel'] = () => { S.ui.roleEdit = null; render(); };
+ACTIONS['role-kind'] = d => { if (S.ui.roleEdit) { S.ui.roleEdit.command = d.v === 'command'; render(); } };
+ACTIONS['role-perm'] = d => { const ed = S.ui.roleEdit; if (!ed) return; if (d.v) ed.perms[d.page] = d.v; else delete ed.perms[d.page]; render(); };
+ACTIONS['role-all'] = d => { const ed = S.ui.roleEdit; if (!ed) return; rolePages().filter(p => p[4] === d.g).forEach(([r]) => { if (d.v) ed.perms[r] = d.v; else delete ed.perms[r]; }); render(); };
+ACTIONS['role-save'] = () => {
+  const ed = S.ui.roleEdit, a = roleAcct(); if (!ed || !a) return;
+  const name = String(ed.name || '').trim();
+  if (!name) { toast('Give the role a name.', true); return; }
+  if ((S.mem.roles || []).some(r => r.id !== ed.id && r.name.toLowerCase() === name.toLowerCase())) { toast('Another role already has that name.', true); return; }
+  const pages = rolePages().map(p => p[0]), perms = {};
+  Object.keys(ed.perms || {}).forEach(k => { if (pages.indexOf(k) !== -1 && (ed.perms[k] === 'see' || ed.perms[k] === 'use')) perms[k] = ed.perms[k]; });
+  const row = { id: ed.isNew ? roleSlug(name) : ed.id, name, command: !!ed.command, perms };
+  if (ed.isNew) row.builtin = false;
+  a.saveRole(row).then(() => { S.ui.roleEdit = null; S.ui.roleMsg = { html: `Role <b>${esc(name)}</b> saved. Holders get the change at their next sign-in.` }; loadRoles(); },
+    e => { S.ui.roleMsg = { bad: true, html: esc(e.message || 'Not permitted') }; render(); });
+};
+ACTIONS['role-delete'] = d => askConfirm(`Delete the role ${d.name}? Anyone holding it loses its pages at their next sign-in.`, 'Delete role', () => {
+  const a = roleAcct(); if (!a) return;
+  a.deleteRole(d.id).then(() => { if (S.ui.roleEdit && S.ui.roleEdit.id === d.id) S.ui.roleEdit = null; S.ui.roleMsg = { html: `Role <b>${esc(d.name)}</b> deleted.` }; loadRoles(); loadMembers(); },
+    e => { S.ui.roleMsg = { bad: true, html: esc(e.message || 'Not permitted') }; render(); });
+}, true);
+/* Accounts: a Roles column replaces the Moderator tool groups once roles are set up. */
+const _accountsPanelOld = accountsPanelHtml;
+accountsPanelHtml = function () {
+  const a = roleAcct(); if (!a) return _accountsPanelOld();
+  if (S.mem.members === undefined && !S.mem.membersLoading) loadMembers();
+  if (S.mem.roles === undefined && !S.mem.rolesLoading) { S.mem.roles = a.roles.slice(); loadRoles(); }
+  const ms = S.mem.members || [], me = window.UNTSF_ACCOUNT, done = S.ui.acctMsg, roles = S.mem.roles || [];
+  return `<section class="plate" style="margin-top:16px" aria-labelledby="acct-h"><div class="record-head"><h2 id="acct-h">Accounts</h2><button class="btn ghost" data-act="acct-refresh">Refresh</button></div>
+    <p class="small muted" style="margin-top:0">Accounts are usernames only: no email addresses are collected or stored. Reset forgotten passwords here, and tick the roles each account holds (set roles up above).</p>
+    ${done ? `<div class="notice ${done.bad ? 'warn' : ''}" role="status">${done.html}</div>` : ''}
+    ${inviteHtml()}
+    ${S.mem.membersLoading && !ms.length ? '<p class="small muted">Loading accounts…</p>' : `<div class="scroll-x"><table class="data"><thead><tr><th>Username</th><th>Account</th><th>Roles</th><th>Joined</th><th>Characters</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>
+      ${ms.map(m => { const chars = list('pilots').filter(p => p.userId === m.user_id), self = m.user_id === me.id, owner = m.role === 'owner', ids = m.role_ids || [];
+        const cmd = roles.some(r => r.command && ids.indexOf(r.id) !== -1);
+        return `<tr><td><b>${esc(m.username)}</b>${self ? ' <span class="chip">YOU</span>' : ''}</td>
+          <td>${owner ? 'Administrator' : cmd ? 'Command Authority' : 'Player'}</td>
+          <td>${owner ? '<span class="small muted">Every page</span>' : !roles.length ? '<span class="small muted">No roles set up</span>'
+            : `<div class="checks" style="flex-direction:column">${roles.map(r => `<label><input type="checkbox" id="acct-rl-${esc(m.user_id)}-${esc(r.id)}" data-act="acct-roles" data-id="${esc(m.user_id)}" data-role="${esc(r.id)}" ${ids.indexOf(r.id) !== -1 ? 'checked' : ''}> ${esc(r.name)}</label>`).join('')}</div>`}</td>
+          <td>${fmtDate(m.created_at)}</td><td>${chars.length ? chars.map(p => esc(p.callsign || p.fullName)).join(', ') : '<span class="small muted">None yet</span>'}</td>
+          <td class="btn-row nowrap">${self ? '<span class="small muted">Use Change password in your menu</span>' : `<button class="btn ghost" data-act="acct-reset" data-id="${esc(m.user_id)}" data-name="${esc(m.username)}">Reset password</button><button class="btn ghost" data-act="acct-delete" data-id="${esc(m.user_id)}" data-name="${esc(m.username)}">Delete account</button>`}</td></tr>`; }).join('')}</tbody></table></div>`}</section>`;
+};
+ACTIONS['acct-roles'] = (d, el) => {
+  const a = roleAcct(), m = (S.mem.members || []).find(x => x.user_id === d.id); if (!a || !m) return;
+  const on = new Set(m.role_ids || []); if (el.checked) on.add(d.role); else on.delete(d.role);
+  const ids = (S.mem.roles || []).map(r => r.id).filter(k => on.has(k)), rn = ((S.mem.roles || []).find(r => r.id === d.role) || {}).name || d.role;
+  a.setRoles(d.id, ids).then(() => { S.ui.acctMsg = { html: `<b>${esc(m.username)}</b> ${el.checked ? 'now holds' : 'no longer holds'} the ${esc(rn)} role. The change applies at their next sign-in.` }; loadMembers(); },
+    e => { S.ui.acctMsg = { bad: true, html: esc(e.message || 'Not permitted') }; loadMembers(); });
+};
+if (ROUTES.admin) { const _adminViewRoles = ROUTES.admin.view; ROUTES.admin.view = function () { const html = _adminViewRoles.call(this); if (!(roleAcct() && S.isOwner)) return html;
+  const at = html.indexOf('<section class="plate" style="margin-top:16px" aria-labelledby="acct-h">');
+  return at === -1 ? html + rolesPanelHtml() : html.slice(0, at) + rolesPanelHtml() + html.slice(at); }; }
+
+;
+/* =====================================================================
+   ARMAMENT CATALOGUE — the weapons and equipment page, reworked:
+   category chips with counts, one "Fitting for" machine for the whole
+   page, results grouped by category, damage and accuracy as bars, range
+   and weight as pips, availability as the frame colour, a quick look
+   panel beside the list and a compare tray. Ammunition is shown as
+   flavour only: it changes no rolls and no stock yet.
+   ===================================================================== */
+const ARM_GROUPS = [
+  ['weapons', 'Weapons', [['primary_weapon', 'Primary'], ['secondary_weapon', 'Secondary'], ['heavy_weapon', 'Heavy'], ['melee_weapon', 'Melee']]],
+  ['defence', 'Defence', [['defensive', 'Shields'], ['armour', 'Armour']]],
+  ['systems', 'Systems', [['sensor', 'Sensors'], ['electronics', 'Electronics'], ['avionics', 'Operating systems'], ['specialist', 'Specialist']]],
+  ['mobility', 'Mobility', [['propulsion', 'Propulsion'], ['fuel', 'Fuel']]],
+  ['frame', 'Frame', [['power_plant', 'Power plants'], ['actuator', 'Actuators'], ['upgrade', 'Upgrades']]]
+];
+const ARM_RANGE = { close: 1, medium: 2, long: 3, extreme: 4 };
+const ARM_WEIGHT = { light: 1, medium: 2, heavy: 3 };
+const ARM_TIER = { standard: 'std', restricted: 'res', experimental: 'exp', gm_only: 'gm' };
+const ARM_TIER_LABEL = { restricted: 'RESTRICTED', experimental: 'EXPERIMENTAL', gm_only: 'GM ONLY' };
+const ARM_SECTION_MAX = 6;
+/* Placeholder item art until each item has a picture: simple shapes in the theme's colours. */
+const ARM_GLYPH = {
+  rifle: '<path class="g1" d="M4 22h30v8H4z"/><path class="g3" d="M34 24h11v4H34z"/><path class="g2" d="M12 30h7l-2 9h-6z"/><path class="g2" d="M20 18h10v4H20z"/>',
+  carbine: '<path class="g1" d="M8 22h22v7H8z"/><path class="g3" d="M30 24h8v3h-8z"/><path class="g2" d="M14 29h6l-2 7h-5z"/>',
+  cannon: '<path class="g1" d="M3 19h28v12H3z"/><path class="g3" d="M31 22h15v6H31z"/><path class="g2" d="M8 31h8l-2 10H8z"/><circle class="g4" cx="12" cy="25" r="3"/>',
+  missile: '<rect class="g1" x="8" y="10" width="32" height="28" rx="3"/><g class="g4"><circle cx="16" cy="18" r="3"/><circle cx="24" cy="18" r="3"/><circle cx="32" cy="18" r="3"/><circle cx="16" cy="30" r="3"/><circle cx="24" cy="30" r="3"/><circle cx="32" cy="30" r="3"/></g>',
+  blade: '<path class="g3" d="M10 40l26-30 4 3-26 30z"/><path class="ga" d="M8 36l6 6-3 3-6-6z"/><path class="g2" d="M13 33l4 4-2 2-4-4z"/>',
+  knife: '<path class="g3" d="M16 34l16-20 3 2-15 21z"/><path class="g2" d="M12 36l5 4-3 3-5-4z"/>',
+  lance: '<path class="gx" d="M6 26h30v-4H6z"/><path class="g3" d="M36 18l10 6-10 6z"/><path class="g2" d="M10 20h8v8h-8z"/>',
+  halberd: '<path class="g1" d="M10 42L36 8l3 2-26 34z"/><path class="g3" d="M30 6l10 2-2 10-6-2z"/>',
+  shield: '<path class="g1" d="M10 6h28v24l-14 12-14-12z"/><path class="g2" d="M15 11h18v17l-9 8-9-8z"/>',
+  armour: '<path class="g1" d="M10 10h28l-3 26-11 6-11-6z"/><path class="g2" d="M15 15h18l-2 18-7 4-7-4z"/><path class="g4" d="M14 22h20v3H14z"/>',
+  sensor: '<circle class="g1" cx="24" cy="26" r="13"/><circle class="g4" cx="24" cy="26" r="7"/><circle class="ga" cx="24" cy="26" r="3"/><path class="g2" d="M22 4h4v9h-4z"/>',
+  chip: '<rect class="g1" x="12" y="12" width="24" height="24" rx="3"/><rect class="g4" x="18" y="18" width="12" height="12"/><path class="g2" d="M17 6h3v6h-3zM23 6h3v6h-3zM29 6h3v6h-3zM17 36h3v6h-3zM23 36h3v6h-3zM29 36h3v6h-3zM6 17h6v3H6zM6 23h6v3H6zM6 29h6v3H6zM36 17h6v3h-6zM36 23h6v3h-6zM36 29h6v3h-6z"/>',
+  jump: '<path class="g1" d="M16 6h16l4 24H12z"/><path class="g4" d="M12 30h24l-4 8H16z"/><path class="ga" d="M18 38h12l-2 6h-8z"/>',
+  fuel: '<rect class="g1" x="14" y="8" width="20" height="34" rx="9"/><path class="g2" d="M14 22h20v4H14z"/><path class="ga" d="M21 4h6v5h-6z"/>',
+  power: '<rect class="g1" x="10" y="12" width="28" height="26" rx="3"/><path class="ga" d="M26 15l-8 12h6l-2 9 8-12h-6z"/><path class="g2" d="M16 8h5v4h-5zM27 8h5v4h-5z"/>',
+  gear: '<circle class="g1" cx="24" cy="24" r="12"/><path class="g1" d="M21 6h6v8h-6zM21 34h6v8h-6zM6 21h8v6H6zM34 21h8v6h-8z"/><circle class="g4" cx="24" cy="24" r="5"/>',
+  up: '<path class="g1" d="M24 6l14 16h-8v18H18V22h-8z"/><path class="ga" d="M18 34h12v6H18z"/>'
+};
+function armGlyphKey(e) {
+  const n = (e.name || '').toLowerCase(), c = e.category;
+  if (c === 'primary_weapon') return 'rifle';
+  if (c === 'secondary_weapon') return 'carbine';
+  if (c === 'heavy_weapon') return /missile|rocket/.test(n) ? 'missile' : /lance/.test(n) ? 'lance' : 'cannon';
+  if (c === 'melee_weapon') return /knife|dagger|cutter/.test(n) ? 'knife' : /halberd|javelin|spear|lance/.test(n) ? 'halberd' : 'blade';
+  return { defensive: 'shield', armour: 'armour', sensor: 'sensor', electronics: 'chip', avionics: 'chip', specialist: 'chip', propulsion: 'jump', fuel: 'fuel',
+    power_plant: 'power', actuator: 'gear', upgrade: 'up' }[c] || 'chip';
+}
+function armArt(e, size) {
+  if (e.imageAssetId) return `<img src="${ASSET_BASE}${esc(e.imageAssetId)}" alt="" data-fallback="1" loading="lazy">`;
+  return `<svg class="arm-glyph" viewBox="0 0 48 48" width="${size}" height="${size}" aria-hidden="true">${ARM_GLYPH[armGlyphKey(e)]}</svg>`;
+}
+const armIcon = (e, size) => `<span class="arm-ic tier-${ARM_TIER[e.availability] || 'std'}" style="width:${size}px;height:${size}px">${armArt(e, Math.round(size * .7))}</span>`;
+/* Ammunition, flavour only: what the GM wrote on the item, or the calibres named in its description. */
+function armAmmo(e) {
+  if (!e.weapon || e.weapon.range === 'melee') return '';
+  if (e.ammo && String(e.ammo).trim()) return String(e.ammo).trim();
+  const mm = [...new Set(((e.description || '') + ' ' + (e.weapon.special || '')).match(/\d{2,3}\s?mm/gi) || [])].map(x => x.replace(/\s?mm/i, ' mm'));
+  if (mm.length) return mm.join(' · ');
+  return /missile|rocket/i.test(e.name) ? 'Missiles' : '';
+}
+const armUi = () => S.ui.arm || (S.ui.arm = { q: '', cat: '', mfr: '', av: [], wt: '', sort: 'cat', view: 'cards', fit: null, only: false, sel: null, pins: [] });
+/* "Fitting for": a machine in the hangar (tsf:<id>) or any model (var:<id>). Players start on their primary TSF. */
+function armFitOptions() {
+  const mine = list('tsfs').filter(t => S.isGm ? true : t.ownerPilotId === S.pilotId).filter(t => t.status !== 'destroyed' && t.status !== 'retired');
+  const label = t => { const v = effVariant(t.variantId); return `${t.serial} · ${v ? v.designation + ' ' + v.modelName : 'Unknown model'}`; };
+  const models = list('variants').map(v => effVariant(v.id)).filter(variantVisible).sort((a, b) => (a.designation + a.code).localeCompare(b.designation + b.code));
+  return { tsfs: (S.isGm ? [] : mine).map(t => ['tsf:' + t.id, label(t)]), models: models.map(v => ['var:' + v.id, `${v.designation} ${v.modelName}${v.code !== 'STD' ? ' ' + v.code : ''}`]) };
+}
+function armFitTarget() {
+  const u = armUi();
+  if (u.fit === null) {
+    const prim = S.isGm ? null : list('tsfs').filter(t => t.ownerPilotId === S.pilotId).sort((a, b) => (b.isPrimary ? 1 : 0) - (a.isPrimary ? 1 : 0))[0];
+    u.fit = prim ? 'tsf:' + prim.id : '';
+  }
+  if (!u.fit) return null;
+  const [kind, id] = u.fit.split(':');
+  const tsf = kind === 'tsf' ? get('tsfs', id) : null, v = effVariant(tsf ? tsf.variantId : id);
+  if (!v) return null;
+  return { tsf, v, label: tsf ? `${tsf.serial} · ${v.designation} ${v.modelName}` : `${v.designation} ${v.modelName}`, pilotId: tsf ? tsf.ownerPilotId : S.pilotId };
+}
+/* Which mounts on the chosen machine take the item, or why none does. */
+function armFit(e, tgt, ctx) {
+  if (!tgt) return null;
+  const v = tgt.v, pilot = ctx.pilot;
+  if ((e.slots || []).indexOf('upgrade') !== -1) {
+    const r = TSFEngine.itemBlockReason(e, 'upgrade', null, v, pilot, ctx.gens, ctx.du);
+    return { ok: !r, mounts: r ? [] : ['Whole-frame upgrade'], why: r };
+  }
+  const ok = [], why = [];
+  (v.hardpoints || []).forEach(h => { const s = (e.slots || []).find(x => h.slots.indexOf(x) !== -1); if (!s) return;
+    const r = TSFEngine.itemBlockReason(e, s, h, v, pilot, ctx.gens, ctx.du); if (r) why.push(r); else ok.push(h.label || h.code); });
+  return { ok: ok.length > 0, mounts: ok, why: ok.length ? null : (why.find(r => r.indexOf('No mount') === -1) || why[0] || 'No mount on this TSF takes it.') };
+}
+/* "Right hand" + "Left hand" → "Both hands". */
+function armMountText(ms) {
+  const out = [], used = new Set();
+  ms.forEach(m => { if (used.has(m)) return; const k = m.match(/^(Right|Left) (.+)$/);
+    if (k) { const other = (k[1] === 'Right' ? 'Left ' : 'Right ') + k[2]; if (ms.indexOf(other) !== -1) { used.add(other); used.add(m); out.push('Both ' + k[2] + 's'); return; } }
+    used.add(m); out.push(m); });
+  return out.join(' · ');
+}
+const armWhy = r => String(r || '').replace(/^[A-Z][A-Z _]+:\s*/, '').replace(/\.$/, '');
+function armCtx() {
+  const tgt = armFitTarget();
+  return { tgt, pilot: TSFModel.pilotContext(S.store, tgt ? tgt.pilotId : S.pilotId), gens: TSFModel.generationsMap(S.store), du: TSFModel.describeUnlockFn(S.store) };
+}
+function armCatLabel(code) { for (const g of ARM_GROUPS) { const c = g[2].find(x => x[0] === code); if (c) return c[1]; } return catName(code); }
+function armGroupOf(code) { const g = ARM_GROUPS.find(x => x[2].some(c => c[0] === code)); return g ? g[0] : 'other'; }
+const armCatOrder = code => { let i = 0; for (const g of ARM_GROUPS) for (const c of g[2]) { if (c[0] === code) return i; i++; } return 99; };
+function armItems(ctx) {
+  const u = armUi(), q = (u.q || '').toLowerCase().trim();
+  let items = list('equipment').filter(eqVisible).filter(e =>
+    (!q || (e.name + ' ' + e.code + ' ' + (e.description || '')).toLowerCase().indexOf(q) !== -1) &&
+    (!u.mfr || e.manufacturerId === u.mfr) && (!u.av.length || u.av.indexOf(e.availability) !== -1) && (!u.wt || e.weight === u.wt));
+  items = items.map(e => ({ e, fit: armFit(e, ctx.tgt, ctx) }));
+  if (u.only && ctx.tgt) items = items.filter(x => x.fit && x.fit.ok);
+  const by = { name: (a, b) => a.e.name.localeCompare(b.e.name), damage: (a, b) => ((b.e.weapon || {}).damage || -1) - ((a.e.weapon || {}).damage || -1) || a.e.name.localeCompare(b.e.name),
+    rating: (a, b) => (b.e.rating || 0) - (a.e.rating || 0) || a.e.name.localeCompare(b.e.name), weight: (a, b) => (ARM_WEIGHT[a.e.weight] || 0) - (ARM_WEIGHT[b.e.weight] || 0) || a.e.name.localeCompare(b.e.name),
+    cat: (a, b) => a.e.code.localeCompare(b.e.code) };
+  return items.sort(by[u.sort] || by.cat);
+}
+const armInCat = (x, cat) => !cat || (cat.indexOf('grp:') === 0 ? armGroupOf(x.e.category) === cat.slice(4) : x.e.category === cat);
+function armChips(all) {
+  const u = armUi(), n = cat => all.filter(x => armInCat(x, cat)).length;
+  const chipBtn = (cat, label, k, ic) => `<button class="arm-chip ${u.cat === cat ? 'on' : ''}" data-act="arm-cat" data-cat="${esc(cat)}" aria-pressed="${u.cat === cat}" ${k ? '' : 'disabled'}>${ic || ''}${esc(label)} <em>${k}</em></button>`;
+  const others = all.filter(x => armGroupOf(x.e.category) === 'other');
+  return `<div class="arm-rail" role="group" aria-label="Category">
+    <div class="arm-grp"><span class="arm-gt">EVERYTHING</span><div class="arm-chips">${chipBtn('', 'All', all.length)}</div></div>
+    ${ARM_GROUPS.map(([g, gl, cats]) => { const total = n('grp:' + g); if (!total) return '';
+      return `<div class="arm-grp"><span class="arm-gt">${esc(gl.toUpperCase())}</span><div class="arm-chips">${g === 'weapons' ? chipBtn('grp:weapons', 'All weapons', total) : ''}${cats.map(([c, l]) => { const k = n(c);
+        const ex = all.find(x => x.e.category === c); return k ? chipBtn(c, l, k, `<svg class="arm-glyph" viewBox="0 0 48 48" width="16" height="16" aria-hidden="true">${ARM_GLYPH[ex ? armGlyphKey(ex.e) : 'chip']}</svg>`) : ''; }).join('')}</div></div>`; }).join('')}
+    ${others.length ? `<div class="arm-grp"><span class="arm-gt">OTHER</span><div class="arm-chips">${[...new Set(others.map(x => x.e.category))].map(c => chipBtn(c, catName(c), n(c))).join('')}</div></div>` : ''}</div>`;
+}
+function armPips(n, of) { return `<span class="arm-pips" aria-hidden="true">${Array.from({ length: of }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`; }
+function armScales(all) {
+  const ws = all.map(x => x.e.weapon).filter(Boolean);
+  return { dmg: Math.max(1, ...ws.map(w => w.damage || 0)), accMin: Math.min(0, ...ws.map(w => w.accuracy || 0)), accMax: Math.max(1, ...ws.map(w => w.accuracy || 0)) };
+}
+function armStatsHtml(e, sc) {
+  const w = e.weapon, wt = ARM_WEIGHT[e.weight] || 0, rows = [];
+  if (w) {
+    const acc = w.accuracy || 0, accPct = Math.round((acc - sc.accMin) / Math.max(1, sc.accMax - sc.accMin) * 100);
+    rows.push(['DMG', `<span class="arm-bar"><b style="width:${Math.round((w.damage || 0) / sc.dmg * 100)}%"></b></span>`, `<span class="arm-v">${w.damage || 0}</span>`]);
+    rows.push(['ACC', `<span class="arm-bar"><b style="width:${accPct}%"></b></span>`, `<span class="arm-v">${signed(acc)}</span>`]);
+    rows.push(['RNG', w.range === 'melee' ? '<span class="arm-t">Melee</span>' : armPips(ARM_RANGE[w.range] || 0, 4), `<span class="arm-t">${w.range === 'melee' ? '' : esc(cap(w.range || ''))}</span>`]);
+  } else {
+    const eff = e.engine ? engineSummary(e.engine) : modsText(e.modifiers);
+    rows.push(['EFF', `<span class="arm-eff">${esc(eff || 'No stat change')}</span>`, '']);
+  }
+  rows.push(['WT', armPips(wt, 3), `<span class="arm-t">${esc(cap(e.weight || ''))}</span>`]);
+  return `<span class="arm-stats">${rows.map(([k, a, b]) => `<span class="arm-k">${k}</span>${a}${b || '<span></span>'}`).join('')}</span>`;
+}
+const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
+function armFitLine(x) {
+  if (!x.fit) return `<span class="arm-fit muted">${esc(compatSummary(x.e).replace(/\.$/, ''))}</span>`;
+  return x.fit.ok ? `<span class="arm-fit ok">✓ ${esc(armMountText(x.fit.mounts))}</span>` : `<span class="arm-fit bad">✕ ${esc(armWhy(x.fit.why))}</span>`;
+}
+function armStockText(e) {
+  const a = armoury(e.id); if (!a) return '';
+  const av = Math.max(0, availableOf(e.id)), oo = onOrder(e.id);
+  return `<span class="arm-stock ${av ? '' : 'out'}">Armoury ${av} of ${a.holdings}${oo ? ` · ${oo} on order` : ''}</span>`;
+}
+function armCard(x, sc) {
+  const e = x.e, u = armUi(), pinned = u.pins.indexOf(e.id) !== -1, tag = ARM_TIER_LABEL[e.availability];
+  return `<article class="arm-card ${u.sel === e.id ? 'sel' : ''}">
+    <button class="arm-open" data-act="arm-sel" data-id="${e.id}" aria-label="${esc(e.name)}: quick look">
+      <span class="arm-top">${armIcon(e, 52)}<span class="arm-nm"><b>${esc(e.name)}</b><span class="arm-ref">${esc(REF.eqp(e))} · ${esc(mfrName(e.manufacturerId))}</span></span></span>
+      ${armStatsHtml(e, sc)}</button>
+    <div class="arm-foot">${armFitLine(x)}${tag ? `<span class="arm-tag tier-${ARM_TIER[e.availability]}">${tag}</span>` : ''}</div>
+    <div class="arm-foot2">${armStockText(e) || '<span></span>'}<button class="arm-pin ${pinned ? 'on' : ''}" data-act="arm-pin" data-id="${e.id}" aria-pressed="${pinned}">${pinned ? '☑' : '☐'} Compare</button></div></article>`;
+}
+function armTable(rows) {
+  const u = armUi();
+  return `<div class="scroll-x"><table class="data arm-table"><thead><tr><th>Reference</th><th>Item</th><th>Category</th><th>DMG</th><th>ACC</th><th>Range</th><th>Weight</th><th>Rating</th><th>Availability</th><th>Fits</th><th><span class="sr-only">Compare</span></th></tr></thead><tbody>
+    ${rows.map(x => { const e = x.e, w = e.weapon || {}, pinned = u.pins.indexOf(e.id) !== -1;
+      return `<tr class="click ${u.sel === e.id ? 'sel' : ''}" data-act="arm-sel" data-id="${e.id}"><td class="mono">${esc(REF.eqp(e))}</td><td><span class="arm-row-nm">${armIcon(e, 30)}<b>${esc(e.name)}</b></span></td><td>${esc(armCatLabel(e.category))}</td>
+        <td class="mono">${e.weapon ? w.damage : '–'}</td><td class="mono">${e.weapon ? signed(w.accuracy || 0) : '–'}</td><td>${e.weapon ? esc(cap(w.range)) : '–'}</td><td>${esc(cap(e.weight || ''))}</td><td class="mono">${e.rating || '–'}</td>
+        <td>${chip(e.availability)}</td><td>${armFitLine(x)}</td><td><button class="arm-pin ${pinned ? 'on' : ''}" data-act="arm-pin" data-id="${e.id}" aria-pressed="${pinned}">${pinned ? '☑' : '☐'} Compare</button></td></tr>`; }).join('')}</tbody></table></div>`;
+}
+function armResults(all, sc) {
+  const u = armUi(), shown = all.filter(x => armInCat(x, u.cat));
+  if (!shown.length) return `<div class="empty">No equipment matches these filters.${u.only ? ' Untick “Only what fits” to see the rest.' : ''}</div>`;
+  if (u.view === 'table') { const pg = paged(shown, 'arm', 40); return armTable(pg.rows) + pg.bar; }
+  const single = u.cat && u.cat.indexOf('grp:') !== 0;
+  if (single || u.sort !== 'cat') { const pg = paged(shown, 'arm', 24); return `<div class="arm-cards">${pg.rows.map(x => armCard(x, sc)).join('')}</div>${pg.bar}`; }
+  const cats = [...new Set(shown.map(x => x.e.category))].sort((a, b) => armCatOrder(a) - armCatOrder(b));
+  return cats.map(c => { const rows = shown.filter(x => x.e.category === c), more = rows.length - ARM_SECTION_MAX;
+    return `<section class="arm-sec" aria-label="${esc(catName(c))}"><h3>${esc(catName(c))} <span>${rows.length}</span></h3><div class="arm-cards">${rows.slice(0, ARM_SECTION_MAX).map(x => armCard(x, sc)).join('')}</div>
+      ${more > 0 ? `<button class="btn ghost arm-more" data-act="arm-cat" data-cat="${esc(c)}">Show all ${rows.length} ${esc(catName(c).toLowerCase())} →</button>` : ''}</section>`; }).join('');
+}
+function armQuick(all, ctx) {
+  const u = armUi(), x = all.find(y => y.e.id === u.sel) || null;
+  if (!x) return `<aside class="arm-ql plate"><p class="kicker">QUICK LOOK</p><p class="small muted">Select an item to see its full profile, what it does to ${ctx.tgt ? esc(ctx.tgt.label) : 'a TSF'} and where it mounts.</p></aside>`;
+  const e = x.e, w = e.weapon, pinned = u.pins.indexOf(e.id) !== -1, ammo = armAmmo(e);
+  const rows = [];
+  if (w) { rows.push(['Damage', w.damage], ['Accuracy', signed(w.accuracy || 0)], ['Range', cap(w.range)]);
+    if (w.fireRate) rows.push(['Fire rate', w.fireRate + ' per action']);
+    if (w.magazine) rows.push(['Magazine · reload', `${w.magazine} · ${w.reload || '–'}`]);
+    if (w.special) rows.push(['Special', w.special]); }
+  if (e.engine) rows.push(['Engine', engineSummary(e.engine)]);
+  rows.push(['Weight', cap(e.weight || '')], ['Rating', e.rating || '–']);
+  const mods = (e.modifiers || []).map(m => `<span class="${m.value > 0 ? 'ok-text' : 'bad-text'}">${esc(statName(m.stat))} ${signed(m.value)}</span>`).join('');
+  return `<aside class="arm-ql plate" aria-label="Quick look: ${esc(e.name)}">
+    <div class="arm-ql-head"><p class="kicker">QUICK LOOK</p><button class="btn ghost" data-act="arm-sel" data-id="" aria-label="Close the quick look">${icon('x', 16)}</button></div>
+    <div class="arm-ql-id">${armIcon(e, 76)}<div><h2>${esc(e.name)}</h2><p class="small mono muted">${esc(REF.eqp(e))} · ${esc(catName(e.category).toUpperCase())}</p><p class="small">${esc(mfrName(e.manufacturerId))}</p>${chip(e.availability)}</div></div>
+    ${e.description ? `<p class="small">${esc(e.description)}</p>` : ''}
+    <dl class="arm-dl">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(String(v))}</dd>`).join('')}</dl>
+    ${mods ? `<div class="arm-ql-sec"><p class="kicker">ON ${ctx.tgt ? 'YOUR TSF' : 'A TSF'}</p><div class="arm-mods">${mods}</div></div>` : ''}
+    ${ctx.tgt ? `<div class="arm-ql-sec"><p class="kicker">FITS ${esc(ctx.tgt.label.toUpperCase())}</p>${x.fit && x.fit.ok ? `<ul class="arm-mounts">${x.fit.mounts.map(m => `<li class="ok-text">✓ ${esc(m)}</li>`).join('')}</ul>` : `<p class="small bad-text">✕ ${esc(armWhy(x.fit && x.fit.why))}</p>`}</div>`
+      : `<div class="arm-ql-sec"><p class="kicker">COMPATIBILITY</p><p class="small">${esc(compatSummary(e))}</p></div>`}
+    ${ammo ? `<div class="arm-ql-sec arm-ammo"><p class="kicker">AMMUNITION</p><p class="small"><b>${esc(ammo)}</b></p><p class="small muted">Flavour only for now: rounds don’t change rolls or stock.</p></div>` : ''}
+    ${armStockText(e) ? `<div class="arm-ql-sec">${armStockText(e)}</div>` : ''}
+    <div class="btn-row arm-ql-actions">${!S.isGm && S.pilotId && x.fit && x.fit.ok && ctx.tgt && ctx.tgt.tsf ? `<button class="btn primary" data-act="arm-workshop" data-tsf="${ctx.tgt.tsf.id}">Fit in the workshop</button>` : ''}
+      <button class="btn" data-act="arm-pin" data-id="${e.id}" aria-pressed="${pinned}">${pinned ? 'Unpin from compare' : 'Add to compare'}</button>
+      <button class="btn" data-act="open-drawer" data-type="equipment" data-id="${e.id}">Full record</button></div></aside>`;
+}
+function armTray() {
+  const u = armUi(), pins = u.pins.map(id => get('equipment', id)).filter(Boolean);
+  if (!pins.length) return '';
+  return `<div class="arm-tray plate" role="region" aria-label="Compare"><span><b>Compare (${pins.length})</b> <span class="muted">· ${pins.map(e => esc(e.name)).join(' · ')}${pins.length < 3 ? ' · pin up to 3' : ''}</span></span>
+    <span class="btn-row"><button class="btn ghost" data-act="arm-pins-clear">Clear</button><button class="btn primary" data-act="open-drawer" data-type="arm-compare" ${pins.length < 2 ? 'disabled title="Pin at least two items"' : ''}>Compare side by side</button></span></div>`;
+}
+function armamentView() {
+  const u = armUi(), ctx = armCtx(), all = armItems(ctx), sc = armScales(all);
+  const fo = armFitOptions(), avs = [['standard', 'Standard'], ['restricted', 'Restricted'], ['experimental', 'Experimental']].concat(S.isGm ? [['gm_only', 'GM only']] : []);
+  const mfrs = list('manufacturers').filter(m => list('equipment').some(e => e.manufacturerId === m.id)).sort((a, b) => a.name.localeCompare(b.name));
+  return `<div class="page-head"><div><h1>Armament Catalogue</h1><p>Weapons and military equipment in the procurement catalogue. Choose a machine to see what fits it; select an item for a quick look.</p></div></div>
+    <div class="arm-top-row">
+      <label class="arm-fitfor"><span>FITTING FOR</span><select id="arm-fit" data-change="arm-fit" aria-label="Fitting for"><option value="">Any TSF</option>
+        ${fo.tsfs.length ? `<optgroup label="Your hangar">${fo.tsfs.map(([v, l]) => `<option value="${v}" ${u.fit === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</optgroup>` : ''}
+        <optgroup label="TSF models">${fo.models.map(([v, l]) => `<option value="${v}" ${u.fit === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</optgroup></select></label>
+      <label class="arm-only"><input type="checkbox" id="arm-only" data-act="arm-only" ${u.only ? 'checked' : ''} ${ctx.tgt ? '' : 'disabled'}> Only what fits</label>
+      <div class="seg" role="group" aria-label="View"><button class="btn ${u.view === 'cards' ? 'primary' : 'ghost'}" data-act="arm-view" data-v="cards" aria-pressed="${u.view === 'cards'}">Cards</button><button class="btn ${u.view === 'table' ? 'primary' : 'ghost'}" data-act="arm-view" data-v="table" aria-pressed="${u.view === 'table'}">Table</button></div>
+    </div>
+    ${armChips(all)}
+    <div class="arm-filters">
+      <label class="field arm-q">Search<input type="text" id="arm-q" data-bind="ui/arm/q" data-rerender="1" value="${esc(u.q)}" placeholder="Name, code or description"></label>
+      <label class="field">Manufacturer<select id="arm-mfr" data-bind="ui/arm/mfr"><option value="">Any</option>${mfrs.map(m => `<option value="${m.id}" ${u.mfr === m.id ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
+      <div class="field"><span>Availability</span><div class="arm-avs">${avs.map(([k, l]) => `<button class="arm-av tier-${ARM_TIER[k]} ${u.av.indexOf(k) !== -1 ? 'on' : ''}" data-act="arm-av" data-v="${k}" aria-pressed="${u.av.indexOf(k) !== -1}">${esc(l)}</button>`).join('')}</div></div>
+      <div class="field"><span>Weight</span><div class="seg" role="group" aria-label="Weight">${[['', 'Any'], ['light', 'Light'], ['medium', 'Medium'], ['heavy', 'Heavy']].map(([k, l]) => `<button class="btn ${u.wt === k ? 'primary' : 'ghost'}" data-act="set-path" data-path="ui/arm/wt" data-value="${k}" aria-pressed="${u.wt === k}">${l}</button>`).join('')}</div></div>
+      <label class="field">Sort<select id="arm-sort" data-bind="ui/arm/sort"><option value="cat" ${u.sort === 'cat' ? 'selected' : ''}>By category</option><option value="damage" ${u.sort === 'damage' ? 'selected' : ''}>Damage, high first</option><option value="rating" ${u.sort === 'rating' ? 'selected' : ''}>Rating, high first</option><option value="weight" ${u.sort === 'weight' ? 'selected' : ''}>Weight, light first</option><option value="name" ${u.sort === 'name' ? 'selected' : ''}>Name</option></select></label>
+    </div>
+    <p class="small muted arm-count">${all.filter(x => armInCat(x, u.cat)).length} of ${list('equipment').filter(eqVisible).length} items shown${ctx.tgt ? ` · fitting for ${esc(ctx.tgt.label)}` : ''}.</p>
+    <div class="arm-layout"><div class="arm-res">${armResults(all, sc)}</div>${armQuick(all, ctx)}</div>
+    ${armTray()}`;
+}
+catalogueView = (function (prev) { return function (mode) { return mode === 'armament' ? armamentView() : prev(mode); }; })(catalogueView);
+ACTIONS['arm-cat'] = d => { armUi().cat = d.cat || ''; S.ui.pages.arm = 0; render(); };
+ACTIONS['arm-view'] = d => { armUi().view = d.v; render(); };
+ACTIONS['arm-only'] = (d, el) => { armUi().only = !!el.checked; S.ui.pages.arm = 0; render(); };
+ACTIONS['arm-av'] = d => { const u = armUi(), i = u.av.indexOf(d.v); if (i === -1) u.av.push(d.v); else u.av.splice(i, 1); S.ui.pages.arm = 0; render(); };
+CHANGES['arm-fit'] = v => { armUi().fit = v || ''; render(); };
+/* On narrow screens there's no room beside the list: the quick look opens as the item's record instead. */
+ACTIONS['arm-sel'] = d => {
+  if (d.id && typeof window !== 'undefined' && window.innerWidth < 1100) { openDrawer('equipment', { id: d.id }); return; }
+  armUi().sel = d.id || null; render();
+};
+ACTIONS['arm-pin'] = d => {
+  const u = armUi(), i = u.pins.indexOf(d.id);
+  if (i !== -1) u.pins.splice(i, 1);
+  else if (u.pins.length >= 3) { toast('Compare holds three items. Unpin one first.', true); return; }
+  else u.pins.push(d.id);
+  render();
+};
+ACTIONS['arm-pins-clear'] = () => { armUi().pins = []; render(); };
+ACTIONS['arm-workshop'] = d => { const t = get('tsfs', d.tsf); if (t && S.ws) { S.ws.tsfId = t.id; } go('workshop'); };
+/* Compare side by side: the best value in each row is marked. */
+DRAWERS_REG('arm-compare', function () {
+  const u = armUi(), ctx = armCtx(), es = u.pins.map(id => get('equipment', id)).filter(Boolean);
+  const fits = es.map(e => armFit(e, ctx.tgt, ctx));
+  const num = (vals, hi) => { const ok = vals.filter(v => typeof v === 'number'); if (ok.length < 2) return vals.map(() => false); const best = hi ? Math.max(...ok) : Math.min(...ok); return vals.map(v => v === best && ok.filter(x => x === best).length < ok.length); };
+  const row = (label, cells, best) => `<tr><th scope="row">${esc(label)}</th>${cells.map((c, i) => `<td class="${best && best[i] ? 'arm-best' : ''}">${c}</td>`).join('')}</tr>`;
+  const W = es.map(e => e.weapon || {});
+  const dmg = W.map(w => typeof w.damage === 'number' ? w.damage : null), acc = W.map(w => typeof w.accuracy === 'number' ? w.accuracy : null);
+  const rng = W.map(w => ARM_RANGE[w.range] || (w.range === 'melee' ? 0 : null)), wt = es.map(e => ARM_WEIGHT[e.weight] || null), rate = es.map(e => e.rating || null);
+  return `<header><div><p class="kicker">ARMAMENT CATALOGUE</p><h2>Compare ${es.length} items</h2>${ctx.tgt ? `<p>Fitting for ${esc(ctx.tgt.label)}</p>` : ''}</div><button class="btn ghost" data-act="close-drawer">Close</button></header>
+  <div class="body"><div class="scroll-x"><table class="data arm-cmp"><thead><tr><th><span class="sr-only">Property</span></th>${es.map(e => `<th scope="col"><span class="arm-row-nm">${armIcon(e, 36)}<b>${esc(e.name)}</b></span><span class="small muted">${esc(REF.eqp(e))} · ${esc(mfrName(e.manufacturerId))}</span></th>`).join('')}</tr></thead><tbody>
+    ${row('Category', es.map(e => esc(catName(e.category))))}
+    ${row('Damage', dmg.map(v => v == null ? '–' : v), num(dmg, true))}
+    ${row('Accuracy', acc.map(v => v == null ? '–' : signed(v)), num(acc, true))}
+    ${row('Range', W.map(w => esc(cap(w.range || '–'))), num(rng, true))}
+    ${row('Fire rate', W.map(w => w.fireRate ? w.fireRate + ' per action' : '–'))}
+    ${row('Magazine · reload', W.map(w => w.magazine ? `${w.magazine} · ${esc(w.reload || '–')}` : '–'))}
+    ${row('Weight', es.map(e => esc(cap(e.weight || ''))), num(wt, false))}
+    ${row('Rating', rate.map(v => v || '–'), num(rate, true))}
+    ${row('Effect on the TSF', es.map(e => esc(modsText(e.modifiers) || (e.engine ? engineSummary(e.engine) : '–'))))}
+    ${row('Special', W.map(w => esc(w.special || '–')))}
+    ${row('Ammunition (flavour)', es.map(e => esc(armAmmo(e) || '–')))}
+    ${row('Availability', es.map(e => chip(e.availability)))}
+    ${ctx.tgt ? row('Fits ' + ctx.tgt.label, fits.map(f => f && f.ok ? `<span class="ok-text">✓ ${esc(armMountText(f.mounts))}</span>` : `<span class="bad-text">✕ ${esc(armWhy(f && f.why))}</span>`)) : ''}
+  </tbody></table></div><p class="small muted">The best value in each row is highlighted. Ammunition is flavour only for now.</p></div>
+  <footer><div class="btn-row"><button class="btn" data-act="arm-pins-clear-close">Clear and close</button></div></footer>`;
+});
+ACTIONS['arm-pins-clear-close'] = () => { armUi().pins = []; closeDrawer(); };
+/* Equipment Management: an optional ammunition line for weapons, shown in the catalogue as flavour. */
+{
+  const _eqEditArm = DRAWERS['eq-edit'];
+  DRAWERS_REG('eq-edit', function (d) {
+    const html = _eqEditArm(d), e = S.ui.edit && S.ui.edit.eq;
+    if (!e || !isWeaponCat(e.category)) return html;
+    const field = `<label class="field wide">Ammunition <span class="small muted">(flavour for now: shown in the catalogue, no effect on rolls)</span><input type="text" id="e-ammo" maxlength="80" data-bind="ui/edit/eq/ammo" value="${esc(e.ammo || '')}" placeholder="${esc(armAmmo(Object.assign({}, e, { ammo: '' })) || 'For example 36 mm AP · 36 mm HE')}"></label>`;
+    const at = html.indexOf('<label class="field wide">Description<textarea');
+    return at === -1 ? html : html.slice(0, at) + field + html.slice(at);
+  });
+}
+/* A text box that re-renders as you type is replaced mid-render; the browser then fires its change event, which used to
+   start a second render inside the first. That threw, skipped the focus restore and dropped the cursor out of search
+   boxes. Renders now queue instead of nesting. */
+{
+  const _renderOnce = render; let busy = false, again = false;
+  render = function () {
+    if (busy) { again = true; return; }
+    busy = true;
+    try { _renderOnce(); } finally { busy = false; }
+    if (again) { again = false; render(); }
+  };
+}
 
 ;
 /* start-up: every module has registered its routes, drawers and actions */

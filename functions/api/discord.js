@@ -57,25 +57,28 @@ async function supabaseConfig(env, request) {
   return { url: url.replace(/\/+$/, ''), key };
 }
 
-/* Supabase answers is_gm() for the person whose session this is: the Administrator or a Moderator. */
+/* Supabase answers for the person whose session this is: can_post_discord() is Command Authority, or a role that can use an
+   Operations page (…_roles.sql). Before that migration runs the function is missing, so fall back to is_gm(). */
 async function isCommandAuthority(env, request) {
   const auth = request.headers.get('Authorization') || '';
   if (!/^Bearer\s+\S+$/.test(auth)) return false;
   const sb = await supabaseConfig(env, request);
-  const r = await fetch(sb.url + '/rest/v1/rpc/is_gm', { method: 'POST', headers: { apikey: sb.key, Authorization: auth, 'Content-Type': 'application/json' }, body: '{}' });
+  const ask = fn => fetch(sb.url + '/rest/v1/rpc/' + fn, { method: 'POST', headers: { apikey: sb.key, Authorization: auth, 'Content-Type': 'application/json' }, body: '{}' });
+  let r = await ask('can_post_discord');
+  if (r.status === 404) r = await ask('is_gm');
   if (!r.ok) return false;
   return (await r.json()) === true;
 }
 
 export async function onRequestGet({ request, env }) {
-  try { if (!(await isCommandAuthority(env, request))) return reply(403, { error: 'Only Command Authority can post to Discord.' }); }
+  try { if (!(await isCommandAuthority(env, request))) return reply(403, { error: 'Only Command Authority, or a role that can use an Operations page, can post to Discord.' }); }
   catch (e) { return reply(500, { error: 'Couldn’t check your access: ' + e.message }); }
   const names = Object.keys(channels(env));
   return reply(200, names.length ? { channels: names } : { channels: [], hint: diagnose(env) });
 }
 
 export async function onRequestPost({ request, env }) {
-  try { if (!(await isCommandAuthority(env, request))) return reply(403, { error: 'Only Command Authority can post to Discord.' }); }
+  try { if (!(await isCommandAuthority(env, request))) return reply(403, { error: 'Only Command Authority, or a role that can use an Operations page, can post to Discord.' }); }
   catch (e) { return reply(500, { error: 'Couldn’t check your access: ' + e.message }); }
   const hooks = channels(env);
   if (!Object.keys(hooks).length) return reply(503, { error: 'No Discord webhook is set up yet. ' + diagnose(env) });

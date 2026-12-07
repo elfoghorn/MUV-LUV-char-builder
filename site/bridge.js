@@ -229,8 +229,17 @@
     /* Before the Moderators migration runs, Command Authority accounts are still 'gm': treat them as Moderators with every tool. */
     var role = member.role === 'gm' ? 'mod' : member.role;
     var modTools = member.role === 'gm' ? ['sessions', 'personnel', 'catalogue'] : (member.mod_tools || []);
+    /* Roles (…_roles.sql): what each account may see and use on the Command Authority pages. Before that migration runs
+       the table is missing and Moderators keep their tool groups. */
+    var roles = [], rolesReady = false, rr = await sb.from('roles').select('*').order('created_at');
+    if (!rr.error && Array.isArray(rr.data)) { roles = rr.data; rolesReady = true; }
+    var roleIds = (member.role_ids || []).filter(function (id) { return roles.some(function (r) { return r.id === id; }); });
+    var myRoles = roles.filter(function (r) { return roleIds.indexOf(r.id) !== -1; }), perms = {};
+    myRoles.forEach(function (r) { Object.keys(r.perms || {}).forEach(function (k) { if (r.perms[k] === 'use' || !perms[k]) perms[k] = r.perms[k]; }); });
+    var command = role === 'mod' || myRoles.some(function (r) { return r.command; });
     window.UNTSF_ACCOUNT = {
       username: uname, email: uname, role: role, modTools: modTools, name: uname, id: user.id,
+      rolesReady: rolesReady, roles: roles, roleIds: roleIds, myRoles: myRoles, perms: perms, command: command,
       signOut: async function () { try { sessionStorage.clear(); } catch (e) { /* ignore */ } await sb.auth.signOut(); location.reload(); },
       changePassword: async function (pass) { var r = await sb.auth.updateUser({ password: pass }); if (r.error) throw mapError(r.error); },
       /* Command Authority set-up: write many records at once. */
@@ -246,12 +255,17 @@
       listMembers: async function () { var r = await sb.from('members').select('*').order('created_at'); if (r.error) throw mapError(r.error); return r.data; },
       setRole: async function (uid, role, tools) { var r = await sb.from('members').update({ role: role, mod_tools: tools || [] }).eq('user_id', uid); if (r.error) throw mapError(r.error); },
       setModTools: async function (uid, tools) { var r = await sb.from('members').update({ mod_tools: tools }).eq('user_id', uid); if (r.error) throw mapError(r.error); },
+      /* Administrator: roles. */
+      listRoles: async function () { var r = await sb.from('roles').select('*').order('created_at'); if (r.error) throw mapError(r.error); return r.data; },
+      saveRole: async function (row) { var r = await sb.from('roles').upsert(row, { onConflict: 'id' }); if (r.error) throw mapError(r.error); },
+      deleteRole: async function (id) { var r = await sb.from('roles').delete().eq('id', id); if (r.error) throw mapError(r.error); },
+      setRoles: async function (uid, ids) { var r = await sb.from('members').update({ role_ids: ids }).eq('user_id', uid); if (r.error) throw mapError(r.error); },
       resetPassword: async function (uid, pass) { var r = await sb.rpc('admin_reset_password', { p_user: uid, p_password: pass }); if (r.error) throw mapError(r.error); },
       inviteRequired: async function () { var r = await sb.rpc('invite_required'); if (r.error) throw mapError(r.error); return r.data === true; },
       setInviteCode: async function (code) { var r = await sb.rpc('admin_set_invite_code', { p_code: code || null }); if (r.error) throw mapError(r.error); },
       deleteAccount: async function (uid) { var r = await sb.rpc('admin_delete_account', { p_user: uid }); if (r.error) throw mapError(r.error); }
     };
-    var gm = role === 'owner' || role === 'mod';
+    var gm = role === 'owner' || command;
     /* Applications in progress, for Command Authority's Applications page (the database only lets them read these). */
     var drafts = {
       list: async function () {

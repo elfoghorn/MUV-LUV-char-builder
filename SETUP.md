@@ -99,7 +99,7 @@ Use a **private/incognito window** for the second account.
 
 **Your Accounts panel** (System Administration → Accounts, Administrator only):
 - **Forgotten passwords:** click **Reset password**. A temporary password is shown once; send it to the player privately. It signs them out everywhere, and they can choose their own from their menu (**Change password**).
-- **Making another GM:** change their role to **Command Authority**. It applies at their next sign-in.
+- **Roles:** tick the roles each account holds (see **Roles** below). It applies at their next sign-in.
 - **Removing someone:** **Delete account** removes their sign-in entirely. Their characters stay in the campaign until you archive them.
 
 **Want sign-ups closed to strangers?** Supabase → **Authentication → Sign In / Providers** → switch off **Allow new users to sign up**. Then create each player's account yourself under **Authentication → Users → Add user → Create new user**:
@@ -110,6 +110,22 @@ Use a **private/incognito window** for the second account.
 Tell them their username and temporary password.
 
 ---
+
+## Roles
+
+Roles let you hand parts of Command Authority to other accounts. Set them up under **System Administration → Roles**, then tick them on each account under **Accounts**. Changes apply at each holder's next sign-in.
+
+- **Each role lists Command Authority pages**, each one **Hidden**, **Can see** (read only: the page opens but nothing on it can be saved) or **Can use**. *All can use*, *All view only* and *None* set a whole group at once.
+- **A player role** keeps the holder a player, with their eishi and screens as normal. The pages it grants appear in an extra section of their menu (for example *Operations role*) and open in their Command Authority form. They can't change campaign-wide settings (combat rules, Discord channels, the campaign date), read GM notes or see other pages.
+- **A command role** opens the Command Authority side for the holder, as Moderators had, limited to the pages it grants.
+- **Built-in roles:** *Moderator* (command, every page) and *Operations* (player role: Operations Record, Combat, Combat Console, Evaluation and Training, Global Situation). You can edit both; they can't be deleted.
+- Rules and Balancing, Stat Tuning, Artwork and BETA Fronts, Audit Records and System Administration always stay with you.
+- **Upgrading:** the roles migration turns every Moderator into a player account holding a command role with the same pages as their old tool groups, so nobody gains or loses access.
+- **Discord:** a player role that can use an Operations page can post through the Discord relay (for example rounds from the Combat Console).
+
+## Armament Catalogue
+
+*Armament Catalogue* shows weapons and equipment by category: tap a chip (Primary, Heavy, Melee, Propulsion…) to narrow the list. **Fitting for** at the top picks a machine (a player's own TSF by default); every card then says which of its mounts take the item, or why not, and **Only what fits** hides the rest. Select a card for the quick look beside the list (on a phone it opens the item's record), pin up to three items and **Compare side by side** to see the best value in each row. **Ammunition** is flavour only for now: the quick look shows the rounds a weapon fires (from the item's *Ammunition* line in Equipment Management, or the calibres in its description) but they change no rolls or stock.
 
 ## Opening exports in Google Docs
 
@@ -138,7 +154,7 @@ Discord doesn't accept posts straight from a web page, so the site uses a small 
 
 If the post shows the role highlighted but nobody gets a notification, open **Server Settings → Roles → that role** and switch on **Allow anyone to @mention this role**: Discord may not let webhooks ping a role without it. If the post shows **@deleted-role**, the ID doesn't belong to a role on the server the webhook posts to.
 
-**Combat Console.** *Operations → Combat Console* is Command Authority's dice table for training and operations. Start a session (or open one from a mission's window), add the eishi, set the situation, then roll checks, attacks and damage, BETA attacks, initiative or free dice (such as `3d6+2`) for everyone at once. Each round can be copied as an image and pasted into Discord, downloaded as a PNG, or copied as text that @mentions the eishi; **Post to Discord** is there too, but it's optional. The **Manoeuvre** tab rolls layered runs (formation flying, difficult terrain, evasion, tricks and stunts) stage by stage, with terrain, weather, speed, spacing and machine damage all counting; failures damage the machine and can collide with a wingmate. Edit the built-in manoeuvres or add your own from its **Library**. Rolls are a simulation: they never change TSF, personnel or mission records. Only Command Authority, and Moderators with the *Running sessions* tools, can see or use it. Discord sends a notification to at most 10 mentioned eishi per post.
+**Combat Console.** *Operations → Combat Console* is Command Authority's dice table for training and operations. Start a session (or open one from a mission's window), add the eishi, set the situation, then roll checks, attacks and damage, BETA attacks, initiative or free dice (such as `3d6+2`) for everyone at once. Each round can be copied as an image and pasted into Discord, downloaded as a PNG, or copied as text that @mentions the eishi; **Post to Discord** is there too, but it's optional. The **Manoeuvre** tab rolls layered runs (formation flying, difficult terrain, evasion, tricks and stunts) stage by stage, with terrain, weather, speed, spacing and machine damage all counting; failures damage the machine and can collide with a wingmate. Edit the built-in manoeuvres or add your own from its **Library**. Rolls are a simulation: they never change TSF, personnel or mission records. Only Command Authority, and accounts whose role grants the Combat Console, can see or use it. Discord sends a notification to at most 10 mentioned eishi per post.
 
 **Exercises.** An exercise (Exercise FIRST LIGHT, say) is a file you load with *System Administration → Restore from backup*. It adds the mission, a set of graded manoeuvres and a console session. With the Manoeuvre tab open, the roster shows each eishi's **Route** and **Risk** (Safe, Measured, Aggressive, or Missed the window), plus their **Element** for two-ship stages. Each roll is graded Excellent, Satisfactory, Marginal or Sim-kill, with XP. The **results** panel shows every stage, the roleplay bonuses and the overall grade. It can be copied as an image or posted to Discord, and **Award XP** adds each eishi's total to their record once.
 
@@ -208,7 +224,8 @@ UNTSF-COMM collects **no personal data**:
 - Only Command Authority can change the catalogue, rules, settings, map, units and command structure.
 - **GM notes** are visible to Command Authority only.
 - Each person's **draft application** and private settings are theirs alone.
-- Only the Administrator changes roles, and nobody can promote themselves.
+- Only the Administrator creates roles and changes who holds them, and nobody can promote themselves.
+- A role's pages are enforced too: Combat Console sessions are readable only with *Can see* or *Can use* and writable only with *Can use*; the catalogue, units and command structure need *Can use* on their pages; campaign settings and GM notes need a command role.
 - Images: members upload; only the uploader or Command Authority can delete.
 - With the invite code on, new accounts need the current code. It's stored only as a one-way hash, in a part of the database the site can't read.
 
