@@ -127,6 +127,18 @@ Roles let you hand parts of Command Authority to other accounts. Set them up und
 
 *Armament Catalogue* shows weapons and equipment by category: tap a chip (Primary, Heavy, Melee, Propulsion…) to narrow the list. **Fitting for** at the top picks a machine (a player's own TSF by default); every card then says which of its mounts take the item, or why not, and **Only what fits** hides the rest. Select a card for the quick look beside the list (on a phone it opens the item's record), pin up to three items and **Compare side by side** to see the best value in each row. **Ammunition** is flavour only for now: the quick look shows the rounds a weapon fires (from the item's *Ammunition* line in Equipment Management, or the calibres in its description) but they change no rolls or stock.
 
+## Configuration Workshop
+
+The workshop opens as a **loadout screen**. On the left are the machine's eishi (level, experience and points to spend) and its stats. In the middle is the machine with a slot for every mount, plus propulsion and airframe parts and upgrades. On the right is the armoury for the chosen slot.
+
+- **Choose a slot**, then filter the armoury by **Rifles, Missiles, Melee** and the rest.
+- **Pick an item** to compare it with what's fitted. The stats on the left show the change in green or red *before* anything is fitted.
+- **Fit**, **Remove**, **Save draft** and **Submit** work as before, including approvals, armoury stock, refit requests for Command Authority mounts and the version history.
+- A changed slot gets an amber dot.
+- The number in a weapon slot's corner is its magazine. Ammunition text is flavour only.
+- **List view** (top right) switches back to the previous layout.
+- Machines without their own artwork show the built-in pixel TSF. Items without an uploaded image use built-in pixel icons; an uploaded image always replaces them.
+
 ## Opening exports in Google Docs
 
 **Export as Word** on a character sheet makes a `.docx` file, which Google Docs opens directly. To turn exports into Google Docs automatically, each player does this once in Google Drive: **Settings (the cog) → General → Convert uploads → Convert uploaded files to Google Docs editor format**. After that, dragging an exported `.docx` into Drive makes it an editable Google Doc. Without the setting, open the file in Drive and choose **File → Save as Google Docs**. CSV exports convert to Google Sheets the same way.
