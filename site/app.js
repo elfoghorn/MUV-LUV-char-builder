@@ -6292,14 +6292,14 @@ function resolvePanel(e, p) {
   const usable = usableWeapons(u, e.range), w = usable.find(x => x.id === st.weapon) || usable[0];
   if (!w) return `<div class="resolve"><p class="small warn-text">No usable weapon at ${esc(e.range)} range.</p><button class="btn" data-act="rp-resolve" data-id="${p.id}" data-miss="1">Record as no effect</button></div>`;
   const pv = attackPreview(e, u, w, st.target), rolls = String(st.rolls).split(/[ ,]+/).map(Number).filter(n => n >= 1 && n <= 100);
-  const hits = rolls.filter(x => x <= pv.chance).length, per = st.per != null && st.per !== '' ? Number(st.per) : pv.per;
+  const hits = rolls.filter(x => x >= needOf(pv.chance)).length, per = st.per != null && st.per !== '' ? Number(st.per) : pv.per;
   const sim = { type: pv.g.type, count: pv.g.count, damage: pv.g.damage, strip: pv.g.strip }, simKills = CombatEngine.applyHits(sim, hits, per, w, R, { blast: pv.blast });
   if (w.round && w.round.noDamage) return `<div class="resolve"><p class="small"><b>${esc(w.name)}</b>: ${esc(roundLine(w.round))}</p>
     <label class="field">Note (optional)${txt('rs-n-' + key, 'ui/res/' + key + '/note', st.note, 'Anything the GM adds')}</label>
     <div class="btn-row"><button class="btn primary" data-act="rp-resolve" data-id="${p.id}">Fire ${esc(w.round.short)}</button><button class="btn ghost" data-act="rp-resolve" data-id="${p.id}" data-miss="1">No effect</button></div></div>`;
   return `<div class="resolve"><div class="row-edit"><label class="field">Weapon<select id="rs-w-${key}" data-bind="ui/res/${key}/weapon" data-rerender="1">${usable.map(x => `<option value="${x.id}" ${x.id === w.id ? 'selected' : ''}>${esc(x.name)}${x.ammo != null ? ' (' + x.ammo + ')' : ''}</option>`).join('')}</select></label>
       <label class="field">Target<select id="rs-g-${key}" data-bind="ui/res/${key}/target" data-rerender="1">${e.state.enemy.filter(g => g.count > 0).map(g => `<option value="${g.key}" ${g.key === pv.g.key ? 'selected' : ''}>${esc(R.beta[g.type].label)} (${g.count})</option>`).join('')}</select></label></div>
-    <p class="small"><b>${pv.chance}% to hit</b> per shot · ${pv.shots} shot${pv.shots === 1 ? '' : 's'} · <b>${pv.per}</b> damage per hit${pv.blast ? ` + <b>${pv.blast}</b> blast to the group` : ''}<br><span class="muted">${esc(partsText(pv.parts))}</span>${w.round ? `<br><span class="muted">Round: ${esc(roundLine(w.round))}</span>` : ''}</p>
+    <p class="small"><b>${needOf(pv.chance)}+ to hit</b> per shot · ${pv.shots} shot${pv.shots === 1 ? '' : 's'} · <b>${pv.per}</b> damage per hit${pv.blast ? ` + <b>${pv.blast}</b> blast to the group` : ''}<br><span class="muted">${esc(partsText(pv.parts))}</span>${w.round ? `<br><span class="muted">Round: ${esc(roundLine(w.round))}</span>` : ''}</p>
     <div class="row-edit"><label class="field">Rolls (d100)${txt('rs-r-' + key, 'ui/res/' + key + '/rolls', st.rolls, 'e.g. 34, 71, 12')}</label><button class="btn" data-act="rp-roll" data-id="${key}" data-n="${pv.shots}">Roll ${pv.shots}</button>
       <label class="field">Damage per hit${num('rs-d-' + key, 'ui/res/' + key + '/per', per)}</label><label class="field">Kills${num('rs-k-' + key, 'ui/res/' + key + '/kills', st.kills != null && st.kills !== '' ? st.kills : simKills)}</label></div>
     ${rolls.length ? `<p class="small">${hits} hit${hits === 1 ? '' : 's'} × ${per}${pv.blast ? ` (+${pv.blast} blast)` : ''} = <b>${hits * (per + (pv.blast || 0))}</b> damage → ${simKills} ${esc(R.beta[pv.g.type].label)} destroyed${w.round && w.round.carry < 1 ? ` <span class="muted">(${Math.round(w.round.carry * 100)}% of overkill carries)</span>` : ''}</p>` : '<p class="small muted">Roll, or type the dice your pilot rolled.</p>'}
@@ -6318,13 +6318,13 @@ ACTIONS['rp-resolve'] = d => {
       summary = `${u.name} fires ${w.name}: ${effect}.${st.note ? ' ' + st.note : ''}`;
       e.resolutions[d.id] = { type: 'attack', weapon: w.id, effect, summary, at: nowIso() };
     } else {
-    const rolls = String(st.rolls).split(/[ ,]+/).map(Number).filter(n => n >= 1 && n <= 100), hits = rolls.filter(x => x <= pv.chance).length;
+    const rolls = String(st.rolls).split(/[ ,]+/).map(Number).filter(n => n >= 1 && n <= 100), hits = rolls.filter(x => x >= needOf(pv.chance)).length;
     const per = st.per != null && st.per !== '' ? Number(st.per) : pv.per, g = e.state.enemy.find(x => x.key === pv.g.key);
     let kills = CombatEngine.applyHits(g, hits, per, w, R, { blast: pv.blast });
     if (st.kills != null && st.kills !== '' && Number(st.kills) !== kills) { const diff = Number(st.kills) - kills; g.count = Math.max(0, g.count - diff); kills = Number(st.kills); }
     const uw = u.weapons.find(x => x.id === w.id); if (uw && uw.ammo != null && uw.range !== 'melee') uw.ammo -= 1;
     u.kills += kills;
-    summary = `${u.name} → ${R.beta[g.type].label} with ${w.name}: rolls ${rolls.join(', ')} vs ${pv.chance}% · ${hits} hit${hits === 1 ? '' : 's'} × ${per} damage${pv.blast && hits ? ` + ${pv.blast} blast each` : ''} · ${kills} destroyed (${g.count} remain).${st.note ? ' ' + st.note : ''}`;
+    summary = `${u.name} → ${R.beta[g.type].label} with ${w.name}: rolls ${rolls.join(', ')} needing ${needOf(pv.chance)}+ · ${hits} hit${hits === 1 ? '' : 's'} × ${per} damage${pv.blast && hits ? ` + ${pv.blast} blast each` : ''} · ${kills} destroyed (${g.count} remain).${st.note ? ' ' + st.note : ''}`;
     e.resolutions[d.id] = { type: 'attack', weapon: w.id, target: g.key, chance: pv.chance, parts: pv.parts, rolls, hits, per, kills, summary, at: nowIso() };
     }
   } else {
@@ -6339,18 +6339,21 @@ ACTIONS['rp-resolve'] = d => {
   run(async () => { await Data.put('engagements', S.ui.engId, e); delete S.ui.res[d.id]; }, null);
 };
 
+/* Meets it, beats it: a number of N plus a d100 succeeds at 100 or more, so the d100 needs 100 − N or higher (73 needs 27+). */
+function needOf(n) { return 100 - n; }
+
 /* ---------------------------------------------------------------- Command Authority: BETA attacks and narration */
 function betaComposer(e) {
   const R = combatRules(), f = S.ui.form.beta || (S.ui.form.beta = { group: '', target: '', roll: '', code: '', dmg: '', text: '' });
   const alive = e.state.enemy.filter(g => g.count > 0), targets = e.state.friendly.filter(u => u.status === 'active');
   if (!alive.length || !targets.length) return '';
   const g = alive.find(x => x.key === f.group) || alive[0], u = targets.find(x => x.tsfId === f.target) || targets[0], mods = CombatEngine.conditionMods(R, e.conditions);
-  const bc = CombatEngine.betaChance(g.type, tacticalUnit(e, u), e.range, mods, R), roll = Number(f.roll), hit = roll >= 1 && roll <= bc.chance;
+  const bc = CombatEngine.betaChance(g.type, tacticalUnit(e, u), e.range, mods, R), roll = Number(f.roll), hit = roll >= 1 && roll >= needOf(bc.chance);
   const dmg = f.dmg !== '' && f.dmg != null ? Number(f.dmg) : CombatEngine.betaDamage(g.type, u, R), code = f.code || '';
   return `<div class="beta-compose"><h3>BETA attack</h3><div class="row-edit"><label class="field">Attacker<select id="ba-g" data-bind="ui/form/beta/group" data-rerender="1">${alive.map(x => `<option value="${x.key}" ${x.key === g.key ? 'selected' : ''}>${esc(R.beta[x.type].label)}</option>`).join('')}</select></label>
       <label class="field">Target<select id="ba-t" data-bind="ui/form/beta/target" data-rerender="1">${targets.map(x => `<option value="${x.tsfId}" ${x.tsfId === u.tsfId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label></div>
     ${bc.decoyed ? '<p class="small warn-text">Laser classes are firing at the AL salvo this turn.</p>' : !bc.canFire ? '<p class="small warn-text">Laser class cannot fire in these conditions.</p>' : !bc.inReach ? `<p class="small warn-text">Out of reach at ${esc(e.range)} range.</p>` : ''}
-    <p class="small"><b>${bc.chance}% to hit</b> <span class="muted">(${esc(partsText(bc.parts))})</span></p>
+    <p class="small"><b>Hits on ${needOf(bc.chance)}+</b> <span class="muted">(${esc(partsText(bc.parts))})</span></p>
     <div class="row-edit"><label class="field">Roll${num('ba-r', 'ui/form/beta/roll', f.roll)}</label><button class="btn" data-act="beta-roll">Roll</button>
       ${hit ? `<label class="field">Component<select id="ba-c" data-bind="ui/form/beta/code" data-rerender="1"><option value="">Choose…</option>${Object.keys(u.labels).map(k => `<option value="${k}" ${code === k ? 'selected' : ''}>${esc(u.labels[k])} (${u.components[k] == null ? 100 : u.components[k]}%)</option>`).join('')}</select></label>
         <button class="btn" data-act="beta-loc">Roll location</button><label class="field">Damage${num('ba-d', 'ui/form/beta/dmg', dmg)}</label>` : ''}</div>
@@ -6367,8 +6370,8 @@ ACTIONS['beta-loc'] = () => {
 ACTIONS['beta-confirm'] = () => {
   const e = clone(S.store.engagements[S.ui.engId]), f = S.ui.form.beta, R = combatRules(), alive = e.state.enemy.filter(g => g.count > 0);
   const g = alive.find(x => x.key === f.group) || alive[0], u = e.state.friendly.filter(x => x.status === 'active').find(x => x.tsfId === f.target) || e.state.friendly.find(x => x.status === 'active');
-  const bc = CombatEngine.betaChance(g.type, tacticalUnit(e, u), e.range, CombatEngine.conditionMods(R, e.conditions), R), roll = Number(f.roll), hit = roll <= bc.chance;
-  let result = `${R.beta[g.type].label} → ${u.name}: rolled ${roll} vs ${bc.chance}% · ${hit ? 'hit' : 'miss'}`;
+  const bc = CombatEngine.betaChance(g.type, tacticalUnit(e, u), e.range, CombatEngine.conditionMods(R, e.conditions), R), roll = Number(f.roll), hit = roll >= needOf(bc.chance);
+  let result = `${R.beta[g.type].label} → ${u.name}: rolled ${roll}, hits on ${needOf(bc.chance)}+ · ${hit ? 'hit' : 'miss'}`;
   if (hit) {
     const dmg = f.dmg !== '' && f.dmg != null ? Number(f.dmg) : CombatEngine.betaDamage(g.type, u, R), before = u.components[f.code] == null ? 100 : u.components[f.code], after = Math.max(0, before - dmg);
     u.components[f.code] = after; u.hits.push({ code: f.code, before, after, type: R.beta[g.type].laser ? 'laser' : R.beta[g.type].reach === 'melee' ? 'impact' : 'kinetic', by: g.type, turn: e.turn });
@@ -13318,7 +13321,7 @@ const CON_WEAR = { manoeuvre: ['legs', 'jump'], handling: ['legs', 'jump', 'arms
   handling_awareness: ['legs', 'jump', 'head'], mobility_handling: ['legs', 'jump', 'arms'], formation_awareness: ['jump', 'head'], mobility_awareness: ['legs', 'jump', 'head'],
   close_handling: ['arms', 'legs'], close_awareness: ['arms', 'head'], formation_close: ['jump', 'arms'] };
 const conStage = (name, skill, diff, roll) => (roll ? { name, skill, diff, roll } : { name, skill, diff });
-/* The name of a stage's roll as players see it: the stage's "roll" if the manoeuvre gives one, else the skill's check. Always a d100, roll under. */
+/* The name of a stage's roll as players see it: the stage's "roll" if the manoeuvre gives one, else the skill's check. Always a d100, meets it beats it. */
 const conRollName = st => String((st && st.roll) || '').trim() || `${conSkillName(st && st.skill)} check`;
 const CON_MAN_BUILTIN = [
   { id: 'm-tight', cat: 'formation', name: 'Tight formation transit', desc: 'Holding a slot close on the lead through a hard turn.', env: true, formation: true, collide: true,
@@ -13464,9 +13467,9 @@ function conCheck(e, u, opt, mods) {
   if (e.mod) parts.push(['Eishi modifier', e.mod]);
   if (opt.mod) parts.push(['GM modifier', opt.mod]);
   if (e.rp) parts.push(['RP bonus', e.rp]);
-  const target = conClamp(parts.reduce((s, x) => s + x[1], 0), 5, 95), roll = conPlayer(100), margin = target - roll;
-  const outcome = roll <= 5 ? 'crit' : roll >= 96 ? 'fumble' : roll <= target ? 'pass' : 'fail';
-  return { roll: `${roll} vs ${target}`, outcome, note: `${margin >= 0 ? 'by' : 'short by'} ${Math.abs(margin)}`, value: margin, parts, label };
+  const target = conClamp(parts.reduce((s, x) => s + x[1], 0), 5, 95), need = needOf(target), roll = conPlayer(100), margin = roll - need;
+  const outcome = roll >= 96 ? 'crit' : roll <= 5 ? 'fumble' : roll >= need ? 'pass' : 'fail';
+  return { roll: `${roll} vs ${need}+`, chance: target, need, outcome, note: `${margin >= 0 ? 'by' : 'short by'} ${Math.abs(margin)}`, value: margin, parts, label };
 }
 function conWeapon(u, opt, R, mods, g) {
   const ok = u.weapons.filter(w => !(w.hp && u.components[w.hp] === 0) && (w.range === 'melee' ? CombatEngine.RANGES.indexOf(opt.range) <= 1 : true));
@@ -13486,8 +13489,8 @@ function conAttack(e, u, opt, mods, R) {
   if (w.round && w.round.noDamage) return { roll: '–', outcome: 'pass', weapon: w.name, hits: 0, shots: 0, dmg: 0, value: 0, note: `${w.name}: ${roundLine(w.round)}. Set the conditions to match.`, parts };
   const chance = conClamp(hc.chance + (e.mod || 0) + (opt.mod || 0) + (e.rp || 0), 5, 95), shots = w.range === 'melee' ? 1 : (w.fireRate || 1), per = CombatEngine.damagePerHit(u, w, opt.enemy, R);
   const blast = CombatEngine.blastPerHit(u, w, opt.enemy, R, mods);
-  const rolls = Array.from({ length: shots }, () => conPlayer(100)), hits = rolls.filter(r => r <= chance).length, dmg = hits * (per + blast), kills = CombatEngine.applyHits({ type: opt.enemy, count: 99, damage: 0 }, hits, per, w, R, { blast });
-  return { roll: `${rolls.join(', ')} vs ${chance}`, outcome: hits ? 'hit' : 'miss', weapon: w.name, hits, shots, dmg, value: dmg,
+  const rolls = Array.from({ length: shots }, () => conPlayer(100)), hits = rolls.filter(r => r >= needOf(chance)).length, dmg = hits * (per + blast), kills = CombatEngine.applyHits({ type: opt.enemy, count: 99, damage: 0 }, hits, per, w, R, { blast });
+  return { roll: `${rolls.join(', ')} vs ${needOf(chance)}+`, chance, need: needOf(chance), outcome: hits ? 'hit' : 'miss', weapon: w.name, hits, shots, dmg, value: dmg,
     note: hits ? `${w.name}: ${hits}/${shots} for ${dmg} damage${kills ? ` (${plural(kills, t.label.replace(/ class$/, '') + ' kill')})` : ''}` : `${w.name}: 0/${shots}`, parts };
 }
 function conDefence(e, u, opt, mods, R) {
@@ -13498,12 +13501,12 @@ function conDefence(e, u, opt, mods, R) {
   if (!bc.canFire) return { roll: '–', outcome: 'na', note: 'Lasers can’t fire here', parts: bc.parts };
   const parts = bc.parts.slice(); if (e.mod) parts.push(['Eishi modifier', -e.mod]); if (opt.mod) parts.push(['GM modifier', -opt.mod]); if (e.rp) parts.push(['RP bonus', -e.rp]);
   const chance = conClamp(bc.chance - (e.mod || 0) - (opt.mod || 0) - (e.rp || 0), 5, 95), roll = conPlayer(100);
-  if (roll > chance) return { roll: `${roll} vs ${chance}`, outcome: 'evaded', note: `${t.label} misses`, parts };
-  if (u.noMachine) return { roll: `${roll} vs ${chance}`, outcome: 'struck', note: `${t.label} hits`, parts };
+  if (roll >= chance) return { roll: `${roll} vs ${chance}+`, outcome: 'evaded', note: `${t.label} misses`, parts };
+  if (u.noMachine) return { roll: `${roll} vs ${chance}+`, outcome: 'struck', note: `${t.label} hits`, parts };
   const code = CombatEngine.pickComponent(u, opt.enemy, R, conRandom), dmg = CombatEngine.betaDamage(opt.enemy, u, R);
   const before = u.components[code] == null ? 100 : u.components[code], after = Math.max(0, before - dmg), where = u.labels[code] || code;
   e.comps = Object.assign({}, e.comps, { [code]: after });
-  const res = { roll: `${roll} vs ${chance}`, outcome: 'struck', note: `${where} ${before}% → ${after}%`, parts, dmg, value: dmg };
+  const res = { roll: `${roll} vs ${chance}+`, outcome: 'struck', note: `${where} ${before}% → ${after}%`, parts, dmg, value: dmg };
   if (code === 'S_TORSO' && after === 0) {
     const ej = CombatEngine.ejectionChance(u), er = conD100();
     e.status = 'down'; e.pilotOutcome = er <= ej ? 'ejected' : 'kia';
@@ -13587,10 +13590,10 @@ function conManoeuvre(e, u, opt, mods, R, ctx) {
     if (wear) ps.push(wear);
     if (s.diff) ps.push([conDiffName(s.diff), s.diff]);
     if (carry) ps.push([carry > 0 ? 'Momentum from a flawless stage' : 'Recovering from a scrape', carry]);
-    const all = ps.concat(common), target = conClamp(all.reduce((t, x) => t + x[1], 0), 5, 95), roll = conPlayer(100), margin = target - roll;
-    const grade = roll <= 5 ? 'flawless' : roll >= 96 ? 'crash' : margin >= 20 ? 'clean' : margin >= 0 ? 'made' : margin >= -10 ? 'scrape' : 'fail';
-    stages.push({ name: s.name, roll, target, grade });
-    why.push(`${n > 1 ? `Stage ${i + 1}, ` : ''}${s.name} (${conRollName(s)}): ${partsText(all)} = ${target}. Rolled ${roll}: ${CON_GRADE[grade]}.`);
+    const all = ps.concat(common), target = conClamp(all.reduce((t, x) => t + x[1], 0), 5, 95), need = needOf(target), roll = conPlayer(100), margin = roll - need;
+    const grade = roll >= 96 ? 'flawless' : roll <= 5 ? 'crash' : margin >= 20 ? 'clean' : margin >= 0 ? 'made' : margin >= -10 ? 'scrape' : 'fail';
+    stages.push({ name: s.name, roll, target, need, grade });
+    why.push(`${n > 1 ? `Stage ${i + 1}, ` : ''}${s.name} (${conRollName(s)}): ${partsText(all)} = ${target}, so ${need}+ to pass (${target} + ${need} = 100). Rolled ${roll}: ${CON_GRADE[grade]}.`);
     carry = grade === 'flawless' ? 10 : grade === 'scrape' ? -10 : 0;
     if (grade === 'fail' || grade === 'crash') break;
   }
@@ -13609,7 +13612,7 @@ function conManoeuvre(e, u, opt, mods, R, ctx) {
   const scrapes = stages.filter(s => s.grade === 'scrape').length, lost = hurts.some(h => h.down);
   const dmgText = hurts.length ? ': ' + hurts.map(h => h.text).join('; ') : '';
   const where = n > 1 ? ` at stage ${stages.length} of ${n} (${last.name})` : '';
-  const roll = stages.map(s => `${s.roll}/${s.target}`).join(' · ');
+  const roll = stages.map(s => `${s.roll}/${s.need}+`).join(' · ');
   if (m.graded) {
     let g = !done ? 'simkill' : CON_EXBYPT[Math.min(...stages.map(s => ({ flawless: 3, clean: 3, made: 2, scrape: 1 })[s.grade]))];
     const steps = [];
@@ -13693,7 +13696,7 @@ function conNeeds(doc, f) {
   const R = combatRules(), c = doc.conditions || {}, mods = CombatEngine.conditionMods(R, c), out = {};
   const opt = Object.assign({}, f, { range: c.range || 'medium', enemy: c.enemy || 'soldier', mod: Number(f.mod) || 0 });
   const mv = f.type === 'man' ? conManGet(f.man) : null, ctx = { cond: c, bumps: {}, hit: new Set(), partner: () => null, elementMate: () => null };
-  const vs = r => { const m = String(r.roll || '').match(/vs (\d+)/); return m ? Number(m[1]) : null; };
+  const vs = r => { const m = String(r.roll || '').match(/vs (\d+)\+/); return m ? Number(m[1]) : null; };
   doc.roster.forEach(e0 => {
     if (!e0.on || e0.status === 'down' || !get('pilots', e0.pid)) return;
     const e = clone(e0), u = conUnit(e), saved = CON_Q; e.rp = Number(conEntry_(e0).rp) || 0;
@@ -13701,21 +13704,21 @@ function conNeeds(doc, f) {
     try {
       if (f.type === 'man') {
         if (!mv) return set([], 'No manoeuvre', 0);
-        CON_Q = { list: Array(12).fill(6), calls: 0, used: 0 };
+        CON_Q = { list: Array(12).fill(95), calls: 0, used: 0 };
         const r = conManoeuvre(e, u, opt, mods, R, ctx);
         if (!r.stages || !r.stages.length) return set([], r.note || 'No roll', 0);
-        const list = mv.stages.map((st, i) => ({ label: `Stage ${i + 1}`, roll: conRollName(st), dice: 'd100', need: r.stages[i] ? r.stages[i].target : null }));
-        return set(list, list.map((x, i) => `S${i + 1} ≤${x.need == null ? '?' : x.need}`).join(' · '), list.length);
+        const list = mv.stages.map((st, i) => ({ label: `Stage ${i + 1}`, roll: conRollName(st), dice: 'd100', need: r.stages[i] ? r.stages[i].need : null, chance: r.stages[i] ? r.stages[i].target : null }));
+        return set(list, list.map((x, i) => `S${i + 1} ${x.need == null ? '?' : x.need}+`).join(' · '), list.length);
       }
-      if (f.type === 'check') { CON_Q = { list: [6], calls: 0, used: 0 }; const r = conCheck(e, u, opt, mods), n = vs(r);
-        return set([{ label: r.label + ' check', roll: r.label + ' check', dice: 'd100', need: n }], `d100 ≤${n}`, 1); }
-      if (f.type === 'attack') { CON_Q = { list: Array(40).fill(6), calls: 0, used: 0 }; const r = conAttack(e, u, opt, mods, R);
+      if (f.type === 'check') { CON_Q = { list: [95], calls: 0, used: 0 }; const r = conCheck(e, u, opt, mods), n = vs(r);
+        return set([{ label: r.label + ' check', roll: r.label + ' check', dice: 'd100', need: n }], `d100 ${n}+`, 1); }
+      if (f.type === 'attack') { CON_Q = { list: Array(40).fill(95), calls: 0, used: 0 }; const r = conAttack(e, u, opt, mods, R);
         if (r.outcome === 'na') return set([], r.note, 0);
         if (!r.shots) return set([], `No roll: ${r.weapon}`, 0);
-        const n = vs(r); return set([{ label: r.weapon, roll: `${r.weapon}, ${plural(r.shots, 'shot')}`, dice: `${r.shots} × d100`, need: n }], `${r.shots} × d100 ≤${n}`, r.shots); }
+        const n = vs(r); return set([{ label: r.weapon, roll: `${r.weapon}, ${plural(r.shots, 'shot')}`, dice: `${r.shots} × d100`, need: n }], `${r.shots} × d100 ${n}+`, r.shots); }
       if (f.type === 'defence') { CON_Q = { list: [100], calls: 0, used: 0 }; const r = conDefence(e, u, opt, mods, R);
         if (r.outcome === 'na') return set([], r.note, 0);
-        const n = vs(r); return set([{ label: 'Evasion', roll: 'Evasion (the BETA’s roll)', dice: 'd100', need: n, over: true }], `d100: hit on ≤${n}`, 1); }
+        const n = vs(r); return set([{ label: 'Evasion', roll: 'Evasion', dice: 'd100', need: n }], `d100 ${n}+ to evade`, 1); }
       if (f.type === 'initiative') { CON_Q = { list: [1], calls: 0, used: 0 }; const r = conInitiative(e, u, opt), b = String(r.roll).replace(/^d20 1 /, '');
         return set([{ label: 'Initiative', roll: 'Initiative', dice: 'd20', add: b }], `d20 ${b}`, 1); }
       const m = String(f.dice || '').match(CON_DICE), add = (e.mod || 0) + (e.rp || 0);
@@ -13729,11 +13732,11 @@ function conRollCallText(doc, f, withMentions) {
   const R = combatRules(), c = doc.conditions || {}, needs = conNeeds(doc, f), mv = f.type === 'man' ? conManGet(f.man) : null;
   const lines = [`**${doc.name} · Roll call: ${conWhat(f, R, c)}**`, `-# ${conSituation(doc, mv && mv.ground)}`];
   if (mv) lines.push(...mv.stages.map((st, i) => `-# Stage ${i + 1} · ${st.name}: ${conRollName(st)}, d100${st.diff ? ` (${/\d/.test(conDiffName(st.diff)) ? conDiffName(st.diff).toLowerCase() : `${conDiffName(st.diff).toLowerCase()} ${conSigned(st.diff)}`})` : ''}`));
-  lines.push(f.type === 'defence' ? '-# The BETA rolls against you: you want to roll high.' : f.type === 'initiative' || f.type === 'dice' ? '-# Roll and add the number shown; highest goes first.' : '-# Roll a d100: equal to or under the number to pass.');
+  lines.push(f.type === 'defence' ? '-# Roll a d100: the number shown or higher evades.' : f.type === 'initiative' || f.type === 'dice' ? '-# Roll and add the number shown; highest goes first.' : '-# Roll a d100: the number shown or higher passes (meets it, beats it). 96–100 is the best result, 1–5 the worst.');
   doc.roster.forEach(e => {
     const n = needs[e.pid]; if (!n) return; const p = get('pilots', e.pid), at = withMentions && conMention(p) ? `<@${conMention(p)}> ` : '';
-    const what = !n.list.length ? n.short : f.type === 'man' ? n.list.map((x, i) => `S${i + 1} ${x.roll} ≤ **${x.need == null ? '?' : x.need}**`).join(' · ')
-      : f.type === 'defence' ? `d100, the BETA hits on ≤ **${n.list[0].need}**` : f.type === 'initiative' ? `d20 **${n.list[0].add}**` : f.type === 'dice' ? `**${n.short}**` : `${n.list[0].dice} ≤ **${n.list[0].need}**${f.type === 'attack' ? ` (${n.list[0].label})` : ''}`;
+    const what = !n.list.length ? n.short : f.type === 'man' ? n.list.map((x, i) => `S${i + 1} ${x.roll} **${x.need == null ? '?' : x.need}+**`).join(' · ')
+      : f.type === 'defence' ? `d100, evade on **${n.list[0].need}+**` : f.type === 'initiative' ? `d20 **${n.list[0].add}**` : f.type === 'dice' ? `**${n.short}**` : `${n.list[0].dice} **${n.list[0].need}+**${f.type === 'attack' ? ` (${n.list[0].label})` : ''}`;
     lines.push(`${at}**${conName(e)}** · ${what}`);
   });
   if (f.type === 'man') lines.push('-# A flawless stage gives +10 to the next; scraping through gives −10.');
@@ -13886,7 +13889,7 @@ function conPage(doc) {
   const machines = e => conMachines(e.pid), people = list('pilots').filter(p => p.status === 'active' && !doc.roster.some(e => e.pid === p.id)).sort((a, b) => pilotLabel(a).localeCompare(pilotLabel(b)));
   const roster = `<section class="plate"><div class="record-head"><h2>Eishi (${on.length} rolling)</h2>
       <div class="btn-row"><button class="btn ghost" data-act="con-rollcall" ${on.length ? '' : 'disabled'} title="Copy what each eishi rolls and the number they need, for Discord">${icon('dice', 14)} Copy roll call</button><button class="btn ghost" data-act="con-mentions" ${conMentions(doc).length ? '' : 'disabled'} title="Copy Discord mentions for everyone ticked">Copy mentions</button><button class="btn ghost" data-act="con-reset">Reset damage</button></div></div>
-    ${doc.roster.length ? `<div class="scroll-x"><table class="data con-roster"><thead><tr><th><span class="sr-only">Rolling</span></th><th>Eishi</th><th>Machine</th><th>Condition</th>${mvR ? '' : '<th>Discord</th>'}<th>Modifier</th><th title="Above the boxes: what this eishi rolls and the number they need (S1 ≤62 means roll 62 or under on stage 1). Own rolls: dice the eishi rolled themselves, in order (one per stage, per shot, or the d20 or dice); blank ones are rolled here. RP: a bonus for strong roleplay, added like a modifier for this roll only.">Own rolls · RP</th>${choiceHead}<th><span class="sr-only">Remove</span></th></tr></thead><tbody>
+    ${doc.roster.length ? `<div class="scroll-x"><table class="data con-roster"><thead><tr><th><span class="sr-only">Rolling</span></th><th>Eishi</th><th>Machine</th><th>Condition</th>${mvR ? '' : '<th>Discord</th>'}<th>Modifier</th><th title="Above the boxes: what this eishi rolls and the number they need (S1 38+ means roll 38 or higher on stage 1). Own rolls: dice the eishi rolled themselves, in order (one per stage, per shot, or the d20 or dice); blank ones are rolled here. RP: a bonus for strong roleplay, added like a modifier for this roll only.">Own rolls · RP</th>${choiceHead}<th><span class="sr-only">Remove</span></th></tr></thead><tbody>
       ${doc.roster.map((e, i) => { const p = get('pilots', e.pid); if (!p) return ''; const cond = conCondition(e), ms = machines(e);
         return `<tr class="${e.on ? '' : 'off'} ${e.status === 'down' ? 'down' : ''}"><td><input type="checkbox" id="cr-on-${i}" data-act="con-on" data-i="${i}" ${e.on ? 'checked' : ''} aria-label="${esc(p.callsign || p.fullName)} rolls"></td>
           <td><span class="con-who">${avatarHtml(p, 28)}<span><b>${esc(p.callsign || p.fullName)}</b><br><span class="small muted">${esc(p.fullName)}</span></span></span></td>
@@ -13894,7 +13897,7 @@ function conPage(doc) {
           <td>${e.status === 'down' ? `<span class="chip bad">${e.pilotOutcome === 'kia' ? 'KIA' : 'EJECTED'}</span>` : cond ? `<span class="small ${cond.worst.v < 40 ? 'bad-text' : cond.worst.v < 70 ? 'warn-text' : ''}">${cond.worst.v === 100 ? 'Undamaged' : `${esc(cond.worst.c.label)} ${cond.worst.v}%`}</span>` : '–'}</td>
           ${mvR ? '' : `<td>${conMention(p) ? '<span class="small ok-text">Can ping</span>' : `<span class="small muted" title="Add their Discord user ID in Personnel Administration to ping them">${p.discord ? '@' + esc(String(p.discord).replace(/^@/, '')) : 'No ID'}</span>`}</td>`}
           <td><label><span class="sr-only">Modifier for ${esc(p.callsign || p.fullName)}</span><input type="number" class="con-mod" id="cr-m-${i}" data-change="con-mod" data-i="${i}" value="${e.mod || 0}" step="5"></label></td>
-          ${(() => { const en = conEntry_(e); const nd = needs[e.pid]; return `<td class="con-entry-cell">${nd ? `<span class="con-need" title="${esc(nd.list.length ? nd.list.map(x => `${x.label}: ${x.roll}, ${x.dice}${x.need != null ? (x.over ? `, the BETA hits on ${x.need} or under` : `, ${x.need} or under`) : x.add ? ' ' + x.add : ''}`).join('\n') : nd.short)}">${esc(nd.short)}</span>` : ''}<label><span class="sr-only">Own rolls for ${esc(p.callsign || p.fullName)}</span><input type="text" inputmode="numeric" class="con-own ${en.rolls ? 'has' : ''}" id="cr-o-${i}" data-change="con-entry" data-k="rolls" data-i="${i}" value="${esc(en.rolls)}" placeholder="${esc(ownHint)}" maxlength="80" autocomplete="off"></label>
+          ${(() => { const en = conEntry_(e); const nd = needs[e.pid]; return `<td class="con-entry-cell">${nd ? `<span class="con-need" title="${esc(nd.list.length ? nd.list.map(x => `${x.label}: ${x.roll}, ${x.dice}${x.need != null ? `, ${x.need} or higher` : x.add ? ' ' + x.add : ''}`).join('\n') : nd.short)}">${esc(nd.short)}</span>` : ''}<label><span class="sr-only">Own rolls for ${esc(p.callsign || p.fullName)}</span><input type="text" inputmode="numeric" class="con-own ${en.rolls ? 'has' : ''}" id="cr-o-${i}" data-change="con-entry" data-k="rolls" data-i="${i}" value="${esc(en.rolls)}" placeholder="${esc(ownHint)}" maxlength="80" autocomplete="off"></label>
           <label class="con-rp-row"><span aria-hidden="true">RP</span><span class="sr-only">RP bonus for ${esc(p.callsign || p.fullName)}</span><input type="number" class="con-rp ${en.rp ? 'has' : ''}" id="cr-rp-${i}" data-change="con-entry" data-k="rp" data-i="${i}" value="${en.rp || ''}" placeholder="+0" step="1"></label></td>`; })()}
           ${choiceCells(e, i, p.callsign || p.fullName)}
           <td><button class="btn ghost" data-act="con-remove" data-i="${i}" aria-label="Remove ${esc(p.callsign || p.fullName)}">${icon('x', 14)}</button></td></tr>`; }).join('')}</tbody></table></div>` : '<p class="small muted">Nobody yet. Add eishi below.</p>'}
@@ -13962,10 +13965,10 @@ function conFailText(m) {
 }
 function conHelp(tab, R, c) {
   const e = R.beta[c.enemy || 'soldier'] || {};
-  return tab === 'check' ? 'A d100 against the average of the pilot’s attribute and the matching TSF statistic, plus conditions, specialisation and modifiers. 1–5 is a critical success, 96–100 a fumble.'
-    : tab === 'attack' ? `Each eishi fires their best weapon for ${c.range || 'medium'} range at ${esc(e.label || 'the BETA')}: one d100 per shot against the same hit chance as engagements, with damage per hit after armour.`
+  return tab === 'check' ? 'A d100, rolling high: the pilot’s attribute and the matching TSF statistic, averaged, plus conditions, specialisation and modifiers, give a number; the d100 plus that number must reach 100, so roll 100 minus it or higher (meets it, beats it). 96–100 is a critical success, 1–5 a fumble.'
+    : tab === 'attack' ? `Each eishi fires their best weapon for ${c.range || 'medium'} range at ${esc(e.label || 'the BETA')}: one d100 per shot, hitting on the number shown or higher (the same chance as engagements), with damage per hit after armour.`
     : tab === 'defence' ? `${esc(e.label || 'The BETA')} attacks each eishi once. A hit strikes a component and lowers its condition in this session; losing the torso means an ejection roll.`
-    : tab === 'man' ? 'Each stage is a d100 against the pilot and machine’s skill, its difficulty, terrain and weather, speed, spacing and any damage to the machine. 20 or more under is clean, a miss by 10 or less scrapes through (minor damage, −10 to the next stage), worse fails and stops the run. 1–5 is flawless (+10 to the next stage), 96–100 a crash (double damage).'
+    : tab === 'man' ? 'Each stage is a d100 against the pilot and machine’s skill, its difficulty, terrain and weather, speed, spacing and any damage to the machine. Roll the number shown or higher: 20 or more over it is clean, short by 10 or less scrapes through (minor damage, −10 to the next stage), worse fails and stops the run. 96–100 is flawless (+10 to the next stage), 1–5 a crash (double damage).'
     : tab === 'initiative' ? 'd20 plus tactical awareness ÷ 10 and modifiers, highest first.'
     : 'The same dice for everyone, highest first. Each eishi’s modifier is added.';
 }

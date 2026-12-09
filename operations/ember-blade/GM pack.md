@@ -166,7 +166,7 @@ Strap in, run start-up, check in with HEARTH, and confirm your frame, your melee
 ## Stage 1 · Blade forms
 
 **Console:** Manoeuvre → **Stage 1 · Blade forms** · Route: *By-the-book forms* (careful, +10) or *Chain the combination* (bold, −10) · Risk from their post.
-**Players roll:** Blade forms roll, d100. The console shows each eishi’s number above their Own rolls box; **Copy roll call** posts them to Discord.
+**Players roll:** Blade forms roll, d100. The console shows each eishi’s minimum roll above their Own rolls box (roll it or higher); **Copy roll call** posts them to Discord.
 Scored on close combat, TSF handling and machine handling. An average eishi on Measured has a target of about 68.
 
 ```
@@ -186,7 +186,7 @@ Scored on close combat, TSF handling and your machine's handling.
 ## Stage 2 · Tunnel clearance
 
 **Console:** Manoeuvre → **Stage 2 · Tunnel clearance** · Route: *Hold the chokepoint* (careful), *Back to back with your wingman* (standard), *Push through to the far exit* (bold) · Risk from their post.
-**Players roll:** Close-quarters roll, d100. The console shows each eishi’s number above their Own rolls box; **Copy roll call** posts them to Discord.
+**Players roll:** Close-quarters roll, d100. The console shows each eishi’s minimum roll above their Own rolls box (roll it or higher); **Copy roll call** posts them to Discord.
 Scored on close combat, tactical awareness and machine handling.
 Optional, for the kill tally: **Attack and damage** tab → Weapon: *Melee weapons* → set Opposing BETA to *Tank class* → roll. It isn't scored, but it makes a good second image ("kills in the tunnel").
 
@@ -209,7 +209,7 @@ Rifles may clear your own path in this stage only. Shots aren't scored. Scored o
 ## Stage 3 · Grappler duel
 
 **Console:** Manoeuvre → **Stage 3 · Grappler duel** · Route: *Parry and counter* (careful), *Slip inside* (standard), *Commit to the killing blow* (bold) · Risk from their post.
-**Players roll:** three d100s in order: Read the enemy roll, Closing roll, Strike roll. The console shows each eishi’s number above their Own rolls box; **Copy roll call** posts them to Discord.
+**Players roll:** three d100s in order: Read the enemy roll, Closing roll, Strike roll. The console shows each eishi’s minimum roll above their Own rolls box (roll it or higher); **Copy roll call** posts them to Discord.
 Three checks in a row: *Read the forelimbs* (tactical awareness, +15), *Get inside its reach* (manoeuvring, +5), *Strike the joint* (close combat). A flawless check gives +10 to the next; scraping through gives −10. The duel stops at the first failed check, which is a sim-kill. **Why** shows each check. The roll column reads like *21/72 · 55/74 · 34/60*.
 
 ```
@@ -230,7 +230,7 @@ Three checks in a row: tactical awareness, then mobility, then close combat.
 ## Stage 4 · Destroyer: bait and strike
 
 **Console:** Manoeuvre → **Stage 4 · Destroyer: bait and strike** · Spacing: Standard · set the **Element** column to your pairs · Route per element: *Bait wide, strike from the flank* (careful) or *Bait tight, strike as it turns* (bold) · Risk per eishi.
-**Players roll:** Coordinated strike roll, d100. The console shows each eishi’s number above their Own rolls box; **Copy roll call** posts them to Discord.
+**Players roll:** Coordinated strike roll, d100. The console shows each eishi’s minimum roll above their Own rolls box (roll it or higher); **Copy roll call** posts them to Discord.
 Scored on formation combat, close combat and machine mobility. Before the roll, one random frame in each element has its arms drop to 60% (the charge clipping it), and that pilot rolls with a penalty. +15 XP each if neither is sim-killed. Which pilot baits is roleplay; the roll is the same for both.
 
 ```
