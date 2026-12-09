@@ -15401,6 +15401,73 @@ ACTIONS['lo-classic'] = d => { S.ws.classic = d.v === '1'; render(); };
 }
 
 ;
+/* =====================================================================
+   REMOVING A TSF FROM A CHARACTER — Command Authority (the GM and the
+   Administrator, not role holders) returns a machine to depot stock.
+   It keeps its configuration, damage and service history; the pilot's
+   next machine becomes their primary; open transfer requests for it
+   close. From the All Hangars cards, the TSF technical record and the
+   Machines list on a personnel record.
+   ===================================================================== */
+const canUnassignTsf = () => !S.readOnly && !!(S.isGmReal ? S.isGmReal() : S.isGm);
+function unassignTsfButton(t, cls) {
+  const p = t && t.ownerPilotId ? get('pilots', t.ownerPilotId) : null;
+  return p && canUnassignTsf() ? `<button class="btn ghost tsf-unassign ${cls || ''}" data-act="tsf-unassign" data-id="${esc(t.id)}" title="Return ${esc(t.serial)} to depot stock">${icon('x', 14)} Remove from ${esc(p.callsign || p.fullName)}</button>` : '';
+}
+ACTIONS['tsf-unassign'] = d => {
+  const t0 = get('tsfs', d.id), p = t0 && t0.ownerPilotId ? get('pilots', t0.ownerPilotId) : null;
+  if (!t0 || !canUnassignTsf()) return;
+  if (!p) { toast(`${t0.serial} is already in depot stock.`); return; }
+  const name = p.callsign || p.fullName;
+  const others = list('tsfs').filter(x => x.ownerPilotId === p.id && x.id !== t0.id && x.status !== 'retired' && x.status !== 'destroyed')
+    .sort((a, b) => (b.status === 'operational') - (a.status === 'operational') || String(a.serial).localeCompare(String(b.serial)));
+  const next = t0.isPrimary && !others.some(x => x.isPrimary) ? others[0] : null;
+  const xfers = list('approvals').filter(a => a.type === 'transfer' && a.tsfId === t0.id && APR_OPEN.indexOf(a.status) !== -1);
+  const eng = list('engagements').filter(e => e.status === 'open' && ((e.state && e.state.friendly) || []).some(u => u.tsfId === t0.id));
+  const msg = `Remove ${t0.serial} (${tsfLabel(t0)}) from ${name}? It goes back to depot stock with its configuration, damage and service history, and ${name} can no longer see or refit it.`
+    + (next ? ` ${next.serial} becomes ${name}’s primary machine.` : others.length ? '' : ` ${name} will have no TSF until you allocate one.`)
+    + (xfers.length ? ` ${plural(xfers.length, 'open transfer request')} for it will close.` : '')
+    + (eng.length ? ` It stays in ${plural(eng.length, 'open engagement')} until ${eng.length === 1 ? 'it ends' : 'they end'}.` : '');
+  askConfirm(msg, `Remove from ${name}`, () => run(async () => {
+    const now = nowIso(), t = clone(S.store.tsfs[t0.id]);
+    t.ownerPilotId = null; t.isPrimary = false;
+    await Data.put('tsfs', t0.id, t);
+    if (next) { const n = clone(S.store.tsfs[next.id]); n.isPrimary = true; await Data.put('tsfs', next.id, n); }
+    for (const a0 of xfers) {
+      const a = clone(S.store.approvals[a0.id]), note = `Closed: ${t0.serial} was returned to depot stock.`;
+      a.status = 'cancelled'; a.decidedBy = 'GM'; a.decidedAt = now; a.reason = note;
+      a.events = (a.events || []).concat([{ event: 'cancelled', actor: 'GM', note, at: now }]);
+      await Data.put('approvals', a0.id, a);
+    }
+    await Data.service(t0.id, 'transfer', `Removed from ${pilotLabel(p)} and returned to depot stock`);
+    await Data.audit('tsf.unassign', 'tsf', t0.id, `${t0.serial} removed from ${p.personnelId} and returned to depot stock`);
+    if (S.ws && S.ws.tsfId === t0.id) S.ws = { tsfId: null, versionId: null, draft: null, dirty: false, tab: S.ws.tab };
+  }, `${t0.serial} removed from ${name} and returned to depot stock.`), true);
+};
+/* "Transfer to… → Depot stock" on a personnel record does the same. */
+{
+  const _tsfTransferUn = CHANGES['tsf-transfer'];
+  CHANGES['tsf-transfer'] = (v, d, el) => { if (v === '__depot') { el.value = ''; return ACTIONS['tsf-unassign']({ id: d.id }); } return _tsfTransferUn(v, d, el); };
+}
+/* The button on each hangar card, the technical record and the personnel record's Machines list. */
+{
+  const _assetCardUn = assetCardHtml;
+  assetCardHtml = function (t) {
+    const html = _assetCardUn.apply(this, arguments), b = unassignTsfButton(t);
+    const at = html.lastIndexOf('</div></div></article>');
+    return b && at !== -1 ? html.slice(0, at) + b + html.slice(at) : html;
+  };
+  const _tsfRecordUn = DRAWERS['tsf-record'];
+  DRAWERS_REG('tsf-record', d => {
+    const html = _tsfRecordUn(d), t = get('tsfs', d && d.id);
+    if (!t || !canUnassignTsf()) return html;
+    return html.replace(/(<dt>Primary machine<\/dt><dd>(?:Yes|No)<\/dd><\/dl>)/, `$1${t.ownerPilotId ? `<div class="btn-row" style="margin-top:12px">${unassignTsfButton(t)}</div>` : '<p class="small muted" style="margin-top:8px">In depot stock. Allocate it from a personnel record’s Machines list.</p>'}`);
+  });
+  const _pilotEditUn = DRAWERS['pilot-edit'];
+  DRAWERS_REG('pilot-edit', d => _pilotEditUn(d).replace(/<td><select id="tr-([^"]+)" data-change="tsf-transfer"/g, (m, id) => `<td>${unassignTsfButton(get('tsfs', id))}</td>` + m));
+}
+
+;
 /* start-up: every module has registered its routes, drawers and actions */
 'use strict';
 markGmRoutes();

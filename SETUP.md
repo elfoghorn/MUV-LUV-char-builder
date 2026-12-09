@@ -140,6 +140,10 @@ The workshop opens as a **loadout screen**. On the left are the machine's eishi 
 - **List view** (top right) switches back to the previous layout.
 - Machines without their own artwork show the built-in pixel TSF. Items without an uploaded image use built-in pixel icons; an uploaded image always replaces them.
 
+## Removing a TSF from a character
+
+Command Authority (the GM and the Administrator; role holders can't) can take a machine off a character with **Remove from <callsign>**: on each card in *All Hangars*, on the TSF technical record's *Assignment* tab, and in the *Machines* list on a personnel record (where *Transfer to… → Depot stock* does the same). The machine goes back to depot stock with its configuration, damage and service history; the character's next machine becomes their primary; open transfer requests for it close; and a service record and audit entry are written. To hand it to someone else, allocate it from depot stock on their personnel record.
+
 ## Missile pylons
 
 Run `supabase/migrations/20261209000011_missile_pylons.sql` in the SQL editor (safe to run twice). Both back mounts on every variant then take the mount type **Missile launcher**, and the 32 missile containers and rocket pods fit it, so a TSF can carry missiles on both pylons. A missile fits a pylon even where the pylon takes no heavy weapons or is capped at medium weight: those limits still apply to heavy guns. To take missiles away from a frame (a stealth frame, say), untick *Missile launcher* on its mounts in the variant editor; to make a new launcher fit pylons, tick *Missile launcher* on it in Equipment Management. Bombs stay heavy weapons.
