@@ -71,7 +71,8 @@ Each item in `items` is one manoeuvre:
 | `order` | Position in the list |
 | `cat` | `exercise` |
 | `name`, `desc` | Shown on the Manoeuvre tab |
-| `stages` | One or more checks rolled in order: `{ "name", "skill", "diff" }`. The run stops at the first failed check. A flawless check gives +10 to the next; scraping through gives −10 |
+| `stages` | One or more checks rolled in order: `{ "name", "skill", "diff", "roll" }`. The run stops at the first failed check. A flawless check gives +10 to the next; scraping through gives −10 |
+| `roll` | The roll players make for that stage, as they'll see it: `"Evasion roll"`, `"Strike roll"`. Every stage is a d100, equal to or under the target. Shown on the Manoeuvre tab, in each eishi's Why and in the console's roll call. Leave it out to use the skill's name (`"Formation combat check"`) |
 | `skill` | See the table below |
 | `diff` | Added to the target. Usual values: +20 routine, +10 easy, 0 standard, −10 hard, −20 very hard |
 | `routes` | The choices eishi post: `{ "id", "name", "diff", "style" }`. `style` is `careful` (graded: capped at Satisfactory), `standard`, or `bold` (graded: Satisfactory becomes Excellent) |

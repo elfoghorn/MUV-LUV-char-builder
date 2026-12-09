@@ -31,7 +31,7 @@ The session is already set for the course: Urban ruins, Rain, Daylight, Medium r
 2. Wait 48 hours for posts.
 3. In the console, open the **Manoeuvre** tab and pick the stage (they're at the top, under *Exercise FIRST LIGHT*).
 4. For each eishi, set **Route** from their ACTION and **Risk** from their RISK line. Anyone who didn't post: Risk **Missed the window** (Satisfactory, no roll).
-5. **Roll for N eishi.** Open **Why** on any row to see how the target was built.
+5. If eishi roll their own dice, **Copy roll call** first so they know what to roll and the number they need, and type their dice and any RP bonus in **Own rolls · RP**. Then **Roll for N eishi.** Open **Why** on any row to see how the target was built.
 6. **Copy image**, then paste it into Discord under the results post.
 
 Risk and route rules (the console applies them): Safe is +15 but caps at Satisfactory; Aggressive is −15, turns Excellent into *Excellent with commendation* and Marginal into Sim-kill. Careful routes cap at Satisfactory; bold routes lift Satisfactory to Excellent.
@@ -174,6 +174,7 @@ Strap in, run your start-up, check in with HEARTH and confirm your frame and loa
 ## Stage 1 · Low-level transit
 
 **Console:** Manoeuvre → **Stage 1 · Low-level transit** · Speed: Combat speed · Route per eishi: *The riverbed* (careful, +10) or *Across the rooftops* (bold, −10) · Risk from their post.
+**Players roll:** Low-level flying roll, d100. The console shows each eishi’s number above their Own rolls box; **Copy roll call** posts them to Discord.
 Scored on TSF handling, tactical awareness and machine mobility. An average eishi on Measured with no route has a target of about 60.
 
 ```
@@ -199,6 +200,7 @@ Scored on TSF handling, tactical awareness and your machine's mobility.
 ## Stage 2 · Urban mobility course
 
 **Console:** Manoeuvre → **Stage 2 · Urban mobility course** · Route: *Around the collapse* (careful, +10), *Through the wreckage* (standard), *Over the top* (bold, −10) · Risk from their post.
+**Players roll:** Obstacle course roll, d100. The console shows each eishi’s number above their Own rolls box; **Copy roll call** posts them to Discord.
 Scored on mobility, TSF handling and machine handling.
 
 ```
@@ -221,6 +223,7 @@ Scored on mobility, TSF handling and your machine's handling.
 ## Stage 3 · Element manoeuvre
 
 **Console:** Manoeuvre → **Stage 3 · Element manoeuvre** · Spacing: Standard · set the **Element** column to match the pairs you post (1, 1, 2, 2 …) · Route per element: *Damaged frame takes the lead* (careful), *Hold formation, cover the damaged frame* (standard), *Push the pace* (bold) · Risk per eishi.
+**Players roll:** Element formation roll, d100. The console shows each eishi’s number above their Own rolls box; **Copy roll call** posts them to Discord.
 Scored on formation combat, tactical awareness and machine mobility. Before the roll, the console drops a jump unit to 50% on one random frame in each element (for this roll only) and that pilot rolls with a damage penalty. Both pilots get +15 XP if neither is sim-killed. An odd one out flies alone and gets no bonus, so pair them with Tōdō in the roleplay if you like.
 
 ```
@@ -246,6 +249,7 @@ Scored on formation combat, tactical awareness and your machine's mobility. +15 
 
 **Console, turn 1:** Manoeuvre → **Stage 4 · Evasion under fire, turn 1** · Route = the app action they posted: *Evade: run for the embankment* (bold), *Evade: crawl the drainage ditches* (careful), *Attack: fight across*, *Support: cover a wingman* · Risk from their post. It flies over open ground automatically.
 **Console, turn 2:** after the next posts, **untick anyone sim-killed in turn 1** (they're reset and sit it out), then roll **turn 2**. It's harder: the BETA are out, and crawling costs more now.
+**Players roll:** Evasion roll, d100 each turn. The console shows each eishi’s number above their Own rolls box; **Copy roll call** posts them to Discord.
 The results panel counts Stage 4 once: a sim-kill in either turn is a sim-kill, otherwise the worse turn counts.
 Optional, for flavour: anyone who posted *Attack* can also get an **Attack and damage** roll against Destroyer class. It's not scored.
 

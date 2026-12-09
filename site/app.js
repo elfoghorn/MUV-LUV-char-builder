@@ -247,7 +247,11 @@
   function conditionMods(rules, c) {
     var parts = [rules.terrain[c.terrain] || {}, rules.weather[c.weather] || {}, rules.visibility[c.visibility] || {}];
     var sum = function (k) { return parts.reduce(function (s, p) { return s + (p[k] || 0); }, 0); };
-    return { acc: sum('acc'), evade: sum('evade'), laser: sum('laser'), melee: sum('melee'), noLaser: (rules.terrain[c.terrain] || {}).laser <= -100 };
+    var out = { acc: sum('acc'), evade: sum('evade'), laser: sum('laser'), melee: sum('melee'), noLaser: (rules.terrain[c.terrain] || {}).laser <= -100 };
+    if (c.alUntil != null) out.laser -= 30;            /* anti-laser cloud from an AL salvo */
+    out.decoy = !!c.alDecoy;                           /* lasers fire at the AL salvo this turn */
+    out.hive = c.terrain === 'hive';
+    return out;
   }
   function weaponUsable(u, w, range) {
     if (w.hp && u.components[w.hp] === 0) return false;
@@ -259,7 +263,10 @@
     parts.push(['TSF accuracy', Math.round((u.stats.accuracy - 50) * 0.5)]);
     parts.push([melee ? 'Pilot close combat' : 'Pilot marksmanship', Math.round(((melee ? u.pilot.close_combat : u.pilot.marksmanship) - 50) * 0.4)]);
     parts.push(['Weapon', w.accuracy || 0]);
+    var rd = melee ? null : w.round;
+    if (rd && rd.acc) parts.push(['Round (' + rd.short + ')', rd.acc]);
     if (!melee) parts.push(['Range', rangeMod(w.range, range)]);
+    if (rd && rd.close && ri(range) > 1) parts.push(['Round: close range only', -40]);
     if (mods.acc) parts.push(['Conditions', mods.acc]);
     if (melee && mods.melee) parts.push(['Close quarters', mods.melee]);
     var sp = u.spec || {};
@@ -267,13 +274,13 @@
     if (!melee && sp.rangeHit && sp.rangeHit[w.range]) parts.push(['Specialisation', sp.rangeHit[w.range]]);
     if (sp.allHit) parts.push(['Specialisation', sp.allHit]);
     ((u.tactics && u.tactics.hit) || []).forEach(function (p) { if (p[1]) parts.push([p[0], p[1]]); });
-    if (t.evade) parts.push(['Target evasion', -t.evade]);
+    if (t.evade) { var ev = rd && rd.evadeMult != null ? Math.round(t.evade * rd.evadeMult) : t.evade; parts.push([ev !== t.evade ? 'Target evasion (guided)' : 'Target evasion', -ev]); }
     var total = parts.reduce(function (s, p) { return s + p[1]; }, 0);
     return { chance: clamp(total, 5, 95), parts: parts };
   }
   function expected(u, w, g, range, mods, rules) {
     var h = hitChance(u, w, g, range, mods, rules).chance / 100, shots = w.range === 'melee' ? 1 : (w.fireRate || 1);
-    return h * shots * Math.max(1, Math.round(w.damage * u.stats.firepower / 70) - rules.beta[g.type].armour);
+    return h * shots * (w.round ? damagePerHit(u, w, g.type, rules, g) + blastPerHit(u, w, g.type, rules, null, g) : Math.max(1, Math.round(w.damage * u.stats.firepower / 70) - rules.beta[g.type].armour));
   }
   function pickComponent(r, u, t) {
     var map = { head: ['S_HEAD'], torso: ['S_TORSO'], arms: ['S_ARM_L', 'S_ARM_R'], legs: ['S_LEG_L', 'S_LEG_R'],
@@ -285,10 +292,24 @@
   }
 
   /* Building blocks for resolving one declared action at a time (roleplay scenes). */
-  function damagePerHit(u, w, type, rules) {
+  function damagePerHit(u, w, type, rules, g) {
     rules = rules || DEFAULTS;
-    var armour = rules.beta[type].armour, pierce = /Ignores 5/.test(w.special || '') ? 5 : 0;
-    return Math.max(1, Math.round(w.damage * u.stats.firepower / 70) - Math.max(0, armour - pierce));
+    var armour = rules.beta[type].armour, pierce = /Ignores 5/.test(w.special || '') ? 5 : 0, rd = w.round;
+    if (!rd) return Math.max(1, Math.round(w.damage * u.stats.firepower / 70) - Math.max(0, armour - pierce));
+    if (rd.noDamage) return 0;
+    if (g && g.strip) armour = Math.max(0, armour - g.strip);
+    if (rd.squash) armour = 0;
+    return Math.max(1, Math.round(w.damage * (rd.dmg == null ? 1 : rd.dmg) * u.stats.firepower / 70) - Math.max(0, armour - pierce - (rd.pierce || 0)));
+  }
+  /* Extra damage to the group from each hit. Armour 5 or more stops blast altogether. */
+  function blastPerHit(u, w, type, rules, mods, g) {
+    rules = rules || DEFAULTS;
+    var rd = w.round, share = rd ? (mods && mods.hive && rd.hiveBlast != null ? rd.hiveBlast : rd.blast || 0) : 0;
+    if (!share || rd.noDamage) return 0;
+    var armour = rules.beta[type].armour;
+    if (armour >= 5) return 0;
+    if (g && g.strip) armour = Math.max(0, armour - g.strip);
+    return Math.max(0, Math.round(Math.round(w.damage * (rd.dmg == null ? 1 : rd.dmg) * u.stats.firepower / 70) * share) - armour);
   }
   function betaChance(type, u, range, mods, rules) {
     rules = rules || DEFAULTS;
@@ -302,8 +323,9 @@
     if (close && sp.closeEvade) parts.push(['Specialisation (close)', -sp.closeEvade]);
     ((u.tactics && u.tactics.evade) || []).forEach(function (p) { if (p[1]) parts.push([p[0], -p[1]]); });
     if (u.covered) parts.push(['Covered', -10]);
+    if ((u.weapons || []).some(function (w) { return w.round && w.round.tracer && (w.ammo == null || w.ammo > 0); })) parts.push(['Tracer rounds loaded', 5]);
     var total = parts.reduce(function (s, p) { return s + p[1]; }, 0);
-    return { chance: clamp(total, 5, 95), parts: parts, canFire: !(t.laser && mods.noLaser), inReach: ri(range) <= ri(t.reach) };
+    return { chance: clamp(total, 5, 95), parts: parts, canFire: !(t.laser && (mods.noLaser || mods.decoy)), decoyed: !!(t.laser && mods.decoy && !mods.noLaser), inReach: ri(range) <= ri(t.reach) };
   }
   function betaDamage(type, u, rules) {
     rules = rules || DEFAULTS;
@@ -320,6 +342,44 @@
     return kills;
   }
 
+  /* Hits from one attack. Standard rounds pool all the damage (overkill carries in full); a round with carry below 100%
+     loses part of each kill's overkill, blast adds damage to the group per hit, and HEP strips 2 armour per hit. */
+  function applyHits(g, hits, per, w, rules, opt) {
+    rules = rules || DEFAULTS;
+    var rd = w && w.round, carry = rd && rd.carry != null ? rd.carry : 1, blast = (opt && opt.blast) || 0, kills = 0;
+    if (carry >= 1 && !blast) kills = applyToGroup(g, hits * per, rules);
+    else {
+      var hp = rules.beta[g.type].hp;
+      for (var i = 0; i < hits && g.count > 0; i++) {
+        var dmg = per;
+        while (dmg > 0 && g.count > 0) {
+          var need = hp - g.damage;
+          if (dmg >= need) { g.damage = 0; g.count -= 1; kills += 1; dmg = Math.floor((dmg - need) * carry); }
+          else { g.damage += dmg; dmg = 0; }
+        }
+        if (blast && g.count > 0) kills += applyToGroup(g, blast, rules);
+      }
+      if (g.count === 0) g.damage = 0;
+    }
+    if (rd && rd.strip && hits) g.strip = Math.min(rules.beta[g.type].armour, (g.strip || 0) + 2 * hits);
+    return kills;
+  }
+  /* Smoke and anti-laser rounds change the conditions instead of doing damage. */
+  function roundEffect(c, rd, now) {
+    if (!rd || !rd.noDamage) return '';
+    if (rd.smoke) { if (c.smokeUntil == null) c.smokePrev = c.visibility; c.visibility = 'smoke'; c.smokeUntil = now + 2; return 'Smoke laid: visibility is Smoke for 2 turns'; }
+    if (rd.al) { c.alUntil = now + 2; c.alDecoy = true; return 'AL salvo: laser classes fire at it this turn, and laser fire is −30 for 2 turns'; }
+    return '';
+  }
+  /* At the start of a new turn: the decoy is spent, and clouds that have run their course clear. */
+  function expireEffects(c, now) {
+    var out = [];
+    if (c.alDecoy) delete c.alDecoy;
+    if (c.alUntil != null && now >= c.alUntil) { delete c.alUntil; out.push('The anti-laser cloud has dispersed'); }
+    if (c.smokeUntil != null && now >= c.smokeUntil) { c.visibility = c.smokePrev || 'day'; delete c.smokeUntil; delete c.smokePrev; out.push('The smoke has cleared'); }
+    return out;
+  }
+
   /* One round. Orders are on each friendly unit: action attack | evade | withdraw, target group key, weapon id. */
   function resolveRound(input, rules) {
     rules = rules || DEFAULTS;
@@ -328,6 +388,8 @@
     var alive = function () { return s.enemy.filter(function (g) { return g.count > 0; }); };
     s.round += 1;
     log.push({ kind: 'round', text: 'Round ' + s.round + ' at ' + s.range + ' range' });
+    expireEffects(s.conditions, s.round).forEach(function (t) { log.push({ kind: 'note', text: t }); });
+    mods = conditionMods(rules, s.conditions);
     s.friendly.forEach(function (u) { u.evading = false; });
     s.friendly.filter(function (u) { return u.status === 'active'; }).forEach(function (u) {
       if (u.action === 'withdraw') { u.status = 'withdrawn'; log.push({ kind: 'move', unit: u.key, text: u.name + ' withdraws from the engagement' }); return; }
@@ -338,13 +400,18 @@
       if (!usable.length) { log.push({ kind: 'move', unit: u.key, text: u.name + ' has no usable weapon at ' + s.range + ' range' }); return; }
       var w = usable.filter(function (x) { return x.id === u.weapon; })[0] || usable.slice().sort(function (a, b) { return expected(u, b, g, s.range, mods, rules) - expected(u, a, g, s.range, mods, rules); })[0];
       var hc = hitChance(u, w, g, s.range, mods, rules), shots = w.range === 'melee' ? 1 : (w.fireRate || 1), hits = 0, kills = 0, rolls = [];
-      var per = damagePerHit(u, w, g.type, rules);
+      var per = damagePerHit(u, w, g.type, rules, g), blast = blastPerHit(u, w, g.type, rules, mods, g), effect = roundEffect(s.conditions, w.round, s.round);
+      if (effect) { if (w.ammo != null) w.ammo -= 1; log.push({ kind: 'move', unit: u.key, text: u.name + ' (' + w.name + '): ' + effect }); mods = conditionMods(rules, s.conditions); return; }
       for (var i = 0; i < shots; i++) {
         var roll = d100(); rolls.push(roll);
         if (roll <= hc.chance && g.count > 0) {
-          hits++; g.damage += per;
-          var hp = rules.beta[g.type].hp;
-          while (g.damage >= hp && g.count > 0) { g.damage -= hp; g.count -= 1; kills += 1; }
+          hits++;
+          if (w.round) kills += applyHits(g, 1, per, w, rules, { blast: blast });
+          else {
+            g.damage += per;
+            var hp = rules.beta[g.type].hp;
+            while (g.damage >= hp && g.count > 0) { g.damage -= hp; g.count -= 1; kills += 1; }
+          }
         }
       }
       if (w.ammo != null && w.range !== 'melee') w.ammo -= 1;
@@ -357,6 +424,7 @@
       var t = rules.beta[g.type];
       if (!targets.length) return;
       if (t.laser && mods.noLaser) { log.push({ kind: 'note', text: t.label + ' cannot fire inside the hive' }); return; }
+      if (t.laser && mods.decoy) { log.push({ kind: 'note', text: t.label + ' fires at the AL salvo' }); return; }
       if (ri(s.range) > ri(t.reach)) return;
       var n = Math.min(g.count, t.cap);
       for (var i = 0; i < n; i++) {
@@ -386,6 +454,7 @@
 
   var api = { RANGES: RANGES, DEFAULTS: DEFAULTS, rng: rng, rangeMod: rangeMod, conditionMods: conditionMods, hitChance: hitChance, resolveRound: resolveRound,
               damagePerHit: damagePerHit, betaChance: betaChance, betaDamage: betaDamage, ejectionChance: ejectionChance, applyToGroup: applyToGroup,
+              blastPerHit: blastPerHit, applyHits: applyHits, roundEffect: roundEffect, expireEffects: expireEffects,
               pickComponent: function (u, type, rules, random) { return pickComponent(random || Math.random, u, (rules || DEFAULTS).beta[type]); } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.CombatEngine = api;
 })(typeof window !== 'undefined' ? window : this);
@@ -6045,7 +6114,8 @@ function attackPreview(e, u, w, gKey) {
   const R = combatRules(), g = e.state.enemy.find(x => x.key === gKey) || e.state.enemy.find(x => x.count > 0);
   if (!u || !w || !g) return null;
   const hc = CombatEngine.hitChance(tacticalUnit(e, u, g.key), w, g, e.range, CombatEngine.conditionMods(R, e.conditions), R);
-  return { g, chance: hc.chance, parts: hc.parts, shots: w.range === 'melee' ? 1 : (w.fireRate || 1), per: CombatEngine.damagePerHit(u, w, g.type, R) };
+  const mods = CombatEngine.conditionMods(R, e.conditions);
+  return { g, chance: hc.chance, parts: hc.parts, shots: w.range === 'melee' ? 1 : (w.fireRate || 1), per: CombatEngine.damagePerHit(u, w, g.type, R, g), blast: CombatEngine.blastPerHit(u, w, g.type, R, mods, g) };
 }
 /* Squad tactics hook: overridden by the tactics module to add formation, cohesion, leadership and focus fire. */
 let tacticalUnit = (e, u) => u;
@@ -6221,13 +6291,16 @@ function resolvePanel(e, p) {
   if (!w) return `<div class="resolve"><p class="small warn-text">No usable weapon at ${esc(e.range)} range.</p><button class="btn" data-act="rp-resolve" data-id="${p.id}" data-miss="1">Record as no effect</button></div>`;
   const pv = attackPreview(e, u, w, st.target), rolls = String(st.rolls).split(/[ ,]+/).map(Number).filter(n => n >= 1 && n <= 100);
   const hits = rolls.filter(x => x <= pv.chance).length, per = st.per != null && st.per !== '' ? Number(st.per) : pv.per;
-  const sim = { type: pv.g.type, count: pv.g.count, damage: pv.g.damage }, simKills = CombatEngine.applyToGroup(sim, hits * per, R);
+  const sim = { type: pv.g.type, count: pv.g.count, damage: pv.g.damage, strip: pv.g.strip }, simKills = CombatEngine.applyHits(sim, hits, per, w, R, { blast: pv.blast });
+  if (w.round && w.round.noDamage) return `<div class="resolve"><p class="small"><b>${esc(w.name)}</b>: ${esc(roundLine(w.round))}</p>
+    <label class="field">Note (optional)${txt('rs-n-' + key, 'ui/res/' + key + '/note', st.note, 'Anything the GM adds')}</label>
+    <div class="btn-row"><button class="btn primary" data-act="rp-resolve" data-id="${p.id}">Fire ${esc(w.round.short)}</button><button class="btn ghost" data-act="rp-resolve" data-id="${p.id}" data-miss="1">No effect</button></div></div>`;
   return `<div class="resolve"><div class="row-edit"><label class="field">Weapon<select id="rs-w-${key}" data-bind="ui/res/${key}/weapon" data-rerender="1">${usable.map(x => `<option value="${x.id}" ${x.id === w.id ? 'selected' : ''}>${esc(x.name)}${x.ammo != null ? ' (' + x.ammo + ')' : ''}</option>`).join('')}</select></label>
       <label class="field">Target<select id="rs-g-${key}" data-bind="ui/res/${key}/target" data-rerender="1">${e.state.enemy.filter(g => g.count > 0).map(g => `<option value="${g.key}" ${g.key === pv.g.key ? 'selected' : ''}>${esc(R.beta[g.type].label)} (${g.count})</option>`).join('')}</select></label></div>
-    <p class="small"><b>${pv.chance}% to hit</b> per shot · ${pv.shots} shot${pv.shots === 1 ? '' : 's'} · <b>${pv.per}</b> damage per hit<br><span class="muted">${esc(partsText(pv.parts))}</span></p>
+    <p class="small"><b>${pv.chance}% to hit</b> per shot · ${pv.shots} shot${pv.shots === 1 ? '' : 's'} · <b>${pv.per}</b> damage per hit${pv.blast ? ` + <b>${pv.blast}</b> blast to the group` : ''}<br><span class="muted">${esc(partsText(pv.parts))}</span>${w.round ? `<br><span class="muted">Round: ${esc(roundLine(w.round))}</span>` : ''}</p>
     <div class="row-edit"><label class="field">Rolls (d100)${txt('rs-r-' + key, 'ui/res/' + key + '/rolls', st.rolls, 'e.g. 34, 71, 12')}</label><button class="btn" data-act="rp-roll" data-id="${key}" data-n="${pv.shots}">Roll ${pv.shots}</button>
       <label class="field">Damage per hit${num('rs-d-' + key, 'ui/res/' + key + '/per', per)}</label><label class="field">Kills${num('rs-k-' + key, 'ui/res/' + key + '/kills', st.kills != null && st.kills !== '' ? st.kills : simKills)}</label></div>
-    ${rolls.length ? `<p class="small">${hits} hit${hits === 1 ? '' : 's'} × ${per} = <b>${hits * per}</b> damage → ${simKills} ${esc(R.beta[pv.g.type].label)} destroyed</p>` : '<p class="small muted">Roll, or type the dice your pilot rolled.</p>'}
+    ${rolls.length ? `<p class="small">${hits} hit${hits === 1 ? '' : 's'} × ${per}${pv.blast ? ` (+${pv.blast} blast)` : ''} = <b>${hits * (per + (pv.blast || 0))}</b> damage → ${simKills} ${esc(R.beta[pv.g.type].label)} destroyed${w.round && w.round.carry < 1 ? ` <span class="muted">(${Math.round(w.round.carry * 100)}% of overkill carries)</span>` : ''}</p>` : '<p class="small muted">Roll, or type the dice your pilot rolled.</p>'}
     <label class="field">Note (optional)${txt('rs-n-' + key, 'ui/res/' + key + '/note', st.note, 'Anything the GM adds')}</label>
     <div class="btn-row"><button class="btn primary" data-act="rp-resolve" data-id="${p.id}" ${rolls.length ? '' : 'disabled'}>Confirm result</button><button class="btn ghost" data-act="rp-resolve" data-id="${p.id}" data-miss="1">No effect</button></div></div>`;
 }
@@ -6238,14 +6311,20 @@ ACTIONS['rp-resolve'] = d => {
   if (d.miss) summary = `${u.name}: no effect.${st.note ? ' ' + st.note : ''}`;
   else if (a.type === 'attack') {
     const w = usableWeapons(u, e.range).find(x => x.id === st.weapon) || usableWeapons(u, e.range)[0], pv = attackPreview(e, u, w, st.target);
+    if (w.round && w.round.noDamage) {
+      const effect = CombatEngine.roundEffect(e.conditions || (e.conditions = {}), w.round, e.turn), uw = u.weapons.find(x => x.id === w.id); if (uw && uw.ammo != null) uw.ammo -= 1;
+      summary = `${u.name} fires ${w.name}: ${effect}.${st.note ? ' ' + st.note : ''}`;
+      e.resolutions[d.id] = { type: 'attack', weapon: w.id, effect, summary, at: nowIso() };
+    } else {
     const rolls = String(st.rolls).split(/[ ,]+/).map(Number).filter(n => n >= 1 && n <= 100), hits = rolls.filter(x => x <= pv.chance).length;
     const per = st.per != null && st.per !== '' ? Number(st.per) : pv.per, g = e.state.enemy.find(x => x.key === pv.g.key);
-    let kills = CombatEngine.applyToGroup(g, hits * per, R);
+    let kills = CombatEngine.applyHits(g, hits, per, w, R, { blast: pv.blast });
     if (st.kills != null && st.kills !== '' && Number(st.kills) !== kills) { const diff = Number(st.kills) - kills; g.count = Math.max(0, g.count - diff); kills = Number(st.kills); }
     const uw = u.weapons.find(x => x.id === w.id); if (uw && uw.ammo != null && uw.range !== 'melee') uw.ammo -= 1;
     u.kills += kills;
-    summary = `${u.name} → ${R.beta[g.type].label} with ${w.name}: rolls ${rolls.join(', ')} vs ${pv.chance}% · ${hits} hit${hits === 1 ? '' : 's'} × ${per} damage · ${kills} destroyed (${g.count} remain).${st.note ? ' ' + st.note : ''}`;
+    summary = `${u.name} → ${R.beta[g.type].label} with ${w.name}: rolls ${rolls.join(', ')} vs ${pv.chance}% · ${hits} hit${hits === 1 ? '' : 's'} × ${per} damage${pv.blast && hits ? ` + ${pv.blast} blast each` : ''} · ${kills} destroyed (${g.count} remain).${st.note ? ' ' + st.note : ''}`;
     e.resolutions[d.id] = { type: 'attack', weapon: w.id, target: g.key, chance: pv.chance, parts: pv.parts, rolls, hits, per, kills, summary, at: nowIso() };
+    }
   } else {
     if (a.type === 'evade') u.evading = true;
     if (a.type === 'withdraw') u.status = 'withdrawn';
@@ -6268,7 +6347,7 @@ function betaComposer(e) {
   const dmg = f.dmg !== '' && f.dmg != null ? Number(f.dmg) : CombatEngine.betaDamage(g.type, u, R), code = f.code || '';
   return `<div class="beta-compose"><h3>BETA attack</h3><div class="row-edit"><label class="field">Attacker<select id="ba-g" data-bind="ui/form/beta/group" data-rerender="1">${alive.map(x => `<option value="${x.key}" ${x.key === g.key ? 'selected' : ''}>${esc(R.beta[x.type].label)}</option>`).join('')}</select></label>
       <label class="field">Target<select id="ba-t" data-bind="ui/form/beta/target" data-rerender="1">${targets.map(x => `<option value="${x.tsfId}" ${x.tsfId === u.tsfId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label></div>
-    ${!bc.canFire ? '<p class="small warn-text">Laser class cannot fire in these conditions.</p>' : !bc.inReach ? `<p class="small warn-text">Out of reach at ${esc(e.range)} range.</p>` : ''}
+    ${bc.decoyed ? '<p class="small warn-text">Laser classes are firing at the AL salvo this turn.</p>' : !bc.canFire ? '<p class="small warn-text">Laser class cannot fire in these conditions.</p>' : !bc.inReach ? `<p class="small warn-text">Out of reach at ${esc(e.range)} range.</p>` : ''}
     <p class="small"><b>${bc.chance}% to hit</b> <span class="muted">(${esc(partsText(bc.parts))})</span></p>
     <div class="row-edit"><label class="field">Roll${num('ba-r', 'ui/form/beta/roll', f.roll)}</label><button class="btn" data-act="beta-roll">Roll</button>
       ${hit ? `<label class="field">Component<select id="ba-c" data-bind="ui/form/beta/code" data-rerender="1"><option value="">Choose…</option>${Object.keys(u.labels).map(k => `<option value="${k}" ${code === k ? 'selected' : ''}>${esc(u.labels[k])} (${u.components[k] == null ? 100 : u.components[k]}%)</option>`).join('')}</select></label>
@@ -6314,6 +6393,7 @@ ACTIONS['eng-phase'] = d => { const e = clone(S.store.engagements[S.ui.engId]); 
 ACTIONS['eng-next'] = () => {
   const e = clone(S.store.engagements[S.ui.engId]), unresolved = engPosts(e.id).filter(p => p.turn === e.turn && !e.resolutions[p.id]);
   const go2 = () => { e.turn += 1; e.phase = 'orders'; e.turnOpenedAt = nowIso(); e.state.friendly.forEach(u => { u.evading = false; u.covered = false; });
+    const cleared = CombatEngine.expireEffects(e.conditions || (e.conditions = {}), e.turn); if (cleared.length) e.gmPosts.push({ id: newId('gp'), turn: e.turn, kind: 'note', title: cleared.join('. '), text: '', at: nowIso() });
     run(async () => { await Data.put('engagements', S.ui.engId, e); await Data.audit('combat.turn', 'engagement', S.ui.engId, `${e.name}: turn ${e.turn} opened`); }, `Turn ${e.turn} open for responses.`); };
   if (unresolved.length) askConfirm(`${plural(unresolved.length, 'action')} this turn ${unresolved.length === 1 ? 'is' : 'are'} unresolved. Open the next turn anyway?`, 'Open next turn', go2); else go2();
 };
@@ -13235,7 +13315,9 @@ const CON_ENV = { terrain: { open: 0, urban: -10, mountain: -10, forest: -10, co
 const CON_WEAR = { manoeuvre: ['legs', 'jump'], handling: ['legs', 'jump', 'arms'], formation: ['jump'], awareness: ['head'], close: ['arms', 'legs'], marksmanship: ['arms', 'head'],
   handling_awareness: ['legs', 'jump', 'head'], mobility_handling: ['legs', 'jump', 'arms'], formation_awareness: ['jump', 'head'], mobility_awareness: ['legs', 'jump', 'head'],
   close_handling: ['arms', 'legs'], close_awareness: ['arms', 'head'], formation_close: ['jump', 'arms'] };
-const conStage = (name, skill, diff) => ({ name, skill, diff });
+const conStage = (name, skill, diff, roll) => (roll ? { name, skill, diff, roll } : { name, skill, diff });
+/* The name of a stage's roll as players see it: the stage's "roll" if the manoeuvre gives one, else the skill's check. Always a d100, roll under. */
+const conRollName = st => String((st && st.roll) || '').trim() || `${conSkillName(st && st.skill)} check`;
 const CON_MAN_BUILTIN = [
   { id: 'm-tight', cat: 'formation', name: 'Tight formation transit', desc: 'Holding a slot close on the lead through a hard turn.', env: true, formation: true, collide: true,
     stages: [conStage('Hold the slot', 'formation', 0), conStage('Match the lead’s turn', 'manoeuvre', -5)], fail: { part: 'arms', min: 8, max: 20 }, failText: 'Drifts out of the slot' },
@@ -13305,6 +13387,17 @@ function conWear(u, skill) {
 }
 const conRandom = () => (die(2147483647) - 1) / 2147483647;
 const conD100 = () => die(100);
+/* Rolls an eishi made themselves, used in order wherever the eishi rolls (each stage, each shot, initiative, dice).
+   Anything not entered is rolled here. Ejection, hit location and damage stay with the console. */
+let CON_Q = null;
+function conPlayer(sides) {
+  if (CON_Q) CON_Q.calls += 1;
+  if (CON_Q && CON_Q.list.length) { CON_Q.used += 1; return Math.max(1, Math.min(sides, CON_Q.list.shift())); }
+  return die(sides);
+}
+const conParseRolls = t => String(t || '').trim() ? String(t).trim().split(/[\s,;/]+/).filter(Boolean) : [];
+const conEntry_ = e => Object.assign({ rolls: '', rp: 0 }, e.entry || {});
+const conSides = (f) => f.type === 'initiative' ? 20 : f.type === 'dice' ? (String(f.dice || '').match(CON_DICE) ? Math.max(2, Number(String(f.dice).match(CON_DICE)[2])) : 100) : 100;
 const conClamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 const conSigned = n => (n >= 0 ? '+' : '−') + Math.abs(n);
 const conAttrName = k => ({ mobility: 'mobility', tsf_handling: 'TSF handling', marksmanship: 'marksmanship', close_combat: 'close combat', tactical_awareness: 'tactical awareness', formation_combat: 'formation combat' })[k] || k;
@@ -13368,14 +13461,15 @@ function conCheck(e, u, opt, mods) {
   if (spv) parts.push(['Specialisation', spv]);
   if (e.mod) parts.push(['Eishi modifier', e.mod]);
   if (opt.mod) parts.push(['GM modifier', opt.mod]);
-  const target = conClamp(parts.reduce((s, x) => s + x[1], 0), 5, 95), roll = conD100(), margin = target - roll;
+  if (e.rp) parts.push(['RP bonus', e.rp]);
+  const target = conClamp(parts.reduce((s, x) => s + x[1], 0), 5, 95), roll = conPlayer(100), margin = target - roll;
   const outcome = roll <= 5 ? 'crit' : roll >= 96 ? 'fumble' : roll <= target ? 'pass' : 'fail';
   return { roll: `${roll} vs ${target}`, outcome, note: `${margin >= 0 ? 'by' : 'short by'} ${Math.abs(margin)}`, value: margin, parts, label };
 }
 function conWeapon(u, opt, R, mods, g) {
   const ok = u.weapons.filter(w => !(w.hp && u.components[w.hp] === 0) && (w.range === 'melee' ? CombatEngine.RANGES.indexOf(opt.range) <= 1 : true));
   const pool = opt.weapon === 'melee' ? ok.filter(w => w.range === 'melee') : opt.weapon === 'ranged' ? ok.filter(w => w.range !== 'melee') : ok;
-  const worth = w => CombatEngine.hitChance(u, w, g, opt.range, mods, R).chance / 100 * (w.range === 'melee' ? 1 : (w.fireRate || 1)) * CombatEngine.damagePerHit(u, w, g.type, R);
+  const worth = w => CombatEngine.hitChance(u, w, g, opt.range, mods, R).chance / 100 * (w.range === 'melee' ? 1 : (w.fireRate || 1)) * (CombatEngine.damagePerHit(u, w, g.type, R) + CombatEngine.blastPerHit(u, w, g.type, R, mods));
   return pool.slice().sort((a, b) => worth(b) - worth(a))[0] || null;
 }
 function conAttack(e, u, opt, mods, R) {
@@ -13386,8 +13480,11 @@ function conAttack(e, u, opt, mods, R) {
   const hc = CombatEngine.hitChance(u, w, g, opt.range, mods, R), parts = hc.parts.slice();
   if (e.mod) parts.push(['Eishi modifier', e.mod]);
   if (opt.mod) parts.push(['GM modifier', opt.mod]);
-  const chance = conClamp(hc.chance + (e.mod || 0) + (opt.mod || 0), 5, 95), shots = w.range === 'melee' ? 1 : (w.fireRate || 1), per = CombatEngine.damagePerHit(u, w, opt.enemy, R);
-  const rolls = Array.from({ length: shots }, conD100), hits = rolls.filter(r => r <= chance).length, dmg = hits * per, kills = Math.floor(dmg / t.hp);
+  if (e.rp) parts.push(['RP bonus', e.rp]);
+  if (w.round && w.round.noDamage) return { roll: '–', outcome: 'pass', weapon: w.name, hits: 0, shots: 0, dmg: 0, value: 0, note: `${w.name}: ${roundLine(w.round)}. Set the conditions to match.`, parts };
+  const chance = conClamp(hc.chance + (e.mod || 0) + (opt.mod || 0) + (e.rp || 0), 5, 95), shots = w.range === 'melee' ? 1 : (w.fireRate || 1), per = CombatEngine.damagePerHit(u, w, opt.enemy, R);
+  const blast = CombatEngine.blastPerHit(u, w, opt.enemy, R, mods);
+  const rolls = Array.from({ length: shots }, () => conPlayer(100)), hits = rolls.filter(r => r <= chance).length, dmg = hits * (per + blast), kills = CombatEngine.applyHits({ type: opt.enemy, count: 99, damage: 0 }, hits, per, w, R, { blast });
   return { roll: `${rolls.join(', ')} vs ${chance}`, outcome: hits ? 'hit' : 'miss', weapon: w.name, hits, shots, dmg, value: dmg,
     note: hits ? `${w.name}: ${hits}/${shots} for ${dmg} damage${kills ? ` (${plural(kills, t.label.replace(/ class$/, '') + ' kill')})` : ''}` : `${w.name}: 0/${shots}`, parts };
 }
@@ -13397,8 +13494,8 @@ function conDefence(e, u, opt, mods, R) {
   const bc = CombatEngine.betaChance(opt.enemy, u, opt.range, mods, R);
   if (!bc.inReach) return { roll: '–', outcome: 'na', note: `${t.label} can’t reach at ${opt.range} range`, parts: bc.parts };
   if (!bc.canFire) return { roll: '–', outcome: 'na', note: 'Lasers can’t fire here', parts: bc.parts };
-  const parts = bc.parts.slice(); if (e.mod) parts.push(['Eishi modifier', -e.mod]); if (opt.mod) parts.push(['GM modifier', -opt.mod]);
-  const chance = conClamp(bc.chance - (e.mod || 0) - (opt.mod || 0), 5, 95), roll = conD100();
+  const parts = bc.parts.slice(); if (e.mod) parts.push(['Eishi modifier', -e.mod]); if (opt.mod) parts.push(['GM modifier', -opt.mod]); if (e.rp) parts.push(['RP bonus', -e.rp]);
+  const chance = conClamp(bc.chance - (e.mod || 0) - (opt.mod || 0) - (e.rp || 0), 5, 95), roll = conPlayer(100);
   if (roll > chance) return { roll: `${roll} vs ${chance}`, outcome: 'evaded', note: `${t.label} misses`, parts };
   if (u.noMachine) return { roll: `${roll} vs ${chance}`, outcome: 'struck', note: `${t.label} hits`, parts };
   const code = CombatEngine.pickComponent(u, opt.enemy, R, conRandom), dmg = CombatEngine.betaDamage(opt.enemy, u, R);
@@ -13413,13 +13510,13 @@ function conDefence(e, u, opt, mods, R) {
   return res;
 }
 function conInitiative(e, u, opt) {
-  const aw = u.pilot.tactical_awareness || 50, bonus = Math.floor(aw / 10) + (e.mod || 0) + (opt.mod || 0), r = die(20), total = r + bonus;
-  return { roll: `d20 ${r} ${conSigned(bonus)}`, outcome: 'rank', value: total + aw / 1000, total, note: '', parts: [['d20', r], ['Tactical awareness ÷ 10', Math.floor(aw / 10)], ...(e.mod ? [['Eishi modifier', e.mod]] : []), ...(opt.mod ? [['GM modifier', opt.mod]] : [])] };
+  const aw = u.pilot.tactical_awareness || 50, bonus = Math.floor(aw / 10) + (e.mod || 0) + (opt.mod || 0) + (e.rp || 0), r = conPlayer(20), total = r + bonus;
+  return { roll: `d20 ${r} ${conSigned(bonus)}`, outcome: 'rank', value: total + aw / 1000, total, note: '', parts: [['d20', r], ['Tactical awareness ÷ 10', Math.floor(aw / 10)], ...(e.mod ? [['Eishi modifier', e.mod]] : []), ...(opt.mod ? [['GM modifier', opt.mod]] : []), ...(e.rp ? [['RP bonus', e.rp]] : [])] };
 }
 const CON_DICE = /^\s*(\d{1,2})\s*d\s*(\d{1,3})\s*([+-]\s*\d{1,3})?\s*$/i;
 function conDice(e, u, opt) {
   const m = String(opt.dice || '').match(CON_DICE), n = Math.min(20, Number(m[1])), sides = Math.max(2, Number(m[2])), add = m[3] ? Number(m[3].replace(/\s/g, '')) : 0;
-  const faces = Array.from({ length: n }, () => die(sides)), total = faces.reduce((s, x) => s + x, 0) + add + (e.mod || 0);
+  const faces = Array.from({ length: n }, () => conPlayer(sides)), total = faces.reduce((s, x) => s + x, 0) + add + (e.mod || 0) + (e.rp || 0);
   return { roll: `${n}d${sides}${add ? conSigned(add) : ''}: ${faces.join(' ')}${e.mod ? ` (${conSigned(e.mod)})` : ''}`, outcome: 'total', value: total, total, note: '', parts: [] };
 }
 /* damage from a manoeuvre going wrong, to one part in the group (session only) */
@@ -13472,6 +13569,7 @@ function conManoeuvre(e, u, opt, mods, R, ctx) {
   if (CON_RISK[risk][1]) common.push([`${CON_RISK[risk][0]} risk`, CON_RISK[risk][1]]);
   if (e.mod) common.push(['Eishi modifier', e.mod]);
   if (opt.mod) common.push(['GM modifier', opt.mod]);
+  if (e.rp) common.push(['RP bonus', e.rp]);
   /* a scripted event, such as a jump unit dropping to 50% part-way through: for this roll only */
   let pre = '';
   if (ctx.hit && ctx.hit.has(e.pid) && m.event && m.event.part && m.event.part !== 'none') {
@@ -13487,10 +13585,10 @@ function conManoeuvre(e, u, opt, mods, R, ctx) {
     if (wear) ps.push(wear);
     if (s.diff) ps.push([conDiffName(s.diff), s.diff]);
     if (carry) ps.push([carry > 0 ? 'Momentum from a flawless stage' : 'Recovering from a scrape', carry]);
-    const all = ps.concat(common), target = conClamp(all.reduce((t, x) => t + x[1], 0), 5, 95), roll = conD100(), margin = target - roll;
+    const all = ps.concat(common), target = conClamp(all.reduce((t, x) => t + x[1], 0), 5, 95), roll = conPlayer(100), margin = target - roll;
     const grade = roll <= 5 ? 'flawless' : roll >= 96 ? 'crash' : margin >= 20 ? 'clean' : margin >= 0 ? 'made' : margin >= -10 ? 'scrape' : 'fail';
     stages.push({ name: s.name, roll, target, grade });
-    why.push(`${n > 1 ? `Stage ${i + 1}, ` : ''}${s.name}: ${partsText(all)} = ${target}. Rolled ${roll}: ${CON_GRADE[grade]}.`);
+    why.push(`${n > 1 ? `Stage ${i + 1}, ` : ''}${s.name} (${conRollName(s)}): ${partsText(all)} = ${target}. Rolled ${roll}: ${CON_GRADE[grade]}.`);
     carry = grade === 'flawless' ? 10 : grade === 'scrape' ? -10 : 0;
     if (grade === 'fail' || grade === 'crash') break;
   }
@@ -13545,7 +13643,18 @@ function conRoll(doc, opt) {
   }
   const results = ready.map(e => {
     const u = conUnit(e), fn = { check: conCheck, man: conManoeuvre, attack: conAttack, defence: conDefence, initiative: conInitiative, dice: conDice }[opt.type];
-    const r = fn(e, u, opt, mods, R, ctx);
+    const en = conEntry_(e), given = conParseRolls(en.rolls).map(Number);
+    CON_Q = { list: given.slice(), calls: 0, used: 0 }; e.rp = Number(en.rp) || 0;
+    let r;
+    try { r = fn(e, u, opt, mods, R, ctx); } finally { delete e.rp; }
+    const q = CON_Q; CON_Q = null;
+    const tags = [];
+    if (q.used) tags.push(q.used === q.calls ? (q.used === 1 ? 'own roll' : 'own rolls') : `${q.used} of ${q.calls} rolls their own`);
+    if (en.rp) tags.push(`RP ${conSigned(Number(en.rp))}`);
+    if (tags.length && r.roll && r.roll !== '–') r.roll += ` (${tags.join(', ')})`;
+    else if (en.rp && r.outcome !== 'na') r.note = (conSentence(r.note) + ` RP ${conSigned(Number(en.rp))}.`).trim();
+    if (given.length > q.used && r.outcome !== 'na') r.note = (conSentence(r.note) + ` ${plural(given.length - q.used, 'entered roll')} not needed.`).trim();
+    if (q.used) r.own = q.used; if (en.rp) r.rp = Number(en.rp);
     return Object.assign({ pid: e.pid, name: conName(e), machine: conMachine(e), mention: conMention(get('pilots', e.pid)) }, r);
   });
   results.forEach(r => { if (ctx.bumps[r.pid]) { r.note = conSentence(r.note) + ctx.bumps[r.pid]; const e = ready.find(x => x.pid === r.pid); if (e && e.status === 'down' && r.outcome !== 'down') r.outcome = 'down'; } });
@@ -13570,6 +13679,65 @@ function conRoll(doc, opt) {
   const n = (doc.rounds || []).reduce((m, x) => Math.max(m, x.n || 0), 0) + 1;
   return { id: newId('rnd'), n, at: nowIso(), cdate: campaignDate(), type: opt.type, manId: mv ? mv.id : null, title: (opt.label || '').trim() || what, what, mod: opt.mod, situation: conSituation(doc, mv && mv.ground), results };
 }
+
+/* What each eishi has to roll for the current tab, and the number they need. Momentum (±10 after a flawless or
+   scraped stage) and scripted damage events can still move later stages. */
+function conWhat(f, R, c) {
+  const mv = f.type === 'man' ? conManGet(f.man) : null, enemy = (R.beta[c.enemy || 'soldier'] || {}).label || 'BETA';
+  return f.type === 'man' ? (mv ? mv.name : 'Manoeuvre') : f.type === 'check' ? (CON_CHECKS.find(x => x[0] === f.check) || CON_CHECKS[0])[1] + ' check'
+    : f.type === 'attack' ? `Attack vs ${enemy}` : f.type === 'defence' ? `${enemy} attack` : f.type === 'initiative' ? 'Initiative' : `Dice: ${String(f.dice || '').replace(/\s/g, '')}`;
+}
+function conNeeds(doc, f) {
+  const R = combatRules(), c = doc.conditions || {}, mods = CombatEngine.conditionMods(R, c), out = {};
+  const opt = Object.assign({}, f, { range: c.range || 'medium', enemy: c.enemy || 'soldier', mod: Number(f.mod) || 0 });
+  const mv = f.type === 'man' ? conManGet(f.man) : null, ctx = { cond: c, bumps: {}, hit: new Set(), partner: () => null, elementMate: () => null };
+  const vs = r => { const m = String(r.roll || '').match(/vs (\d+)/); return m ? Number(m[1]) : null; };
+  doc.roster.forEach(e0 => {
+    if (!e0.on || e0.status === 'down' || !get('pilots', e0.pid)) return;
+    const e = clone(e0), u = conUnit(e), saved = CON_Q; e.rp = Number(conEntry_(e0).rp) || 0;
+    const set = (list, short, rolls) => { out[e.pid] = { list, short, rolls }; };
+    try {
+      if (f.type === 'man') {
+        if (!mv) return set([], 'No manoeuvre', 0);
+        CON_Q = { list: Array(12).fill(6), calls: 0, used: 0 };
+        const r = conManoeuvre(e, u, opt, mods, R, ctx);
+        if (!r.stages || !r.stages.length) return set([], r.note || 'No roll', 0);
+        const list = mv.stages.map((st, i) => ({ label: `Stage ${i + 1}`, roll: conRollName(st), dice: 'd100', need: r.stages[i] ? r.stages[i].target : null }));
+        return set(list, list.map((x, i) => `S${i + 1} ≤${x.need == null ? '?' : x.need}`).join(' · '), list.length);
+      }
+      if (f.type === 'check') { CON_Q = { list: [6], calls: 0, used: 0 }; const r = conCheck(e, u, opt, mods), n = vs(r);
+        return set([{ label: r.label + ' check', roll: r.label + ' check', dice: 'd100', need: n }], `d100 ≤${n}`, 1); }
+      if (f.type === 'attack') { CON_Q = { list: Array(40).fill(6), calls: 0, used: 0 }; const r = conAttack(e, u, opt, mods, R);
+        if (r.outcome === 'na') return set([], r.note, 0);
+        if (!r.shots) return set([], `No roll: ${r.weapon}`, 0);
+        const n = vs(r); return set([{ label: r.weapon, roll: `${r.weapon}, ${plural(r.shots, 'shot')}`, dice: `${r.shots} × d100`, need: n }], `${r.shots} × d100 ≤${n}`, r.shots); }
+      if (f.type === 'defence') { CON_Q = { list: [100], calls: 0, used: 0 }; const r = conDefence(e, u, opt, mods, R);
+        if (r.outcome === 'na') return set([], r.note, 0);
+        const n = vs(r); return set([{ label: 'Evasion', roll: 'Evasion (the BETA’s roll)', dice: 'd100', need: n, over: true }], `d100: hit on ≤${n}`, 1); }
+      if (f.type === 'initiative') { CON_Q = { list: [1], calls: 0, used: 0 }; const r = conInitiative(e, u, opt), b = String(r.roll).replace(/^d20 1 /, '');
+        return set([{ label: 'Initiative', roll: 'Initiative', dice: 'd20', add: b }], `d20 ${b}`, 1); }
+      const m = String(f.dice || '').match(CON_DICE), add = (e.mod || 0) + (e.rp || 0);
+      return set([{ label: 'Dice', roll: 'Dice', dice: String(f.dice || '').replace(/\s/g, '') }], m ? `${m[1]}d${m[2]}${m[3] ? m[3].replace(/\s/g, '') : ''}${add ? ' ' + conSigned(add) : ''}` : 'Dice', m ? Number(m[1]) : 0);
+    } catch (err) { set([], '–', 0); } finally { CON_Q = saved; }
+  });
+  return out;
+}
+/* The roll call for Discord: what everyone rolls and the number they need. */
+function conRollCallText(doc, f, withMentions) {
+  const R = combatRules(), c = doc.conditions || {}, needs = conNeeds(doc, f), mv = f.type === 'man' ? conManGet(f.man) : null;
+  const lines = [`**${doc.name} · Roll call: ${conWhat(f, R, c)}**`, `-# ${conSituation(doc, mv && mv.ground)}`];
+  if (mv) lines.push(...mv.stages.map((st, i) => `-# Stage ${i + 1} · ${st.name}: ${conRollName(st)}, d100${st.diff ? ` (${/\d/.test(conDiffName(st.diff)) ? conDiffName(st.diff).toLowerCase() : `${conDiffName(st.diff).toLowerCase()} ${conSigned(st.diff)}`})` : ''}`));
+  lines.push(f.type === 'defence' ? '-# The BETA rolls against you: you want to roll high.' : f.type === 'initiative' || f.type === 'dice' ? '-# Roll and add the number shown; highest goes first.' : '-# Roll a d100: equal to or under the number to pass.');
+  doc.roster.forEach(e => {
+    const n = needs[e.pid]; if (!n) return; const p = get('pilots', e.pid), at = withMentions && conMention(p) ? `<@${conMention(p)}> ` : '';
+    const what = !n.list.length ? n.short : f.type === 'man' ? n.list.map((x, i) => `S${i + 1} ${x.roll} ≤ **${x.need == null ? '?' : x.need}**`).join(' · ')
+      : f.type === 'defence' ? `d100, the BETA hits on ≤ **${n.list[0].need}**` : f.type === 'initiative' ? `d20 **${n.list[0].add}**` : f.type === 'dice' ? `**${n.short}**` : `${n.list[0].dice} ≤ **${n.list[0].need}**${f.type === 'attack' ? ` (${n.list[0].label})` : ''}`;
+    lines.push(`${at}**${conName(e)}** · ${what}`);
+  });
+  if (f.type === 'man') lines.push('-# A flawless stage gives +10 to the next; scraping through gives −10.');
+  return lines.join('\n').slice(0, 1990);
+}
+ACTIONS['con-rollcall'] = () => { const doc = conDoc(S.ui.conId); if (doc) conCopyText(conRollCallText(doc, conForm(), S.ui.conPing !== false), 'Roll call copied. Paste it into Discord so each eishi knows what to roll.'); };
 
 /* ---------------------------------------------------------------- the round as text (Discord markdown) */
 function conRoundText(doc, rd, withMentions) {
@@ -13711,10 +13879,12 @@ function conPage(doc) {
     return `${(mvR.routes || []).length ? `<td><label><span class="sr-only">Route for ${esc(who)}</span><select id="cr-r-${i}" data-change="con-choice" data-k="route" data-m="${esc(mvR.id)}" data-i="${i}"><option value="">Not chosen</option>${mvR.routes.map(r => `<option value="${esc(r.id)}" ${ch.route === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></label></td>` : ''}
       <td><label><span class="sr-only">Risk for ${esc(who)}</span><select id="cr-k-${i}" data-change="con-choice" data-k="risk" data-m="${esc(mvR.id)}" data-i="${i}">${Object.keys(CON_RISK).filter(k => k !== 'missed' || mvR.graded).map(k => `<option value="${k}" ${ch.risk === k ? 'selected' : ''}>${CON_RISK[k][0]}</option>`).join('')}</select></label></td>
       ${mvR.element ? `<td>${fl ? `<label><span class="sr-only">Element for ${esc(who)}</span><select id="cr-e-${i}" data-change="con-elem" data-i="${i}">${Array.from({ length: nEl }, (_, k) => `<option value="${k + 1}" ${conElementOf(flyers, e) === k + 1 ? 'selected' : ''}>${k + 1}</option>`).join('')}</select></label>` : '<span class="small muted">–</span>'}</td>` : ''}`; };
+  const needs = conNeeds(doc, f);
+  const ownHint = f.type === 'man' ? (mvR ? `${mvR.stages.length} × d100` : 'd100 each stage') : f.type === 'attack' ? 'd100 per shot' : f.type === 'initiative' ? 'd20' : f.type === 'dice' ? String(f.dice || 'dice').replace(/\s/g, '') : 'd100';
   const machines = e => conMachines(e.pid), people = list('pilots').filter(p => p.status === 'active' && !doc.roster.some(e => e.pid === p.id)).sort((a, b) => pilotLabel(a).localeCompare(pilotLabel(b)));
   const roster = `<section class="plate"><div class="record-head"><h2>Eishi (${on.length} rolling)</h2>
-      <div class="btn-row"><button class="btn ghost" data-act="con-mentions" ${conMentions(doc).length ? '' : 'disabled'} title="Copy Discord mentions for everyone ticked">Copy mentions</button><button class="btn ghost" data-act="con-reset">Reset damage</button></div></div>
-    ${doc.roster.length ? `<div class="scroll-x"><table class="data con-roster"><thead><tr><th><span class="sr-only">Rolling</span></th><th>Eishi</th><th>Machine</th><th>Condition</th>${mvR ? '' : '<th>Discord</th>'}<th>Modifier</th>${choiceHead}<th><span class="sr-only">Remove</span></th></tr></thead><tbody>
+      <div class="btn-row"><button class="btn ghost" data-act="con-rollcall" ${on.length ? '' : 'disabled'} title="Copy what each eishi rolls and the number they need, for Discord">${icon('dice', 14)} Copy roll call</button><button class="btn ghost" data-act="con-mentions" ${conMentions(doc).length ? '' : 'disabled'} title="Copy Discord mentions for everyone ticked">Copy mentions</button><button class="btn ghost" data-act="con-reset">Reset damage</button></div></div>
+    ${doc.roster.length ? `<div class="scroll-x"><table class="data con-roster"><thead><tr><th><span class="sr-only">Rolling</span></th><th>Eishi</th><th>Machine</th><th>Condition</th>${mvR ? '' : '<th>Discord</th>'}<th>Modifier</th><th title="Above the boxes: what this eishi rolls and the number they need (S1 ≤62 means roll 62 or under on stage 1). Own rolls: dice the eishi rolled themselves, in order (one per stage, per shot, or the d20 or dice); blank ones are rolled here. RP: a bonus for strong roleplay, added like a modifier for this roll only.">Own rolls · RP</th>${choiceHead}<th><span class="sr-only">Remove</span></th></tr></thead><tbody>
       ${doc.roster.map((e, i) => { const p = get('pilots', e.pid); if (!p) return ''; const cond = conCondition(e), ms = machines(e);
         return `<tr class="${e.on ? '' : 'off'} ${e.status === 'down' ? 'down' : ''}"><td><input type="checkbox" id="cr-on-${i}" data-act="con-on" data-i="${i}" ${e.on ? 'checked' : ''} aria-label="${esc(p.callsign || p.fullName)} rolls"></td>
           <td><span class="con-who">${avatarHtml(p, 28)}<span><b>${esc(p.callsign || p.fullName)}</b><br><span class="small muted">${esc(p.fullName)}</span></span></span></td>
@@ -13722,8 +13892,11 @@ function conPage(doc) {
           <td>${e.status === 'down' ? `<span class="chip bad">${e.pilotOutcome === 'kia' ? 'KIA' : 'EJECTED'}</span>` : cond ? `<span class="small ${cond.worst.v < 40 ? 'bad-text' : cond.worst.v < 70 ? 'warn-text' : ''}">${cond.worst.v === 100 ? 'Undamaged' : `${esc(cond.worst.c.label)} ${cond.worst.v}%`}</span>` : '–'}</td>
           ${mvR ? '' : `<td>${conMention(p) ? '<span class="small ok-text">Can ping</span>' : `<span class="small muted" title="Add their Discord user ID in Personnel Administration to ping them">${p.discord ? '@' + esc(String(p.discord).replace(/^@/, '')) : 'No ID'}</span>`}</td>`}
           <td><label><span class="sr-only">Modifier for ${esc(p.callsign || p.fullName)}</span><input type="number" class="con-mod" id="cr-m-${i}" data-change="con-mod" data-i="${i}" value="${e.mod || 0}" step="5"></label></td>
+          ${(() => { const en = conEntry_(e); const nd = needs[e.pid]; return `<td class="con-entry-cell">${nd ? `<span class="con-need" title="${esc(nd.list.length ? nd.list.map(x => `${x.label}: ${x.roll}, ${x.dice}${x.need != null ? (x.over ? `, the BETA hits on ${x.need} or under` : `, ${x.need} or under`) : x.add ? ' ' + x.add : ''}`).join('\n') : nd.short)}">${esc(nd.short)}</span>` : ''}<label><span class="sr-only">Own rolls for ${esc(p.callsign || p.fullName)}</span><input type="text" inputmode="numeric" class="con-own ${en.rolls ? 'has' : ''}" id="cr-o-${i}" data-change="con-entry" data-k="rolls" data-i="${i}" value="${esc(en.rolls)}" placeholder="${esc(ownHint)}" maxlength="80" autocomplete="off"></label>
+          <label class="con-rp-row"><span aria-hidden="true">RP</span><span class="sr-only">RP bonus for ${esc(p.callsign || p.fullName)}</span><input type="number" class="con-rp ${en.rp ? 'has' : ''}" id="cr-rp-${i}" data-change="con-entry" data-k="rp" data-i="${i}" value="${en.rp || ''}" placeholder="+0" step="1"></label></td>`; })()}
           ${choiceCells(e, i, p.callsign || p.fullName)}
           <td><button class="btn ghost" data-act="con-remove" data-i="${i}" aria-label="Remove ${esc(p.callsign || p.fullName)}">${icon('x', 14)}</button></td></tr>`; }).join('')}</tbody></table></div>` : '<p class="small muted">Nobody yet. Add eishi below.</p>'}
+    ${doc.roster.length ? `<p class="small muted con-entry-note" id="con-entry-note">${conEntryNoteHtml(doc)}</p>` : ''}
     <div class="con-add">
       <label class="field">Add an eishi<select id="ca-p" data-change="con-add" data-src="pilot"><option value="">Choose</option>${people.map(p => `<option value="${p.id}">${esc(pilotLabel(p))}</option>`).join('')}</select></label>
       <label class="field">Add a mission’s eishi<select id="ca-m" data-change="con-add" data-src="mission"><option value="">Choose</option>${list('missions').filter(m => m.status !== 'complete' && m.status !== 'cancelled').map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label>
@@ -13763,7 +13936,7 @@ function conManOptions(f, mv, mlist, gm) {
     <label class="field">Speed${sel('cf-speed', P + '/speed', f.speed, Object.keys(CON_SPEED).map(k => [k, `${CON_SPEED[k][0]}${CON_SPEED[k][1] ? ' (' + conSigned(CON_SPEED[k][1]) + ')' : ''}`]))}</label>
     ${mv.formation ? `<label class="field">Spacing${sel('cf-gap', P + '/spacing', f.spacing, Object.keys(CON_SPACING).map(k => [k, `${CON_SPACING[k][0]}${CON_SPACING[k][1] ? ' (' + conSigned(CON_SPACING[k][1]) + ')' : ''}`]))}</label>` : '<span></span>'}
     <div class="field wide con-man-card">${mv.desc ? `<p class="small" style="margin:0 0 6px">${esc(mv.desc)}</p>` : ''}
-      <ol class="con-stages">${mv.stages.map(s => `<li><b>${esc(s.name)}</b> <span class="small muted">${esc(conSkillName(s.skill))} · ${esc(conDiffName(s.diff))}${s.diff ? ' (' + conSigned(s.diff) + ')' : ''}</span></li>`).join('')}</ol>
+      <ol class="con-stages">${mv.stages.map(s => `<li><b>${esc(s.name)}</b> <span class="con-rolltype">${esc(conRollName(s))} · d100</span> <span class="small muted">${s.roll ? esc(conSkillName(s.skill)) + ' · ' : ''}${esc(conDiffName(s.diff))}${s.diff ? ' (' + conSigned(s.diff) + ')' : ''}</span></li>`).join('')}</ol>
       ${conExtrasHtml(mv)}
       <p class="small muted" style="margin:6px 0 0">${esc(conFailText(mv))}</p>${tools}</div>`;
 }
@@ -13811,6 +13984,33 @@ CHANGES['con-cond'] = (v, d) => conRun(doc => { doc.conditions = Object.assign({
 CHANGES['con-tsf'] = (v, d) => conRun(doc => { const e = doc.roster[Number(d.i)], t = v && get('tsfs', v); e.tsfId = t ? t.id : null; e.comps = t ? clone(t.components || {}) : {}; e.status = 'active'; e.pilotOutcome = null; });
 CHANGES['con-mod'] = (v, d) => conRun(doc => { doc.roster[Number(d.i)].mod = Math.max(-50, Math.min(50, Math.round(Number(v) || 0))); });
 CHANGES['con-choice'] = (v, d) => conRun(doc => { const e = doc.roster[Number(d.i)], cur = Object.assign({ route: '', risk: 'measured' }, (e.picks || {})[d.m]); cur[d.k] = v; e.picks = Object.assign({}, e.picks, { [d.m]: cur }); });
+/* Entries save as soon as a box is left, without redrawing the page, so the next click (another box, or Roll) still lands. */
+function conEntryNoteHtml(doc) {
+  const pending = doc.roster.filter(e => e.entry && (String(e.entry.rolls || '').trim() || Number(e.entry.rp))).length;
+  return `${pending ? `${icon('check', 12)} <b>${plural(pending, 'eishi')}</b> with own rolls or an RP bonus, saved with the session. ` : ''}Own rolls and RP bonuses save when you leave the box, so they’re still here if you go elsewhere; they’re used on the next roll and then cleared.${pending ? ' <button class="btn ghost con-clear" data-act="con-entries-clear">Clear them</button>' : ''}`;
+}
+let CON_SAVING = Promise.resolve();
+CHANGES['con-entry'] = (v, d, el) => {
+  const id = S.ui.conId, cur = conDoc(id); if (!cur || !S.isGm) return;
+  const doc = clone(cur), e = doc.roster[Number(d.i)]; if (!e) return;
+  const en = conEntry_(e), was = d.k === 'rp' ? (en.rp || '') : en.rolls;
+  if (d.k === 'rp') en.rp = Math.max(-50, Math.min(50, Math.round(Number(v) || 0)));
+  else {
+    const bad = conParseRolls(v).filter(x => !/^\d{1,3}$/.test(x) || Number(x) < 1);
+    if (bad.length) { toast(`Rolls are whole numbers, 1 or more: “${bad[0]}” isn’t one.`, true); el.value = was; return; }
+    en.rolls = conParseRolls(v).join(', ');
+  }
+  if (!en.rolls && !en.rp) delete e.entry; else e.entry = en;
+  el.value = d.k === 'rp' ? (en.rp || '') : en.rolls; el.classList.toggle('has', !!(d.k === 'rp' ? en.rp : en.rolls));
+  const x = clone(doc); delete x.id; x.updatedAt = nowIso();
+  S.store.consoles[id] = Object.assign(clone(x), { id });
+  const note = document.getElementById('con-entry-note'); if (note) note.innerHTML = conEntryNoteHtml(doc);
+  if (d.k === 'rp') { const nd = conNeeds(doc, conForm())[e.pid], span = el.closest('td') && el.closest('td').querySelector('.con-need'); if (nd && span) span.textContent = nd.short; }
+  /* writes go in order, each with the latest entries */
+  CON_SAVING = CON_SAVING.catch(() => {}).then(() => { const now = conDoc(id); if (!now) return; const y = clone(now); delete y.id; return Data.put('consoles', id, y); })
+    .catch(() => toast('Own rolls couldn’t be saved. Check the connection and try again.', true));
+};
+ACTIONS['con-entries-clear'] = () => conRun(doc => { doc.roster.forEach(e => { delete e.entry; }); }, 'Own rolls and RP bonuses cleared.');
 CHANGES['con-elem'] = (v, d) => conRun(doc => { doc.roster[Number(d.i)].element = Number(v) || null; });
 ACTIONS['con-on'] = (d, el) => conRun(doc => { doc.roster[Number(d.i)].on = !!el.checked; });
 ACTIONS['con-remove'] = d => conRun(doc => { doc.roster.splice(Number(d.i), 1); });
@@ -13826,7 +14026,20 @@ ACTIONS['con-reset'] = () => askConfirm('Restore every machine to its real condi
 ACTIONS['con-roll'] = () => {
   const doc = clone(conDoc(S.ui.conId)), f = conForm(); if (!doc) return;
   if (f.type === 'dice' && !CON_DICE.test(String(f.dice || ''))) { toast('Write the dice like 2d6, 1d20+2 or 3d10-1.', true); return; }
+  /* anything typed but not yet saved (the box still has focus) counts too */
+  doc.roster.forEach((e, i) => {
+    const o = document.getElementById('cr-o-' + i), p = document.getElementById('cr-rp-' + i);
+    if (!o && !p) return;
+    const en = conEntry_(e); if (o) en.rolls = conParseRolls(o.value).join(', '); if (p) en.rp = Math.max(-50, Math.min(50, Math.round(Number(p.value) || 0)));
+    if (!en.rolls && !en.rp) delete e.entry; else e.entry = en;
+  });
+  const sides = conSides(f), rolling = doc.roster.filter(e => e.on && e.status !== 'down' && get('pilots', e.pid));
+  for (const e of rolling) {
+    const bad = conParseRolls(conEntry_(e).rolls).find(x => !/^\d{1,3}$/.test(x) || Number(x) < 1 || Number(x) > sides);
+    if (bad) { toast(`${conName(e)}’s roll ${bad} isn’t on a d${sides}. Fix it or clear the box.`, true); return; }
+  }
   const rd = conRoll(doc, f);
+  rolling.forEach(e => { delete e.entry; });
   doc.rounds = (doc.rounds || []).concat([rd]).slice(-80);
   f.label = '';
   run(async () => { await conSave(doc); }, null);
@@ -13964,6 +14177,7 @@ DRAWERS_REG('console-man', function () {
           <label class="field">Skill${conPick('cm-k' + i, `${P}/stages/${i}/skill`, s.skill, skills)}</label>
           <label class="field">Difficulty${conPick('cm-d' + i, `${P}/stages/${i}/diff`, s.diff, CON_DIFF.some(([v]) => v === s.diff) ? diffs : diffs.concat([[s.diff, conDiffName(s.diff)]]), true)}</label>
           <span class="btn-row con-stage-tools">${i ? `<button class="btn ghost" data-act="con-man-stage-up" data-i="${i}" aria-label="Move stage ${i + 1} up">↑</button>` : ''}${f.stages.length > 1 ? `<button class="btn ghost" data-act="con-man-stage-del" data-i="${i}" aria-label="Remove stage ${i + 1}">${icon('x', 14)}</button>` : ''}</span>
+          <label class="field con-stage-roll">Roll players make (optional)${conText('cm-r' + i, `${P}/stages/${i}/roll`, s.roll || '', `${conSkillName(s.skill)} check`)}</label>
         </div>`).join('')}
         ${f.stages.length < 6 ? `<button class="btn ghost" data-act="con-man-stage-add">${icon('plus', 14)} Add a stage</button>` : ''}
       </section>
@@ -14009,7 +14223,7 @@ ACTIONS['con-man-save'] = () => {
   const clampN = (v, d) => { const n = Math.round(Number(v)); return isFinite(n) ? Math.max(0, Math.min(100, n)) : d; };
   let min = clampN(f.fail.min, 0), max = clampN(f.fail.max, 0); if (min > max) { const t = min; min = max; max = t; }
   const m = { id: f.id, cat: f.cat || 'custom', name, desc: String(f.desc || '').trim(), env: f.env !== false, formation: !!f.formation, collide: !!f.collide,
-    stages: f.stages.map((s, i) => ({ name: String(s.name || '').trim() || `Stage ${i + 1}`, skill: CON_CHECKS.some(x => x[0] === s.skill) ? s.skill : 'manoeuvre', diff: Math.max(-60, Math.min(40, Math.round(Number(s.diff) || 0))) })),
+    stages: f.stages.map((s, i) => conStage(String(s.name || '').trim() || `Stage ${i + 1}`, CON_CHECKS.some(x => x[0] === s.skill) ? s.skill : 'manoeuvre', Math.max(-60, Math.min(40, Math.round(Number(s.diff) || 0))), String(s.roll || '').trim().slice(0, 60))),
     fail: f.fail.part === 'none' ? { part: 'none', min: 0, max: 0 } : { part: f.fail.part, min, max }, failText: String(f.failText || '').trim(),
     routes: f.routes.filter(r => String(r.name || '').trim()).map(r => ({ id: r.id || newId('rt'), name: String(r.name).trim(), diff: Math.max(-60, Math.min(40, Math.round(Number(r.diff) || 0))), style: CON_STYLE[r.style] ? r.style : 'standard' })),
     graded: !!f.graded, xp: Object.keys(CON_XP_DEFAULT).reduce((o, k) => { const n = Math.round(Number(f.xp[k])); o[k] = isFinite(n) ? Math.max(0, Math.min(500, n)) : CON_XP_DEFAULT[k]; return o; }, {}),
@@ -14338,19 +14552,266 @@ const PX_TSF_STOCK = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYA
 
 ;
 /* =====================================================================
+   AMMUNITION — rounds are catalogue items (category "ammunition") made
+   by the same manufacturers as the weapons. Each weapon fires one main
+   calibre; a configuration records the round loaded in each weapon
+   mount (config.rounds = { mount code: ammunition id }). The combat
+   engine reads the loaded round: damage, pierce, accuracy, overkill
+   carry, blast and one special. No round loaded = the factory load,
+   which resolves exactly as before.
+   ===================================================================== */
+const AMMO_CALS = ['20mm', '36mm', '40mm', '45mm', '57mm', '76mm', '120mm', '127mm', '140mm', '155mm', 'scatter', 'rocket', 'missile', 'bomb'];
+const calLabel = c => /mm$/.test(c || '') ? c.replace('mm', ' mm') : ({ scatter: 'Shotgun', rocket: 'Rocket', missile: 'Missile', bomb: 'Bomb' })[c] || c || '';
+const ammoDefault = c => /^(120|127|140|155)mm$/.test(c) ? 'HE-FRAG' : c === 'scatter' ? 'Buckshot' : c === 'bomb' ? 'GP' : c === 'rocket' || c === 'missile' ? 'HE' : 'Standard';
+/* Type order, display name and the plain-words matchup (from the balancing doc). */
+const AMMO_TYPES = {
+  AP: ['AP', 'Armour-piercing', 'Destroyer, Fort', 'Soldier, Tank'], HE: ['HE', 'High-explosive', 'Soldier, Tank, Laser', 'Destroyer, Fort'],
+  HEP: ['HEP', 'High-explosive plastic', 'Forts, and softens armour for the flight', 'Soldier, Tank'], Tracer: ['Tracer', 'Tracer', 'Night, fog, smoke', 'Nothing much: BETA see the firer'],
+  APFSDS: ['APFSDS', 'Armour-piercing sabot', 'Fort, Heavy Laser', 'Soldier, Tank'], HEAT: ['HEAT', 'Shaped charge', 'Fort, at any range', 'Soldier, Tank'],
+  Canister: ['Canister', 'Canister shot', 'Soldier, Tank at close range', 'Destroyer, Fort, anything beyond close'], Smoke: ['Smoke', 'Smoke', 'Laser and Heavy Laser groups', 'Costs the attack'],
+  AT: ['AT tandem', 'Tandem anti-armour', 'Destroyer, Fort', 'Soldier, Tank'], Cluster: ['Cluster', 'Cluster', 'Soldier, Tank, Laser', 'Destroyer, Fort'],
+  Guided: ['Guided', 'Guided', 'Evasive groups, bad weather', 'Little'], AL: ['AL', 'Anti-laser', 'Laser-heavy fields', 'Costs the attack; no effect without lasers'],
+  Thermobaric: ['Thermobaric', 'Thermobaric', 'Swarms inside a hive', 'Armoured BETA, open ground'], Slug: ['Slug', 'Solid slug', 'Grappler, Destroyer', 'Soldier swarms'],
+  Frag: ['Frag', 'Fragmentation', 'Soldier, Tank', 'Destroyer, Fort'], Penetrator: ['Penetrator', 'Penetrator', 'Fort, Destroyer', 'Swarms']
+};
+const AMMO_TYPE_ORDER = Object.keys(AMMO_TYPES);
+const AMMO_SPECIALS = [['', 'None'], ['strip', 'Squash head: ignores armour and strips 2 armour per hit from the group'], ['tracer', 'Tracer: BETA get +5 to hit the firer while it is loaded'],
+  ['close', 'Close range only: −40 to hit beyond close'], ['guided', 'Guided: halves the target’s evasion'], ['smoke', 'Smoke: no damage; visibility becomes Smoke for 2 turns'],
+  ['al', 'Anti-laser: no damage; lasers fire at the salvo this turn, then laser fire −30 for 2 turns'], ['thermobaric', 'Thermobaric: full blast inside a hive (blast 100% there)']];
+/* What a weapon fires: the GM's list on the item, else read from its name and description. The first calibre is the main
+   gun, the one a loaded round goes into; the others (an under-barrel 120 mm, say) are listed for reference. */
+function weaponCalibres(e) {
+  if (!e || !e.weapon || e.weapon.range === 'melee' || ['primary_weapon', 'secondary_weapon', 'heavy_weapon'].indexOf(e.category) === -1) return [];
+  if (Array.isArray(e.calibres)) return e.calibres.filter(c => AMMO_CALS.indexOf(c) !== -1);
+  const n = (e.name || '').toLowerCase(), d = (e.description || '').toLowerCase(), sp = (e.weapon.special || '').toLowerCase(), all = n + ' ' + d + ' ' + sp;
+  if (/electromagnetic|\beml\b|particle|laser|directed-energy|nuclear|lance|induction|over-the-horizon/.test(n)) return [];
+  if (/\bbomb|jdam|gbu-|fab-|kab-|kggb|mk82|stormbreaker/.test(n)) return ['bomb'];
+  if (/rocket|hydra|apkws|torpedo|multipurpose launcher|\bub-\d|\bb-8\b|b-13/.test(n)) return ['rocket'];
+  if (/missile|amraam|\baim-|\bagm-|jassm|brimstone|sky sword|aspide|rb 99|mica|kh-38|hj-12|r-33|strike container|loitering|swarm|paveway|joint standoff|weapons pod|maverick/.test(n)) return ['missile'];
+  if (/shotgun|scatter/.test(n)) return ['scatter'];
+  const mm = t => (t.match(/(^|[^\d])(\d{2,3})\s?mm/g) || []).map(x => x.replace(/^[^\d]/, '').replace(/\s?mm/, '') + 'mm').filter(c => AMMO_CALS.indexOf(c) !== -1);
+  const found = [];
+  mm(n + ' ' + d).forEach(c => { if (found.indexOf(c) === -1) found.push(c); });
+  const counts = {}; ((n + ' ' + d).match(/[\d,]+\s?[x×]\s?\d{2,3}\s?mm/g) || []).forEach(x => { const m = x.match(/([\d,]+)\s?[x×]\s?(\d{2,3})/); counts[m[2] + 'mm'] = Number(m[1].replace(/,/g, '')); });
+  if (Object.keys(counts).length) found.sort((a, b) => (counts[b] || 0) - (counts[a] || 0));
+  if (!found.length) found.push(e.category === 'heavy_weapon' ? (/rotary|machine cannon|chaingun|avenger|gau-|belt-fed|general purpose cannon|mk-57/.test(all) ? '36mm' : '120mm') : '36mm');
+  mm(sp).forEach(c => { if (found.indexOf(c) === -1) found.push(c); });
+  return found;
+}
+const mainCalibre = e => weaponCalibres(e)[0] || null;
+const isAmmo = e => !!(e && e.category === 'ammunition' && e.round);
+const ammoTypeRank = t => { const i = AMMO_TYPE_ORDER.indexOf(t); return i === -1 ? 99 : i; };
+function roundsForCalibre(cal, all) {
+  return list('equipment').filter(a => isAmmo(a) && a.round.calibre === cal && (all || eqVisible(a)))
+    .sort((a, b) => ammoTypeRank(a.round.type) - ammoTypeRank(b.round.type) || (a.manufacturerId === 'mfr-un' ? -1 : 0) - (b.manufacturerId === 'mfr-un' ? -1 : 0) || a.name.localeCompare(b.name));
+}
+const roundsFor = e => { const c = mainCalibre(e); return c ? roundsForCalibre(c) : []; };
+/* Weapons in the catalogue whose main gun fires this round. */
+const firesIn = a => list('equipment').filter(w => eqVisible(w) && mainCalibre(w) === a.round.calibre).sort((x, y) => x.name.localeCompare(y.name));
+const ammoTypeName = t => (AMMO_TYPES[t] || [t])[0];
+const roundShort = a => `${calLabel(a.round.calibre)} ${ammoTypeName(a.round.type)}`;
+const ammoBrand = a => a.manufacturerId === 'mfr-un' ? 'UN-pattern' : mfrName(a.manufacturerId);
+/* The profile the combat engine reads. */
+function roundProfile(a) {
+  const r = a.round, sp = r.special || '', noDamage = sp === 'smoke' || sp === 'al';
+  const num = (v, d) => v == null || v === '' || isNaN(Number(v)) ? d : Number(v);
+  return { id: a.id, short: roundShort(a), label: `${ammoBrand(a)} ${roundShort(a)}`, type: r.type, dmg: num(r.dmg, 1), pierce: num(r.pierce, 0), acc: num(r.acc, 0),
+    carry: Math.max(0, Math.min(1, num(r.carry, 1))), blast: Math.max(0, num(r.blast, 0)), hiveBlast: r.hiveBlast == null || r.hiveBlast === '' ? null : Number(r.hiveBlast),
+    squash: sp === 'strip', strip: sp === 'strip', tracer: sp === 'tracer', close: sp === 'close', evadeMult: sp === 'guided' ? 0.5 : null,
+    noDamage, smoke: sp === 'smoke', al: sp === 'al', special: sp };
+}
+/* One line in plain words: "damage ×0.85 · pierce −2 · blast 45% · …". */
+function roundLine(p) {
+  if (p.smoke) return 'no damage; visibility becomes Smoke for 2 turns (laser fire −40, accuracy −10)';
+  if (p.al) return 'no damage; laser classes fire at the salvo this turn, then laser fire −30 for 2 turns';
+  const out = [];
+  if (p.dmg !== 1) out.push(`damage ×${p.dmg}`);
+  if (p.squash) out.push('ignores armour, strips 2 per hit');
+  else if (p.pierce) out.push(`pierce ${signed(p.pierce)}`);
+  if (p.acc) out.push(`accuracy ${signed(p.acc)}`);
+  if (p.carry < 1) out.push(`${Math.round(p.carry * 100)}% of overkill carries`);
+  if (p.blast) out.push(`blast ${Math.round(p.blast * 100)}%${p.hiveBlast != null ? ` (${Math.round(p.hiveBlast * 100)}% in a hive)` : ''}`);
+  if (p.tracer) out.push('BETA +5 to hit the firer');
+  if (p.close) out.push('close range only');
+  if (p.evadeMult != null) out.push('halves target evasion');
+  return out.join(' · ') || 'same as the factory load';
+}
+const ammoAvTag = a => ARM_TIER_LABEL[a.availability] ? `<span class="arm-tag tier-${ARM_TIER[a.availability]}">${ARM_TIER_LABEL[a.availability]}</span>` : '';
+const ammoCostUnit = cal => cal === 'missile' || cal === 'rocket' ? 'salvo' : cal === 'bomb' ? 'release' : /^(120|127|140|155)mm$/.test(cal) ? 'round' : 'magazine';
+
+/* The Type list in Equipment Management always offers Ammunition. */
+{
+  const _vocabAmmo = TSFModel.vocab;
+  TSFModel.vocab = function (store, name) {
+    const items = _vocabAmmo(store, name);
+    if (name === 'categories' && !items.some(c => c.code === 'ammunition')) return items.concat([{ code: 'ammunition', name: 'Ammunition', isWeapon: false }]);
+    return items;
+  };
+}
+EQ_SECTION_TAB['Ammunition'] = 'specs'; EQ_SECTION_TAB['Round'] = 'specs';
+
+/* ---------------------------------------------------------------- combat: the loaded round rides on each weapon */
+function loadedRound(cfg, hp, weaponEq) {
+  const id = cfg && cfg.rounds ? cfg.rounds[hp] : null, a = id ? get('equipment', id) : null;
+  return a && isAmmo(a) && a.round.calibre === mainCalibre(weaponEq) ? a : null;
+}
+{
+  const _combatUnitAmmo = combatUnit;
+  combatUnit = function (tsfId) {
+    const u = _combatUnitAmmo(tsfId), t = get('tsfs', tsfId), ac = t ? activeConfig(t) : null;
+    if (!ac || !ac.rounds) return u;
+    u.weapons.forEach(w => {
+      const hp = w.hp, eq = get('equipment', String(w.id).split('@')[0]), a = hp ? loadedRound(ac, hp, eq) : null;
+      if (!a) return;
+      w.round = roundProfile(a); w.baseName = w.name; w.name = `${w.name} (${w.round.short})`;
+    });
+    return u;
+  };
+}
+
+/* ---------------------------------------------------------------- configurations carry their rounds */
+{
+  const _wsEnsureAmmo = wsEnsure;
+  wsEnsure = function () {
+    const r = _wsEnsureAmmo.apply(this, arguments), v = S.ws.versionId ? get('configs', S.ws.versionId) : null;
+    if (S.ws.draft && !S.ws.draft.rounds) S.ws.draft.rounds = clone((v && v.rounds) || {});
+    return r;
+  };
+  /* A new draft starts with the rounds of the version it was made from. */
+  const _putAmmo = Data.put;
+  Data.put = function (col, id, doc) {
+    if (col === 'configs' && doc && doc.basedOnId && doc.rounds === undefined) { const b = get('configs', doc.basedOnId); if (b && b.rounds) doc = Object.assign({}, doc, { rounds: clone(b.rounds) }); }
+    return _putAmmo.apply(this, [col, id, doc].concat([].slice.call(arguments, 3)));
+  };
+  /* A different weapon in a mount (or none) unloads the round that was in it. */
+  ['ws-pick', 'ws-clear'].forEach(name => {
+    const orig = ACTIONS[name];
+    ACTIONS[name] = (d, el) => {
+      const before = S.ws.draft ? JSON.stringify(S.ws.draft.items) : null, r = orig(d, el);
+      if (S.ws.draft && S.ws.draft.rounds && d.hp && d.hp !== 'upgrade' && JSON.stringify(S.ws.draft.items) !== before) pairMates(d.hp).forEach(code => { delete S.ws.draft.rounds[code]; });
+      return r;
+    };
+  });
+}
+/* Validation: a round must fit its weapon; restricted and experimental rounds go to Command Authority like any controlled item. */
+function roundIssues(cur) {
+  const out = [], rounds = (cur.cfg && cur.cfg.rounds) || {}, base = activeConfig(cur.t), had = (base && base.id !== cur.v.id && base.rounds) || {};
+  const items = TSFEngine.effectiveItems(cur.variant, cur.cfg.items || []);
+  Object.keys(rounds).forEach(hp => {
+    const a = get('equipment', rounds[hp]); if (!rounds[hp]) return;
+    const it = items.find(i => i.hp === hp), w = it ? get('equipment', it.eq) : null, h = cur.variant.hardpoints.find(x => x.code === hp), where = h ? h.label : hp;
+    if (!a || !isAmmo(a)) { out.push({ level: 'error', hardpoint: hp, equipment: null, message: `AMMUNITION: ${where} is loaded with a round that is no longer in the catalogue. Choose another.` }); return; }
+    if (!w || mainCalibre(w) !== a.round.calibre) { out.push({ level: 'error', hardpoint: hp, equipment: a.code, message: `AMMUNITION: ${a.name} doesn't fit ${w ? w.name : 'an empty mount'} on ${where}.` }); return; }
+    if (a.availability === 'gm_only' && !S.isGm) { out.push({ level: 'error', hardpoint: hp, equipment: a.code, message: `AMMUNITION: ${a.name} is issued by Command Authority only.` }); return; }
+    if ((a.availability === 'restricted' || a.availability === 'experimental') && had[hp] !== a.id)
+      out.push({ level: 'approval', hardpoint: hp, equipment: a.code, message: `AMMUNITION: ${a.name} in ${where} is ${a.availability}, so the configuration needs Command Authority approval.` });
+  });
+  return out;
+}
+{
+  const _wsCurrentAmmo = wsCurrent;
+  wsCurrent = function () {
+    const cur = _wsCurrentAmmo.apply(this, arguments);
+    if (!cur || !cur.v || cur.v.status !== 'draft' || !cur.validation) return cur;
+    const extra = roundIssues(cur); if (!extra.length) return cur;
+    const val = Object.assign({}, cur.validation, { issues: cur.validation.issues.concat(extra) });
+    if (extra.some(i => i.level === 'error')) val.valid = false;
+    if (extra.some(i => i.level === 'approval') && !S.isGm) { val.requires_approval = true; if ((val.changes || []).indexOf('ammunition') === -1) val.changes = (val.changes || []).concat(['ammunition']); }
+    return Object.assign({}, cur, { validation: val });
+  };
+}
+
+/* ---------------------------------------------------------------- equipment record: what it fires, what fires it */
+{
+  const _eqViewAmmo = DRAWERS.equipment;
+  DRAWERS_REG('equipment', function (d) {
+    const html = _eqViewAmmo(d), e = get('equipment', d && d.id);
+    if (!e) return html;
+    let sec = '';
+    if (isAmmo(e)) {
+      const p = roundProfile(e), ws = firesIn(e);
+      sec = `<section><h3>Round</h3><dl class="kv"><dt>Calibre</dt><dd>${esc(calLabel(e.round.calibre))}</dd><dt>Type</dt><dd>${esc((AMMO_TYPES[e.round.type] || [e.round.type, e.round.type])[1])}</dd>
+        <dt>Effect</dt><dd>${esc(roundLine(p))}</dd><dt>Best against</dt><dd>${esc((AMMO_TYPES[e.round.type] || [])[2] || '–')}</dd><dt>Weak against</dt><dd>${esc((AMMO_TYPES[e.round.type] || [])[3] || '–')}</dd>
+        <dt>Cost</dt><dd>${e.round.cost != null ? e.round.cost + ' crates per ' + ammoCostUnit(e.round.calibre) : '–'}</dd>
+        <dt>Fires in</dt><dd>${ws.length ? ws.map(w => esc(w.name)).join(' · ') : '<span class="muted">No weapon in the catalogue fires this calibre.</span>'}</dd></dl></section>`;
+    } else if (mainCalibre(e)) {
+      const cs = weaponCalibres(e), rs = roundsFor(e);
+      sec = `<section><h3>Ammunition</h3><dl class="kv"><dt>Main calibre</dt><dd>${esc(calLabel(cs[0]))}${cs.length > 1 ? ` <span class="muted">(also ${esc(cs.slice(1).map(calLabel).join(', '))})</span>` : ''}</dd>
+        <dt>Factory load</dt><dd>${esc(ammoDefault(cs[0]))}</dd><dt>Rounds</dt><dd>${rs.length ? esc([...new Set(rs.map(a => ammoTypeName(a.round.type)))].join(' · ')) + ` <span class="muted">(${rs.length} lines)</span>` : 'Factory load only'}</dd></dl>
+        <p class="small muted">Load a round for this weapon in the configuration workshop.</p></section>`;
+    }
+    if (!sec) return html;
+    const at = html.indexOf('<section><h3>Modifiers</h3>');
+    return at === -1 ? html : html.slice(0, at) + sec + html.slice(at);
+  });
+}
+/* Equipment Management: calibres on weapons; the round's levers on ammunition. Added to the editor before it is split into tabs. */
+{
+  DRAWERS_REG('eq-edit', d => tabbedEquipment(ammoEditFields(_eqEdit(d)), S.ui.edit.eq, true));
+  function ammoEditFields(html) {
+    const ed = S.ui.edit, e = ed && ed.eq;
+    if (!e) return html;
+    html = html.replace('<select id="e-cat" data-bind="ui/edit/eq/category">', '<select id="e-cat" data-bind="ui/edit/eq/category" data-rerender="1">');
+    if (isWeaponCat(e.category) && e.weapon && e.weapon.range !== 'melee') {
+      if (ed.calText == null) ed.calText = Array.isArray(e.calibres) ? e.calibres.join(', ') : '';
+      const auto = weaponCalibres(Object.assign({}, e, { calibres: undefined }));
+      const field = `<label class="field wide">Calibres <span class="small muted">(main gun first; blank reads them from the name and description${auto.length ? ': ' + esc(auto.map(calLabel).join(', ')) : ': none found'})</span><input type="text" id="e-cal" maxlength="80" data-bind="ui/edit/calText" value="${esc(ed.calText)}" placeholder="${esc(auto.join(', ') || 'For example 36mm, 120mm')}"></label>`;
+      const at = html.indexOf('<label class="field wide">Description<textarea');
+      if (at !== -1) html = html.slice(0, at) + field + html.slice(at);
+    }
+    if (e.category === 'ammunition') {
+      const r = e.round || (e.round = { calibre: '36mm', type: 'AP', dmg: 1, pierce: 0, acc: 0, carry: 1, blast: 0, special: '', cost: 1 }), P = 'ui/edit/eq/round';
+      const dec = (id, k, lbl, step) => `<label class="field">${lbl}<input type="number" step="${step}" id="${id}" data-bind="${P}/${k}" data-type="number" value="${r[k] == null ? '' : r[k]}"></label>`;
+      const sec = `<section><h3>Round</h3><div class="row-edit"><label class="field">Calibre${sel('e-rcal', P + '/calibre', r.calibre, AMMO_CALS.map(c => [c, calLabel(c)]))}</label>
+        <label class="field">Type${sel('e-rtype', P + '/type', r.type, AMMO_TYPE_ORDER.map(t => [t, AMMO_TYPES[t][0] + ' · ' + AMMO_TYPES[t][1]]))}</label>
+        ${dec('e-rcost', 'cost', 'Crates per magazine', '0.1')}</div>
+        <div class="row-edit">${dec('e-rdmg', 'dmg', 'Damage ×', '0.05')}${dec('e-rprc', 'pierce', 'Pierce', '1')}${dec('e-racc', 'acc', 'Accuracy', '1')}${dec('e-rcar', 'carry', 'Overkill carry (0–1)', '0.05')}${dec('e-rbl', 'blast', 'Blast (0–1)', '0.05')}</div>
+        <label class="field wide">Special${sel('e-rsp', P + '/special', r.special || '', AMMO_SPECIALS)}</label>
+        <p class="small muted">Damage multiplies the weapon’s damage; pierce ignores that much armour; carry is the share of overkill that goes on to the next BETA (1 = all, as the factory load); blast adds that share of the shot’s damage to the group, minus armour, and never hurts armour 5 or more. Ranges used in balancing: damage 0.5–1.1, pierce −6 to +14, accuracy −5 to +15.</p></section>`;
+      const at = html.indexOf('<section><h3>Fits mounts of type</h3>');
+      html = at === -1 ? html : html.slice(0, at) + sec + html.slice(at);
+      html = html.replace(/<section><h3>Fits mounts of type<\/h3>[\s\S]*?<\/section>/, '<section><h3>Fits mounts of type</h3><p class="small muted">Ammunition doesn’t take a mount: it is loaded into weapons of its calibre in the configuration workshop.</p></section>');
+    }
+    return html;
+  }
+  const _eqSaveAmmo = ACTIONS['eq-save'];
+  ACTIONS['eq-save'] = () => {
+    const ed = S.ui.edit, e = ed && ed.eq; if (!e) return _eqSaveAmmo();
+    if (e.category === 'ammunition') {
+      const r = e.round || {};
+      if (AMMO_CALS.indexOf(r.calibre) === -1 || !AMMO_TYPES[r.type]) { toast('Choose the round’s calibre and type.', true); return; }
+      ['dmg', 'pierce', 'acc', 'carry', 'blast', 'cost'].forEach(k => { r[k] = r[k] === '' || r[k] == null || isNaN(Number(r[k])) ? ({ dmg: 1, carry: 1, cost: 1 })[k] || 0 : Number(r[k]); });
+      r.carry = Math.max(0, Math.min(1, r.carry)); r.blast = Math.max(0, r.blast);
+      e.round = r; e.slots = ['ammunition']; e.weapon = null;
+    } else {
+      delete e.round;
+      if (isWeaponCat(e.category) && ed.calText != null) {
+        const cs = String(ed.calText).toLowerCase().replace(/(\d)\s+mm/g, '$1mm').split(/[\s,;·]+/).map(x => x.replace(/^(\d{2,3})(\s?mm)?$/, '$1mm').replace(/^shotgun$/, 'scatter')).filter(Boolean);
+        const bad = cs.filter(c => AMMO_CALS.indexOf(c) === -1);
+        if (bad.length) { toast(`Unknown calibre: ${bad.join(', ')}. Use ${AMMO_CALS.map(calLabel).join(', ')}.`, true); return; }
+        if (cs.length) e.calibres = [...new Set(cs)]; else delete e.calibres;
+      }
+    }
+    return _eqSaveAmmo();
+  };
+}
+
+;
+/* =====================================================================
    ARMAMENT CATALOGUE — the weapons and equipment page, reworked:
    category chips with counts, one "Fitting for" machine for the whole
    page, results grouped by category, damage and accuracy as bars, range
    and weight as pips, availability as the frame colour, a quick look
-   panel beside the list and a compare tray. Ammunition is shown as
-   flavour only: it changes no rolls and no stock yet.
+   panel beside the list and a compare tray. Ammunition is its own
+   group, listed by calibre, with the weapons each round fires in.
    ===================================================================== */
 const ARM_GROUPS = [
   ['weapons', 'Weapons', [['primary_weapon', 'Primary'], ['secondary_weapon', 'Secondary'], ['heavy_weapon', 'Heavy'], ['melee_weapon', 'Melee']]],
   ['defence', 'Defence', [['defensive', 'Shields'], ['armour', 'Armour']]],
   ['systems', 'Systems', [['sensor', 'Sensors'], ['electronics', 'Electronics'], ['avionics', 'Operating systems'], ['specialist', 'Specialist']]],
   ['mobility', 'Mobility', [['propulsion', 'Propulsion'], ['fuel', 'Fuel']]],
-  ['frame', 'Frame', [['power_plant', 'Power plants'], ['actuator', 'Actuators'], ['upgrade', 'Upgrades']]]
+  ['frame', 'Frame', [['power_plant', 'Power plants'], ['actuator', 'Actuators'], ['upgrade', 'Upgrades']]],
+  ['ammo', 'Ammunition', [['ammunition', 'Rounds']]]
 ];
 const ARM_RANGE = { close: 1, medium: 2, long: 3, extreme: 4 };
 const ARM_WEIGHT = { light: 1, medium: 2, heavy: 3 };
@@ -14374,13 +14835,10 @@ function armArt(e, size) {
   return pxIcon(armGlyphKey(e), size >= 44 ? 48 * Math.max(1, Math.floor(size / 48)) : size);
 }
 const armIcon = (e, size) => `<span class="arm-ic tier-${ARM_TIER[e.availability] || 'std'}" style="width:${size}px;height:${size}px">${armArt(e, Math.max(16, size - 4))}</span>`;
-/* Ammunition, flavour only: what the GM wrote on the item, or the calibres named in its description. */
+/* Calibre text: what a weapon fires (main gun first), or what a round is. */
 function armAmmo(e) {
-  if (!e.weapon || e.weapon.range === 'melee') return '';
-  if (e.ammo && String(e.ammo).trim()) return String(e.ammo).trim();
-  const mm = [...new Set(((e.description || '') + ' ' + (e.weapon.special || '')).match(/\d{2,3}\s?mm/gi) || [])].map(x => x.replace(/\s?mm/i, ' mm'));
-  if (mm.length) return mm.join(' · ');
-  return /missile|rocket/i.test(e.name) ? 'Missiles' : '';
+  if (isAmmo(e)) return calLabel(e.round.calibre);
+  return weaponCalibres(e).map(calLabel).join(' · ');
 }
 const armUi = () => S.ui.arm || (S.ui.arm = { q: '', cat: '', mfr: '', av: [], wt: '', sort: 'cat', view: 'cards', fit: null, only: false, sel: null, pins: [] });
 /* "Fitting for": a machine in the hangar (tsf:<id>) or any model (var:<id>). Players start on their primary TSF. */
@@ -14405,6 +14863,7 @@ function armFitTarget() {
 /* Which mounts on the chosen machine take the item, or why none does. */
 function armFit(e, tgt, ctx) {
   if (!tgt) return null;
+  if (isAmmo(e)) return armAmmoFit(e, tgt, ctx);
   const v = tgt.v, pilot = ctx.pilot;
   if ((e.slots || []).indexOf('upgrade') !== -1) {
     const r = TSFEngine.itemBlockReason(e, 'upgrade', null, v, pilot, ctx.gens, ctx.du);
@@ -14414,6 +14873,17 @@ function armFit(e, tgt, ctx) {
   (v.hardpoints || []).forEach(h => { const s = (e.slots || []).find(x => h.slots.indexOf(x) !== -1); if (!s) return;
     const r = TSFEngine.itemBlockReason(e, s, h, v, pilot, ctx.gens, ctx.du); if (r) why.push(r); else ok.push(h.label || h.code); });
   return { ok: ok.length > 0, mounts: ok, why: ok.length ? null : (why.find(r => r.indexOf('No mount') === -1) || why[0] || 'No mount on this TSF takes it.') };
+}
+/* A round fits a machine through its weapons: the ones fitted now (a machine in the hangar) or the ones it could carry (a model). */
+function armAmmoFit(e, tgt, ctx) {
+  const cal = e.round.calibre;
+  if (tgt.tsf) {
+    const ac = activeConfig(tgt.tsf), items = TSFEngine.effectiveItems(tgt.v, ac ? ac.items : []);
+    const ws = [...new Set(items.map(i => get('equipment', i.eq)).filter(w => w && mainCalibre(w) === cal).map(w => w.name))];
+    return { ok: ws.length > 0, mounts: ws, why: `No weapon fitted fires ${calLabel(cal)}` };
+  }
+  const ws = firesIn(e).filter(w => { const f = armFit(w, tgt, ctx); return f && f.ok; }).map(w => w.name);
+  return { ok: ws.length > 0, mounts: ws.length > 3 ? ws.slice(0, 3).concat([`${ws.length - 3} more`]) : ws, why: `No ${calLabel(cal)} weapon fits this model` };
 }
 /* "Right hand" + "Left hand" → "Both hands". */
 function armMountText(ms) {
@@ -14461,6 +14931,12 @@ function armScales(all) {
   return { dmg: Math.max(1, ...ws.map(w => w.damage || 0)), accMin: Math.min(0, ...ws.map(w => w.accuracy || 0)), accMax: Math.max(1, ...ws.map(w => w.accuracy || 0)) };
 }
 function armStatsHtml(e, sc) {
+  if (isAmmo(e)) {
+    const p = roundProfile(e);
+    return `<span class="arm-stats arm-stats-ammo"><span class="arm-k">CAL</span><span class="arm-eff">${esc(calLabel(e.round.calibre))} · ${esc(ammoTypeName(e.round.type))}</span>
+      <span class="arm-k">EFF</span><span class="arm-eff">${esc(roundLine(p))}</span>
+      <span class="arm-k">COST</span><span class="arm-eff">${e.round.cost != null ? esc(String(e.round.cost)) + ' crates per ' + ammoCostUnit(e.round.calibre) : '–'}</span></span>`;
+  }
   const w = e.weapon, wt = ARM_WEIGHT[e.weight] || 0, rows = [];
   if (w) {
     const acc = w.accuracy || 0, accPct = Math.round((acc - sc.accMin) / Math.max(1, sc.accMax - sc.accMin) * 100);
@@ -14505,6 +14981,12 @@ function armResults(all, sc) {
   const u = armUi(), shown = all.filter(x => armInCat(x, u.cat));
   if (!shown.length) return `<div class="empty">No equipment matches these filters.${u.only ? ' Untick “Only what fits” to see the rest.' : ''}</div>`;
   if (u.view === 'table') { const pg = paged(shown, 'arm', 40); return armTable(pg.rows) + pg.bar; }
+  if ((u.cat === 'ammunition' || u.cat === 'grp:ammo') && u.sort === 'cat') {
+    const cals = AMMO_CALS.filter(c => shown.some(x => x.e.round.calibre === c));
+    return cals.map(c => { const rows = shown.filter(x => x.e.round.calibre === c), ws = list('equipment').filter(w => eqVisible(w) && mainCalibre(w) === c).length;
+      return `<section class="arm-sec" aria-label="${esc(calLabel(c))}"><h3>${esc(calLabel(c))} <span>${rows.length}</span></h3><p class="small muted arm-cal-note">Factory load: ${esc(ammoDefault(c))} · fires in ${plural(ws, 'weapon')} in the catalogue</p>
+        <div class="arm-cards">${rows.map(x => armCard(x, sc)).join('')}</div></section>`; }).join('');
+  }
   const single = u.cat && u.cat.indexOf('grp:') !== 0;
   if (single || u.sort !== 'cat') { const pg = paged(shown, 'arm', 24); return `<div class="arm-cards">${pg.rows.map(x => armCard(x, sc)).join('')}</div>${pg.bar}`; }
   const cats = [...new Set(shown.map(x => x.e.category))].sort((a, b) => armCatOrder(a) - armCatOrder(b));
@@ -14515,8 +14997,11 @@ function armResults(all, sc) {
 function armQuick(all, ctx) {
   const u = armUi(), x = all.find(y => y.e.id === u.sel) || null;
   if (!x) return `<aside class="arm-ql plate"><p class="kicker">QUICK LOOK</p><p class="small muted">Select an item to see its full profile, what it does to ${ctx.tgt ? esc(ctx.tgt.label) : 'a TSF'} and where it mounts.</p></aside>`;
-  const e = x.e, w = e.weapon, pinned = u.pins.indexOf(e.id) !== -1, ammo = armAmmo(e);
+  const e = x.e, w = e.weapon, pinned = u.pins.indexOf(e.id) !== -1, cal = mainCalibre(e);
   const rows = [];
+  if (isAmmo(e)) { const T = AMMO_TYPES[e.round.type] || [e.round.type, e.round.type, '–', '–'];
+    rows.push(['Calibre', calLabel(e.round.calibre)], ['Type', T[1]], ['Effect', roundLine(roundProfile(e))], ['Best against', T[2]], ['Weak against', T[3]]);
+    if (e.round.cost != null) rows.push(['Cost', `${e.round.cost} crates per ${ammoCostUnit(e.round.calibre)}`]); }
   if (w) { rows.push(['Damage', w.damage], ['Accuracy', signed(w.accuracy || 0)], ['Range', cap(w.range)]);
     if (w.fireRate) rows.push(['Fire rate', w.fireRate + ' per action']);
     if (w.magazine) rows.push(['Magazine · reload', `${w.magazine} · ${w.reload || '–'}`]);
@@ -14532,7 +15017,11 @@ function armQuick(all, ctx) {
     ${mods ? `<div class="arm-ql-sec"><p class="kicker">ON ${ctx.tgt ? 'YOUR TSF' : 'A TSF'}</p><div class="arm-mods">${mods}</div></div>` : ''}
     ${ctx.tgt ? `<div class="arm-ql-sec"><p class="kicker">FITS ${esc(ctx.tgt.label.toUpperCase())}</p>${x.fit && x.fit.ok ? `<ul class="arm-mounts">${x.fit.mounts.map(m => `<li class="ok-text">✓ ${esc(m)}</li>`).join('')}</ul>` : `<p class="small bad-text">✕ ${esc(armWhy(x.fit && x.fit.why))}</p>`}</div>`
       : `<div class="arm-ql-sec"><p class="kicker">COMPATIBILITY</p><p class="small">${esc(compatSummary(e))}</p></div>`}
-    ${ammo ? `<div class="arm-ql-sec arm-ammo"><p class="kicker">AMMUNITION</p><p class="small"><b>${esc(ammo)}</b></p><p class="small muted">Flavour only for now: rounds don’t change rolls or stock.</p></div>` : ''}
+    ${isAmmo(e) ? (() => { const ws = firesIn(e); return `<div class="arm-ql-sec arm-ammo"><p class="kicker">FIRES IN</p>${ws.length ? `<p class="small">${ws.slice(0, 12).map(w => esc(w.name)).join(' · ')}${ws.length > 12 ? ` · and ${ws.length - 12} more` : ''}</p>` : '<p class="small muted">No weapon in the catalogue fires this calibre.</p>'}<p class="small muted">Load it in the configuration workshop: select the weapon’s mount and choose the round.</p></div>`; })() : ''}
+    ${cal ? (() => { const rs = roundsFor(e), types = [...new Set(rs.map(a => a.round.type))], cs = weaponCalibres(e);
+      return `<div class="arm-ql-sec arm-ammo"><p class="kicker">AMMUNITION · ${esc(calLabel(cal).toUpperCase())}</p><p class="small">Factory load: <b>${esc(ammoDefault(cal))}</b>${cs.length > 1 ? ` <span class="muted">· also fires ${esc(cs.slice(1).map(calLabel).join(', '))}</span>` : ''}</p>
+        ${types.length ? `<div class="arm-chips arm-rtypes">${types.map(t => `<span class="arm-rtype">${esc(ammoTypeName(t))} <em>${rs.filter(a => a.round.type === t).length}</em></span>`).join('')}</div>
+        <button class="btn ghost" data-act="arm-rounds" data-cal="${esc(cal)}">See ${plural(rs.length, calLabel(cal) + ' round')} →</button>` : '<p class="small muted">No other rounds in the catalogue for this calibre.</p>'}</div>`; })() : ''}
     ${armStockText(e) ? `<div class="arm-ql-sec">${armStockText(e)}</div>` : ''}
     <div class="btn-row arm-ql-actions">${!S.isGm && S.pilotId && x.fit && x.fit.ok && ctx.tgt && ctx.tgt.tsf ? `<button class="btn primary" data-act="arm-workshop" data-tsf="${ctx.tgt.tsf.id}">Fit in the workshop</button>` : ''}
       <button class="btn" data-act="arm-pin" data-id="${e.id}" aria-pressed="${pinned}">${pinned ? 'Unpin from compare' : 'Add to compare'}</button>
@@ -14570,6 +15059,7 @@ function armamentView() {
 }
 catalogueView = (function (prev) { return function (mode) { return mode === 'armament' ? armamentView() : prev(mode); }; })(catalogueView);
 ACTIONS['arm-cat'] = d => { armUi().cat = d.cat || ''; S.ui.pages.arm = 0; render(); };
+ACTIONS['arm-rounds'] = d => { const u = armUi(); u.cat = 'ammunition'; u.q = calLabel(d.cal); u.sel = null; u.sort = 'cat'; S.ui.pages.arm = 0; render(); };
 ACTIONS['arm-view'] = d => { armUi().view = d.v; render(); };
 ACTIONS['arm-only'] = (d, el) => { armUi().only = !!el.checked; S.ui.pages.arm = 0; render(); };
 ACTIONS['arm-av'] = d => { const u = armUi(), i = u.av.indexOf(d.v); if (i === -1) u.av.push(d.v); else u.av.splice(i, 1); S.ui.pages.arm = 0; render(); };
@@ -14609,24 +15099,14 @@ DRAWERS_REG('arm-compare', function () {
     ${row('Rating', rate.map(v => v || '–'), num(rate, true))}
     ${row('Effect on the TSF', es.map(e => esc(modsText(e.modifiers) || (e.engine ? engineSummary(e.engine) : '–'))))}
     ${row('Special', W.map(w => esc(w.special || '–')))}
-    ${row('Ammunition (flavour)', es.map(e => esc(armAmmo(e) || '–')))}
+    ${row('Calibre', es.map(e => esc(armAmmo(e) || '–')))}
+    ${es.some(isAmmo) ? row('Round', es.map(e => isAmmo(e) ? esc(ammoTypeName(e.round.type) + ': ' + roundLine(roundProfile(e))) : '–')) : ''}
     ${row('Availability', es.map(e => chip(e.availability)))}
     ${ctx.tgt ? row('Fits ' + ctx.tgt.label, fits.map(f => f && f.ok ? `<span class="ok-text">✓ ${esc(armMountText(f.mounts))}</span>` : `<span class="bad-text">✕ ${esc(armWhy(f && f.why))}</span>`)) : ''}
-  </tbody></table></div><p class="small muted">The best value in each row is highlighted. Ammunition is flavour only for now.</p></div>
+  </tbody></table></div><p class="small muted">The best value in each row is highlighted.</p></div>
   <footer><div class="btn-row"><button class="btn" data-act="arm-pins-clear-close">Clear and close</button></div></footer>`;
 });
 ACTIONS['arm-pins-clear-close'] = () => { armUi().pins = []; closeDrawer(); };
-/* Equipment Management: an optional ammunition line for weapons, shown in the catalogue as flavour. */
-{
-  const _eqEditArm = DRAWERS['eq-edit'];
-  DRAWERS_REG('eq-edit', function (d) {
-    const html = _eqEditArm(d), e = S.ui.edit && S.ui.edit.eq;
-    if (!e || !isWeaponCat(e.category)) return html;
-    const field = `<label class="field wide">Ammunition <span class="small muted">(flavour for now: shown in the catalogue, no effect on rolls)</span><input type="text" id="e-ammo" maxlength="80" data-bind="ui/edit/eq/ammo" value="${esc(e.ammo || '')}" placeholder="${esc(armAmmo(Object.assign({}, e, { ammo: '' })) || 'For example 36 mm AP · 36 mm HE')}"></label>`;
-    const at = html.indexOf('<label class="field wide">Description<textarea');
-    return at === -1 ? html : html.slice(0, at) + field + html.slice(at);
-  });
-}
 /* A text box that re-renders as you type is replaced mid-render; the browser then fires its change event, which used to
    start a second render inside the first. That threw, skipped the focus restore and dropped the cursor out of search
    boxes. Renders now queue instead of nesting. */
@@ -14648,7 +15128,9 @@ ACTIONS['arm-pins-clear-close'] = () => { armUi().pins = []; closeDrawer(); };
    slot. Picking an item shows how it changes the stats before it's
    fitted. Fitting, removing, saving and submitting use the workshop's
    existing actions, so locks, refit requests, armoury stock and approval
-   rules all still apply. Ammunition is shown as flavour only.
+   rules all still apply. Selecting a weapon's slot also shows its
+   ammunition: the round loaded in it, chosen from the rounds of its
+   calibre, with what it does and whether it needs approval.
    ===================================================================== */
 const LO = () => S.ws.lo || (S.ws.lo = { hp: null, pick: null, cat: '' });
 const loSide = h => /^Right\b/i.test(h.label || '') ? 'R' : /^Left\b/i.test(h.label || '') ? 'L' : '';
@@ -14729,19 +15211,19 @@ function loPilotPanel(cur, prev) {
     ${validationHtml(cur)}</aside>`;
 }
 function loSlot(cur, h, it, st) {
-  const e = it ? get('equipment', it.eq) : null, sel = LO().hp === h.code, locked = lockedFor(h);
+  const e = it ? get('equipment', it.eq) : null, sel = LO().hp === h.code, locked = lockedFor(h), rd = e ? loadedRound(cur.cfg, h.code, e) : null;
   const tier = e ? (ARM_TIER[e.availability] || 'std') : 'std';
   const cls = ['lo-slot', e ? '' : 'empty', sel ? 'sel' : '', st.err ? 'err' : st.appr ? 'appr' : '', locked ? 'locked' : '', isSystemMount(h) ? 'sys' : ''].join(' ');
-  const label = `${h.label}: ${e ? e.name : 'empty'}${st.changed ? ', changed in this draft' : ''}${locked ? ', fitted by Command Authority' : ''}${st.err ? ', has a problem' : ''}`;
+  const label = `${h.label}: ${e ? e.name : 'empty'}${rd ? ', loaded with ' + roundShort(rd) : ''}${st.changed ? ', changed in this draft' : ''}${locked ? ', fitted by Command Authority' : ''}${st.err ? ', has a problem' : ''}`;
   return `<button class="${cls}" data-act="lo-slot" data-hp="${h.code}" aria-pressed="${sel}" aria-label="${esc(label)}" title="${esc(label)}">
-    <span class="lo-t tier-${tier}">${e ? armArt(e, 48) : '<span class="lo-plus" aria-hidden="true"></span>'}${e && e.weapon && e.weapon.magazine ? `<span class="lo-mag">${e.weapon.magazine}</span>` : ''}${st.changed ? '<span class="lo-chg"></span>' : ''}${locked ? `<span class="lo-lock">${icon('lock', 12)}</span>` : ''}${it && it.stock ? '<span class="lo-fac">F</span>' : ''}</span>
+    <span class="lo-t tier-${tier}">${e ? armArt(e, 48) : '<span class="lo-plus" aria-hidden="true"></span>'}${e && e.weapon && e.weapon.magazine ? `<span class="lo-mag">${e.weapon.magazine}</span>` : ''}${rd ? `<span class="lo-rnd tier-${ARM_TIER[rd.availability] || 'std'}">${esc(ammoTypeName(rd.round.type))}</span>` : ''}${st.changed ? '<span class="lo-chg"></span>' : ''}${locked ? `<span class="lo-lock">${icon('lock', 12)}</span>` : ''}${it && it.stock ? '<span class="lo-fac">F</span>' : ''}</span>
     <span class="lo-n">${esc(loShort(h))}</span><span class="lo-i">${esc(e ? e.name : 'Empty')}</span></button>`;
 }
 function loStage(cur) {
   const issues = cur.validation ? cur.validation.issues : [];
   const now = loItemMap(cur, cur.cfg.items), base = activeConfig(cur.t), was = loItemMap(cur, base && base.id !== cur.v.id ? base.items : cur.cfg.items);
   const st = code => ({ err: issues.some(i => i.hardpoint === code && i.level === 'error'), appr: issues.some(i => i.hardpoint === code && i.level === 'approval'),
-    changed: cur.v.status === 'draft' && ((now[code] || {}).eq || null) !== ((was[code] || {}).eq || null) });
+    changed: cur.v.status === 'draft' && (((now[code] || {}).eq || null) !== ((was[code] || {}).eq || null) || ((cur.cfg.rounds || {})[code] || null) !== (((base && base.id !== cur.v.id ? base : cur.cfg).rounds || {})[code] || null)) });
   const weap = cur.variant.hardpoints.filter(h => !isSystemMount(h)), sys = cur.variant.hardpoints.filter(isSystemMount);
   const tile = h => loSlot(cur, h, now[h.code], st(h.code));
   const right = weap.filter(h => loSide(h) === 'R'), left = weap.filter(h => loSide(h) === 'L'), mid = weap.filter(h => !loSide(h));
@@ -14755,7 +15237,7 @@ function loStage(cur) {
       ${mid.length ? `<div class="lo-row">${mid.map(tile).join('')}</div>` : ''}</div>
     ${sys.length ? `<h3 class="lo-h">Propulsion and airframe</h3><div class="lo-row lo-sysrow">${sys.map(tile).join('')}</div>` : ''}
     <h3 class="lo-h">Upgrades <span class="small muted">${ups.length} of ${maxUp}</span></h3><div class="lo-row">${upTiles || '<p class="small muted">No upgrades allowed under the current rules.</p>'}</div>
-    <p class="small muted lo-key"><span class="lo-chg-key"></span> changed in this draft · <span class="lo-fac">F</span> factory fit · ${icon('lock', 12)} fitted by Command Authority · corner number: magazine</p></section>`;
+    <p class="small muted lo-key"><span class="lo-chg-key"></span> changed in this draft · <span class="lo-fac">F</span> factory fit · ${icon('lock', 12)} fitted by Command Authority · corner number: magazine · <span class="lo-rnd lo-rnd-key">AP</span> loaded round</p></section>`;
 }
 function loArmoury(cur) {
   const lo = LO();
@@ -14763,6 +15245,9 @@ function loArmoury(cur) {
   const isUp = lo.hp === 'upgrade', h = isUp ? null : wsMount(lo.hp);
   if (!isUp && !h) { lo.hp = null; return loArmoury(cur); }
   const fittedIt = isUp ? null : loItemMap(cur, cur.cfg.items)[h.code], fitted = fittedIt ? get('equipment', fittedIt.eq) : null;
+  if (!isUp && lockedFor(h)) return `<aside class="lo-right plate" id="lo-armoury"><p class="kicker lo-arm-k">ARMOURY · ${esc(loShort(h))}</p><h3 class="lo-arm-h">${esc(h.label)}</h3>
+    <p class="small muted">${icon('lock', 12)} ${fitted ? esc(fitted.name) + ' is fitted' : 'This mount is fitted'} by Command Authority. Ask for a different item with a refit request.</p>
+    ${cur.editable ? `<button class="btn" data-act="ws-open-picker" data-hp="${h.code}">Request a refit</button>` : ''}${loRoundPanel(cur, h, fitted)}</aside>`;
   const rows = loCandidates(cur, lo.hp), cats = [];
   rows.forEach(r => { const [k, l] = loCat(r.e); const c = cats.find(x => x[0] === k); if (c) c[2]++; else cats.push([k, l, 1]); });
   const ORDER = ['rifles', 'secondary', 'heavy', 'missiles', 'melee', 'shields'], rank = k => { const i = ORDER.indexOf(k); return i === -1 ? 99 : i; };
@@ -14778,6 +15263,7 @@ function loArmoury(cur) {
     <h3 class="lo-arm-h">${esc(isUp ? 'Add an upgrade' : h.label)}</h3>
     <p class="small muted">${isUp ? 'Upgrades modify the airframe itself.' : `Takes ${esc(h.slots.map(slotName).join(', '))} · up to ${esc(h.maxWeight)} weight`}${h && h.pairGroup ? ` · fitted as a pair with ${esc(cur.variant.hardpoints.filter(x => x.pairGroup === h.pairGroup && x.code !== h.code).map(x => x.label).join(', '))}` : ''}</p>
     ${!isUp && cur.editable && fittedIt && !lockedFor(h) ? `<button class="btn ghost lo-clear" data-act="ws-clear" data-hp="${h.code}">${h.fixed ? 'Revert to the factory fit' : `Remove ${esc(fitted ? fitted.name : 'item')}`}</button>` : ''}
+    ${isUp ? '' : loRoundPanel(cur, h, fitted)}
     ${rows.length ? `<div class="arm-chips lo-chips" role="group" aria-label="Category">${chipB('', 'All', rows.length)}${cats.map(([k, l, n]) => chipB(k, l, n)).join('')}</div>
       <div class="lo-items">${shown.map(tileB).join('')}</div>` : '<div class="empty">Nothing in the catalogue fits this slot.</div>'}
     ${pickRow ? loCompare(cur, h, fitted, pickRow) : `<p class="small muted lo-hint">Pick an item to compare it with ${fitted ? esc(fitted.name) : 'the empty slot'} and preview its stats.</p>`}</aside>`;
@@ -14798,12 +15284,12 @@ function loCompare(cur, h, fitted, r) {
   else rows.push(line('Effect', esc(modsText(e.modifiers) || 'No stat change'), '', null));
   const wd = fitted ? (ARM_WEIGHT[e.weight] || 0) - (ARM_WEIGHT[fitted.weight] || 0) : null;
   rows.push(line('Weight', esc(cap(e.weight || '')), wd == null || !wd ? (wd === 0 ? 'same' : '') : wd > 0 ? 'heavier' : 'lighter', wd ? wd < 0 : null));
-  const ammo = armAmmo(e), blocked = r.reason || r.out, tag = ARM_TIER_LABEL[e.availability];
+  const cal = mainCalibre(e), nr = cal ? roundsForCalibre(cal).length : 0, blocked = r.reason || r.out, tag = ARM_TIER_LABEL[e.availability];
   const canFit = cur.editable && !blocked && !isFit && !(h && lockedFor(h));
   return `<div class="lo-cmp"><div class="lo-cmp-head">${armIcon(e, 52)}<div><b>${esc(e.name)}</b><span class="small muted">${esc(REF.eqp(e))} · ${esc(armCatLabel(e.category))}${tag ? ` · <span class="arm-tag tier-${ARM_TIER[e.availability]}">${tag}</span>` : ''}</span></div></div>
     <p class="small muted">${isFit ? 'Fitted now.' : fitted ? `Compared with ${esc(fitted.name)}.` : isUp ? 'Added to the airframe.' : 'This slot is empty now.'}</p>
     <div class="lo-cmp-grid">${rows.join('')}</div>
-    ${ammo ? `<p class="small lo-ammo"><b>Ammunition:</b> ${esc(ammo)} <span class="muted">(flavour only for now)</span></p>` : ''}
+    ${cal ? `<p class="small lo-ammo"><b>Ammunition:</b> ${esc(armAmmo(e))} · factory load ${esc(ammoDefault(cal))}${nr ? ` <span class="muted">· ${plural(nr, 'other round')} to load once fitted</span>` : ''}</p>` : ''}
     ${r.av != null ? `<p class="small ${r.av ? 'muted' : 'bad-text'}">Armoury: ${r.av} available</p>` : ''}
     ${blocked ? `<p class="small bad-text">✕ ${esc(r.out ? 'None left in the armoury.' : armWhy(r.reason) + '.')}</p>` : ''}
     ${!cur.editable ? '<p class="small muted">This version is read-only. Start a new draft to change it.</p>' : ''}
@@ -14829,6 +15315,32 @@ function loBottom(cur, versions) {
   return `<div class="lo-bottom plate"><div class="lo-load"><div class="lo-load-h"><span>Weapon and equipment mounts</span><b>${used} / ${weap.length}</b></div><div class="lo-segs" aria-hidden="true">${seg}</div>${capacityHtml(cur)}</div>
     <div class="lo-actions">${cur.editable && S.ws.dirty ? '<p class="small warn-text">Unsaved changes. Nothing is submitted until you choose to.</p>' : cur.editable ? '<p class="small muted">Nothing is submitted until you choose to.</p>' : ''}${actions}</div></div>`;
 }
+/* The round in a weapon's slot: factory load or one of the catalogue's rounds of its main calibre. */
+function loRoundPanel(cur, h, e) {
+  const cal = e ? mainCalibre(e) : null;
+  if (!cal) return '';
+  const id = (cur.cfg.rounds || {})[h.code] || '', a = id ? get('equipment', id) : null, ok = a && isAmmo(a) && a.round.calibre === cal;
+  const rs = roundsForCalibre(cal).filter(x => S.isGm || x.availability !== 'gm_only'), types = [...new Set(rs.map(x => x.round.type))];
+  const base = activeConfig(cur.t), had = (base && base.id !== cur.v.id && base.rounds) || {};
+  const opt = x => `<option value="${x.id}" ${x.id === id ? 'selected' : ''}>${esc(ammoBrand(x))}${ARM_TIER_LABEL[x.availability] ? ' · ' + esc(cap(x.availability)) : ''} · ${esc(String(x.round.cost))} crates</option>`;
+  const p = ok ? roundProfile(a) : null, T = ok ? AMMO_TYPES[a.round.type] || [] : [];
+  const needs = ok && !S.isGm && (a.availability === 'restricted' || a.availability === 'experimental') && had[h.code] !== a.id;
+  return `<div class="lo-ammo-p"><p class="kicker">AMMUNITION · ${esc(calLabel(cal).toUpperCase())}</p>
+    ${cur.editable ? `<label class="field">Loaded round<select id="lo-round" data-change="lo-round" data-hp="${h.code}"><option value="" ${id ? '' : 'selected'}>${esc(ammoDefault(cal))} (factory load)</option>
+      ${types.map(t => `<optgroup label="${esc(ammoTypeName(t) + ' · ' + (AMMO_TYPES[t] || [t, t])[1])}">${rs.filter(x => x.round.type === t).map(opt).join('')}</optgroup>`).join('')}
+      ${id && !rs.some(x => x.id === id) ? `<option value="${esc(id)}" selected>${esc(a ? a.name : 'Unknown round')} (not available)</option>` : ''}</select></label>`
+      : `<p class="small">Loaded: <b>${ok ? esc(ammoBrand(a) + ' ' + roundShort(a)) : esc(ammoDefault(cal)) + ' (factory load)'}</b></p>`}
+    ${ok ? `<p class="small"><b>${esc(ammoBrand(a))} ${esc(roundShort(a))}</b> ${ammoAvTag(a)}<br>${esc(roundLine(p))}</p>
+      <p class="small muted">Best against ${esc(T[2] || '–')} · weak against ${esc(T[3] || '–')} · ${esc(String(a.round.cost))} crates per ${ammoCostUnit(cal)}</p>
+      ${needs ? `<p class="small warn-text">${esc(cap(a.availability))} round: this configuration will need Command Authority approval.</p>` : ''}`
+      : id ? `<p class="small bad-text">The loaded round doesn’t fit this weapon. Choose another.</p>` : `<p class="small muted">The factory load fires as the weapon is catalogued.${rs.length ? ` ${plural(rs.length, 'round')} of this calibre to choose from.` : ' No other rounds of this calibre in the catalogue.'}</p>`}</div>`;
+}
+CHANGES['lo-round'] = (v, d) => {
+  if (!S.ws.draft || !d.hp) return;
+  const r = S.ws.draft.rounds || (S.ws.draft.rounds = {});
+  pairMates(d.hp).forEach(code => { if (v) r[code] = v; else delete r[code]; });
+  S.ws.dirty = true; render();
+};
 const _workshopClassic = ROUTES.workshop.view;
 ROUTES.workshop.view = function () {
   if (S.ws.classic) return _workshopClassic.call(this).replace('<div class="page-head"><div><h1>Configuration Workshop</h1>', '<div class="page-head"><div><button class="btn ghost lo-switch" data-act="lo-classic" data-v="0">Loadout view</button><h1>Configuration Workshop</h1>');
@@ -14864,8 +15376,7 @@ ROUTES.workshop.view = function () {
     <div class="lo-lower">${identity}${details}</div>${history}`;
 };
 ACTIONS['lo-slot'] = d => {
-  const lo = LO(), h = d.hp === 'upgrade' ? null : wsMount(d.hp);
-  if (h && lockedFor(h) && wsCurrent() && wsCurrent().editable) { lo.hp = d.hp; lo.pick = null; return ACTIONS['ws-open-picker']({ hp: d.hp }); }
+  const lo = LO();
   if (lo.hp === d.hp && !lo.pick) { lo.hp = null; render(); return; }
   lo.hp = d.hp; lo.pick = null; lo.cat = ''; render();
   if (typeof window !== 'undefined' && window.innerWidth < 1100) { const el = document.getElementById('lo-armoury'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); }

@@ -92,7 +92,8 @@
               {
                 "name": "Transit to BRAVO under the laser ceiling",
                 "skill": "handling_awareness",
-                "diff": 5
+                "diff": 5,
+                "roll": "Low-level flying roll"
               }
             ],
             "routes": [
@@ -140,7 +141,8 @@
               {
                 "name": "Checkpoints to CHARLIE",
                 "skill": "mobility_handling",
-                "diff": 5
+                "diff": 5,
+                "roll": "Obstacle course roll"
               }
             ],
             "routes": [
@@ -198,7 +200,8 @@
               {
                 "name": "Element to DELTA",
                 "skill": "formation_awareness",
-                "diff": 5
+                "diff": 5,
+                "roll": "Element formation roll"
               }
             ],
             "routes": [
@@ -253,7 +256,8 @@
               {
                 "name": "The first kilometre",
                 "skill": "mobility_awareness",
-                "diff": 5
+                "diff": 5,
+                "roll": "Evasion roll"
               }
             ],
             "routes": [
@@ -314,7 +318,8 @@
               {
                 "name": "BETA break from the treeline",
                 "skill": "mobility_awareness",
-                "diff": -5
+                "diff": -5,
+                "roll": "Evasion roll"
               }
             ],
             "routes": [

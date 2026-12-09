@@ -1388,6 +1388,11 @@ h3.dd-sh { display: flex; align-items: baseline; gap: 8px; margin: 14px 0 8px; p
 @media (max-width: 1099px) { .arm-layout { grid-template-columns: minmax(0, 1fr); } .arm-ql { display: none; } }
 @media (max-width: 600px) { .arm-top-row .seg { margin-left: 0; } .arm-fitfor { flex-wrap: wrap; width: 100%; box-sizing: border-box; } .arm-fitfor select { min-width: 0; width: 100%; }
   .arm-rail { gap: 10px; } .arm-tray { bottom: calc(env(safe-area-inset-bottom, 0px) + 72px); } }
+.arm-cal-note{margin:-4px 0 8px}
+.arm-rtypes{margin:6px 0 8px;gap:6px}
+.arm-rtype{display:inline-flex;gap:6px;align-items:center;padding:3px 8px;border:1px solid var(--line);border-radius:999px;font-size:12px}
+.arm-rtype em{font-style:normal;color:var(--muted)}
+.arm-stats-ammo { align-items: baseline; } .arm-stats-ammo .arm-eff { grid-column: span 2; }
 /* ---------- configuration workshop: loadout ---------- */
 .lo-headr { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
 .lo-switch { margin-bottom: 2px; }
@@ -1471,6 +1476,11 @@ h3.dd-sh { display: flex; align-items: baseline; gap: 8px; margin: 14px 0 8px; p
 @media (max-width: 899px) { .lo { grid-template-columns: minmax(0, 1fr); grid-template-areas: "b" "c" "a"; } .lo-lower { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 600px) { .lo-stage { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "f f" "r l" "o o"; } .lo-col { display: flex; flex-wrap: wrap; justify-content: center; }
   .lo-fig { min-height: 0; } .lo-art { max-height: 240px; } .lo-items { justify-content: start; } .lo-actions .btn-row { justify-content: flex-start; } }
+.lo-rnd { position: absolute; left: 2px; top: 2px; padding: 0 3px; border-radius: 3px; font: 700 9px/1.4 var(--font-mono); letter-spacing: .02em; background: var(--status-warning); color: #101D2A; max-width: 54px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lo-rnd.tier-res { background: var(--tier-res); } .lo-rnd.tier-exp { background: var(--tier-exp); } .lo-rnd.tier-gm { background: var(--tier-gm); }
+.lo-key .lo-rnd-key { position: static; display: inline-block; vertical-align: 1px; }
+.lo-ammo-p { display: grid; gap: 6px; padding: 10px; border: 1px dashed var(--status-warning); border-radius: var(--radius-control); background: var(--warn-soft); }
+.lo-ammo-p p { margin: 0; } .lo-ammo-p .field { margin: 0; } .lo-ammo-p select { width: 100%; }
 /* ---------- combat console ---------- */
 .con-grid { display: grid; grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); gap: 16px; align-items: start; }
 .con-side, .con-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
@@ -1479,6 +1489,15 @@ h3.dd-sh { display: flex; align-items: baseline; gap: 8px; margin: 14px 0 8px; p
 .con-side .form-grid .field.wide { grid-column: 1 / -1; }
 .con-roster tr.off td { opacity: .5; } .con-roster tr.down td { opacity: .75; }
 .con-who { display: flex; gap: 8px; align-items: center; } .con-mod { width: 72px; }
+.con-need { display: block; margin-bottom: 4px; font: 700 11px/1.3 var(--font-mono); color: var(--status-warning); white-space: nowrap; }
+.con-rolltype { display: inline-block; padding: 0 6px; border: 1px solid var(--line); border-radius: 999px; font: 600 11px/1.6 var(--font-mono); color: var(--status-warning); }
+.con-stage-row > .con-stage-roll { grid-column: 2 / -1; margin-top: -4px; }
+@media (max-width: 600px) { .con-stage-row > .con-stage-roll { grid-column: 2 / -1; grid-row: 4; } }
+.con-own { width: 112px; font-family: var(--font-mono); } .con-rp { width: 64px; }
+.con-entry-cell label { display: block; } .con-rp-row { display: flex !important; align-items: center; gap: 6px; margin-top: 4px; font: 700 11px var(--font-mono); color: var(--muted); }
+.con-roster td select { max-width: 190px; }
+.con-own.has, .con-rp.has { border-color: var(--status-warning); background: var(--warn-soft); }
+.con-entry-note { margin: 8px 0 0; } .con-entry-note .con-clear { padding: 2px 10px; min-height: 0; margin-left: 4px; }
 .con-add { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; margin-top: 12px; }
 .con-round { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; margin-top: 10px; background: var(--panel-2); }
 .con-round-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: flex-start; margin-bottom: 6px; }
@@ -1506,10 +1525,10 @@ h3.dd-sh { display: flex; align-items: baseline; gap: 8px; margin: 14px 0 8px; p
 <body>
 <div id="auth-root"><div class="boot"><div class="plate boot-card"><h1>UNTSF-COMM</h1><p>Loading…</p></div></div></div>
 <div id="app"></div>
-<script>window.UNTSF_BUILD = '32f93ce6a1';</script>
+<script>window.UNTSF_BUILD = '6556e5cf1b';</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js"></script>
-<script src="config.js?v=32f93ce6a1"></script>
-<script src="bridge.js?v=32f93ce6a1"></script>
+<script src="config.js?v=6556e5cf1b"></script>
+<script src="bridge.js?v=6556e5cf1b"></script>
 <noscript>UNTSF-COMM needs JavaScript switched on.</noscript>
 </body>
 </html>

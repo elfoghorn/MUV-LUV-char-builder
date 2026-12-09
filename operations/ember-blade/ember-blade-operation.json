@@ -86,7 +86,8 @@
               {
                 "name": "Twelve targets, three lanes",
                 "skill": "close_handling",
-                "diff": 0
+                "diff": 0,
+                "roll": "Blade forms roll"
               }
             ],
             "routes": [
@@ -134,7 +135,8 @@
               {
                 "name": "Clear the tunnel",
                 "skill": "close_awareness",
-                "diff": -5
+                "diff": -5,
+                "roll": "Close-quarters roll"
               }
             ],
             "routes": [
@@ -188,17 +190,20 @@
               {
                 "name": "Read the forelimbs",
                 "skill": "awareness",
-                "diff": 15
+                "diff": 15,
+                "roll": "Read the enemy roll"
               },
               {
                 "name": "Get inside its reach",
                 "skill": "manoeuvre",
-                "diff": 5
+                "diff": 5,
+                "roll": "Closing roll"
               },
               {
                 "name": "Strike the joint",
                 "skill": "close",
-                "diff": 0
+                "diff": 0,
+                "roll": "Strike roll"
               }
             ],
             "routes": [
@@ -256,7 +261,8 @@
               {
                 "name": "Draw the charge and strike",
                 "skill": "formation_close",
-                "diff": -5
+                "diff": -5,
+                "roll": "Coordinated strike roll"
               }
             ],
             "routes": [
