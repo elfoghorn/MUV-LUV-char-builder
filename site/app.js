@@ -65,7 +65,8 @@
     if (!eq || eq.publishStatus !== 'published') return 'UNAVAILABLE: No longer in the catalogue.';
     if (hp) {
       if (hp.slots.indexOf(slot) === -1) return 'INCOMPATIBLE: This mount cannot take ' + slot + ' equipment.';
-      if (WEIGHT_ORDER[eq.weight] > WEIGHT_ORDER[hp.maxWeight]) return 'INCOMPATIBLE: Too heavy for this mount (max ' + hp.maxWeight + ').';
+      /* a missile pylon carries its launcher whatever the mount's weight limit, which is for guns */
+      if (slot !== 'missile' && WEIGHT_ORDER[eq.weight] > WEIGHT_ORDER[hp.maxWeight]) return 'INCOMPATIBLE: Too heavy for this mount (max ' + hp.maxWeight + ').';
     }
     if ((eq.slots || []).indexOf(slot) === -1) return 'INCOMPATIBLE: Not ' + slot + ' equipment.';
     var access = pilot && pilot.access && pilot.access[eq.id] ? pilot.access[eq.id].access : null;
@@ -2372,7 +2373,8 @@ const ACTIONS = {
     /* What the mounts carry follows the TSF's type and generation, as in supabase/migrations/…_mount_limits.sql. */
     const role = f.classificationId, lightRole = ['interceptor', 'reconnaissance', 'electronic_warfare', 'training'].includes(role);
     const limited = lightRole || ['assault', 'general_purpose', 'close_combat'].includes(role);
-    const hp = (code, label, slots, w) => {
+    const hp = (code, label, slots0, w) => {
+      const slots = /^BACK_/.test(code) && slots0.indexOf('missile') === -1 ? slots0.concat(['missile']) : slots0;
       if (!limited || !['R_HAND', 'L_HAND', 'BACK_L', 'BACK_R'].includes(code)) return { code, label, slots, maxWeight: w || 'heavy' };
       const cap = lightRole || (code === 'BACK_R' && ['3', 'q3'].includes(f.generationId));
       const keepHeavy = !cap && (role === 'assault' ? code.startsWith('BACK') : role === 'general_purpose' && code === 'BACK_L');
@@ -14645,6 +14647,8 @@ const ammoCostUnit = cal => cal === 'missile' || cal === 'rocket' ? 'salvo' : ca
   TSFModel.vocab = function (store, name) {
     const items = _vocabAmmo(store, name);
     if (name === 'categories' && !items.some(c => c.code === 'ammunition')) return items.concat([{ code: 'ammunition', name: 'Ammunition', isWeapon: false }]);
+    /* missile pylons (migration 20261209000011): until it has run, the mount type still has a name */
+    if (name === 'slot_types' && !items.some(c => c.code === 'missile')) return items.concat([{ code: 'missile', name: 'Missile launcher' }]);
     return items;
   };
 }

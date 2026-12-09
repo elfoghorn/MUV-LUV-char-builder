@@ -140,6 +140,10 @@ The workshop opens as a **loadout screen**. On the left are the machine's eishi 
 - **List view** (top right) switches back to the previous layout.
 - Machines without their own artwork show the built-in pixel TSF. Items without an uploaded image use built-in pixel icons; an uploaded image always replaces them.
 
+## Missile pylons
+
+Run `supabase/migrations/20261209000011_missile_pylons.sql` in the SQL editor (safe to run twice). Both back mounts on every variant then take the mount type **Missile launcher**, and the 32 missile containers and rocket pods fit it, so a TSF can carry missiles on both pylons. A missile fits a pylon even where the pylon takes no heavy weapons or is capped at medium weight: those limits still apply to heavy guns. To take missiles away from a frame (a stealth frame, say), untick *Missile launcher* on its mounts in the variant editor; to make a new launcher fit pylons, tick *Missile launcher* on it in Equipment Management. Bombs stay heavy weapons.
+
 ## Ammunition
 
 Rounds are equipment records with the type **Ammunition**: UN-pattern rounds for every calibre, plus manufacturer lines (Mitsuhishi, Lockweed Mardin, Mikoyam Guluvich and the rest) for the calibres their own weapons fire. Each maker adds a small trait, such as +3 accuracy at 15% more cost. To add the catalogue, go to *System Administration → Restore from backup*, choose `ammunition-catalogue.json` and import with **Update only the fields in this file**; it adds 124 rounds (EQ-2001 to EQ-2124) and changes nothing else.
