@@ -13,7 +13,7 @@ Every operation run through the Combat Console lives in its own folder here, wit
 | --- | --- | --- |
 | `<name>-operation.json` | The mission (name, zone, briefing, date), the graded stages as an exercise pack, the console session, and (if it moves the clock) the campaign date | *System Administration → Restore from backup*, keeping **Update only the fields in this file** |
 | `<name>-training.json` | Training missions only: the Evaluation and Training records (tactics trials, courses) | Same, after the operation file |
-| `GM pack.md` | What we're doing, setup in order, each stage's console settings, and every Discord post (briefing in parts, stage openers, debrief, results) | Read while running the operation; copy the posts into Discord. The live, editable version is the Claude doc of the same name |
+| `GM pack.md` | What we're doing, setup in order, each stage's console settings and map set-up, and every Discord post (briefing in parts, the map explainer, stage openers, debrief, results) | Read while running the operation; copy the posts into Discord. The live, editable version is the Claude doc of the same name |
 
 Load the operation file first, then the training file. Both are "merge" imports: they add what's missing and update only the fields they contain, so loading one again is safe.
 
@@ -126,6 +126,26 @@ A `consoles` record without `pack`, linked to the mission. Pressing **Combat con
 - **Visibility:** `day`, `dusk`, `night`, `smoke`.
 - **Range:** `melee`, `close`, `medium`, `long`, `extreme`.
 - **Enemy:** `soldier`, `tank`, `grappler`, `destroyer`, `laser`, `heavy_laser`, `fort`.
+
+#### The tactical map (optional)
+
+A session can carry a `map`, so it opens with the ground already laid out. The easiest way to get one is to lay it out in the app (**Tactical map → Lay out the map**, then paint it), download a backup, and copy the session's `map` across. By hand:
+
+```json
+"map": {
+  "name": "JIVES Map K-12 · Atsugi Logistics Yard", "preset": "k12", "w": 28, "h": 16, "cell": 50,
+  "tiles": { "10,7": "tunnel", "10,6": "block", "3,2": "cover" },
+  "tokens": [], "turn": 1, "phase": "orders", "orders": {}, "note": "One line about the ground"
+}
+```
+
+- **Squares** are counted from 0 in the top-left: `"x,y"`. In the app, x is the letter column and y is the row number minus one, so `"10,7"` is K8.
+- **Terrain:** `open` (leave it out), `rough` (rubble, slow), `cover` (−10 to be shot), `block` (walls: impassable, block sight), `tunnel` (no jumping; no sight in or out except at the mouth), `water` (slow).
+- **Size:** `w` 8–60 and `h` 6–40 squares; `cell` is 25, 50, 100 or 250 m.
+- **Tokens:** leave the list empty. Command Authority places everyone with a set-up or by hand. A pre-placed BETA group looks like `{ "id": "bt-1", "side": "b", "type": "grappler", "count": 1, "damage": 0, "x": 24, "y": 7, "face": 180, "label": "vs Ridge" }`. Add `"reserve": true` for a wave that waits until it's committed. `face` is in degrees: 0 east, 90 south, 180 west, 270 north.
+- **Ready-made maps** (`preset`): `blank`, `k12` (the Atsugi Logistics Yard), `urban` (random ruins) and `open` (open ground with scattered cover). The set-ups list for K-12 has the EMBER BLADE stages; other maps get *Line every eishi up on the west edge*.
+
+How the map plays (orders, the two phases, wild cards, BETA habits) is in the app under **How combat works**, and step by step in `ember-blade/GM pack.md`.
 
 ### 4. The training file (training missions)
 

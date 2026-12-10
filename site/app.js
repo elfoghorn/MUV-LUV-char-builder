@@ -13560,6 +13560,7 @@ function conManoeuvre(e, u, opt, mods, R, ctx) {
   const m = conManGet(opt.man);
   if (!m) return { roll: '–', outcome: 'na', note: 'That manoeuvre is no longer in the library', parts: [] };
   if (u.noMachine) return { roll: '–', outcome: 'na', note: 'No machine', parts: [] };
+  if (m.graded && e.status === 'down') return { roll: '–', outcome: 'simkill', grade: 'simkill', xp: conXp(m, 'simkill'), note: `${conXp(m, 'simkill')} XP. Machine lost in the fight on the map: sim-kill.`, stages: [], why: ['The machine was lost before this roll (Tactical map), so the stage is a sim-kill.'], parts: [], value: 0 };
   const ch = conChoice(e, m), route = (m.routes || []).find(r => r.id === ch.route) || null, risk = CON_RISK[ch.risk] && (ch.risk !== 'missed' || m.graded) ? ch.risk : 'measured';
   const picked = [route ? route.name + (route.style && route.style !== 'standard' ? ` (${CON_STYLE[route.style].toLowerCase()})` : '') : '', risk !== 'measured' ? CON_RISK[risk][0].toLowerCase() : ''].filter(Boolean).join(', ');
   if (m.graded && risk === 'missed') {
@@ -13635,8 +13636,9 @@ function conManoeuvre(e, u, opt, mods, R, ctx) {
 function conRoll(doc, opt) {
   const R = combatRules(), mods = CombatEngine.conditionMods(R, doc.conditions || {}), c = doc.conditions || {};
   opt = Object.assign({}, opt, { range: c.range || 'medium', enemy: c.enemy || 'soldier', mod: Number(opt.mod) || 0 });
-  const ready = doc.roster.filter(e => e.on && e.status !== 'down' && get('pilots', e.pid));
   const mv = opt.type === 'man' ? conManGet(opt.man) : null;
+  /* a graded stage still grades an eishi whose machine was lost in the fight: it's a sim-kill */
+  const ready = doc.roster.filter(e => e.on && (e.status !== 'down' || (mv && mv.graded)) && get('pilots', e.pid));
   const flyers = ready.filter(x => x.tsfId && get('tsfs', x.tsfId)), groups = conElements(flyers);
   /* a wingmate is the other eishi in the element for element manoeuvres, otherwise the next one in the roster */
   const ctx = { cond: c, bumps: {}, hit: new Set(),
@@ -13747,7 +13749,7 @@ ACTIONS['con-rollcall'] = () => { const doc = conDoc(S.ui.conId); if (doc) conCo
 /* ---------------------------------------------------------------- the round as text (Discord markdown) */
 function conRoundText(doc, rd, withMentions) {
   const icon_ = r => ({ pass: '✅', crit: '🌟', fail: '❌', fumble: '💥', hit: '🎯', miss: '⭕', evaded: '🛡️', struck: '⚠️', down: '☠️', na: '➖', clean: '✅', made: '✅', shaky: '⚠️', failed: '❌', crashed: '💥',
-    excellent: '🌟', commended: '🎖️', satisfactory: '✅', marginal: '⚠️', simkill: '☠️', pending: '➖' })[r.outcome] || '🎲';
+    excellent: '🌟', commended: '🎖️', satisfactory: '✅', marginal: '⚠️', simkill: '☠️', pending: '➖', evading: '💨', holding: '⏸️', partial: '⚠️', freed: '✅' })[r.outcome] || '🎲';
   const lines = [rd.summary ? `**${rd.title}**` : `**${doc.name} · ${conLabel(rd)}: ${rd.title}**`, `-# ${rd.situation}${rd.mod ? ` · GM modifier ${conSigned(rd.mod)}` : ''}`];
   rd.results.forEach(r => {
     const who = withMentions && r.mention ? `<@${r.mention}> **${r.name}**` : `**${r.name}**`;
@@ -15469,6 +15471,1056 @@ ACTIONS['tsf-unassign'] = d => {
   const _pilotEditUn = DRAWERS['pilot-edit'];
   DRAWERS_REG('pilot-edit', d => _pilotEditUn(d).replace(/<td><select id="tr-([^"]+)" data-change="tsf-transfer"/g, (m, id) => `<td>${unassignTsfButton(get('tsfs', id))}</td>` + m));
 }
+
+;
+/* =====================================================================
+   UNTSF-COMM tactical map engine.
+   Pure: a grid of terrain, tokens for eishi, BETA groups and markers, and
+   the geometry the Combat Console needs: distance and range bands, line of
+   sight, cover, facing (front, flank, rear), movement, and a suggested
+   BETA phase for each group by type. Nothing here rolls dice or touches
+   records; the console resolves everything with the CombatEngine.
+   ===================================================================== */
+(function (root) {
+  'use strict';
+  /* terrain: what it costs to cross (ground), whether it gives cover, blocks sight, or is a tunnel */
+  var TILES = {
+    open:   { label: 'Open ground',                         short: 'Open',   colour: '#16232f', move: 1 },
+    rough:  { label: 'Rubble and broken ground',            short: 'Rubble', colour: '#3b3626', move: 2 },
+    cover:  { label: 'Cover: container stacks, wreckage',   short: 'Cover',  colour: '#33452f', move: 2, cover: true },
+    block:  { label: 'Wall or building: blocks sight',      short: 'Wall',   colour: '#5a5e66', move: 99, block: true },
+    tunnel: { label: 'Tunnel: no jumping, no laser sight',  short: 'Tunnel', colour: '#2b2140', move: 1, tunnel: true },
+    water:  { label: 'Water',                               short: 'Water',  colour: '#123049', move: 2 }
+  };
+  var TILE_ORDER = ['open', 'rough', 'cover', 'block', 'tunnel', 'water'];
+  /* range bands by distance, in metres (the CombatEngine's five bands) */
+  var BANDS = [['melee', 75], ['close', 250], ['medium', 700], ['long', 1800], ['extreme', Infinity]];
+  /* how each BETA type behaves on the map: metres moved per BETA phase, how far it reaches, and its habits */
+  var BETA = {
+    soldier:     { speed: 100, reach: 75,       ai: 'swarm',  short: 'S',  note: 'Swarms the nearest frame on the ground' },
+    tank:        { speed: 150, reach: 75,       ai: 'swarm',  short: 'T',  latch: true, note: 'Swarms the nearest frame on the ground; a hit latches on and keeps biting' },
+    grappler:    { speed: 150, reach: 75,       ai: 'melee',  short: 'G',  pin: true, note: 'Goes for the nearest frame on the ground; a solid hit pins it in its forelimbs' },
+    destroyer:   { speed: 100, reach: 75,       ai: 'charge', short: 'D',  charge: 400, note: 'Charges in a straight line up to 400 m; its soft rear is open as it turns' },
+    laser:       { speed: 50,  reach: Infinity, ai: 'laser',  short: 'L',  note: 'Fires on anything it can see, frames in the air first' },
+    heavy_laser: { speed: 50,  reach: Infinity, ai: 'laser',  short: 'HL', note: 'Fires on anything it can see, frames in the air first' },
+    fort:        { speed: 50,  reach: 250,      ai: 'melee',  short: 'F',  note: 'Lumbers forward; its tail spike reaches 250 m' }
+  };
+  var SHAPE = { f: 'eishi', b: 'BETA', m: 'marker' };
+
+  var key = function (x, y) { return x + ',' + y; };
+  var inside = function (map, x, y) { return x >= 0 && y >= 0 && x < map.w && y < map.h; };
+  var tileCode = function (map, x, y) { return (map.tiles && map.tiles[key(x, y)]) || 'open'; };
+  var tile = function (map, x, y) { return TILES[tileCode(map, x, y)] || TILES.open; };
+  var cheb = function (a, b) { return Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)); };
+  var metres = function (map, a, b) { return Math.round(Math.hypot(a.x - b.x, a.y - b.y) * (map.cell || 50)); };
+  function band(m) { for (var i = 0; i < BANDS.length; i++) if (m <= BANDS[i][1]) return BANDS[i][0]; return 'extreme'; }
+  var bandOf = function (map, a, b) { return band(metres(map, a, b)); };
+  var angle = function (a, b) { return Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI; };
+  var norm = function (d) { d = ((d % 360) + 360) % 360; return d > 180 ? 360 - d : d; };
+  var col = function (x) { var s = ''; x += 1; while (x > 0) { var r = (x - 1) % 26; s = String.fromCharCode(65 + r) + s; x = Math.floor((x - 1) / 26); } return s; };
+  var cellName = function (p) { return col(p.x) + (p.y + 1); };
+
+  /* the cells a straight line passes through between two cells, ends left out */
+  function cellsBetween(a, b) {
+    var out = [], seen = {}, n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) * 4));
+    for (var i = 1; i < n; i++) {
+      var t = i / n, x = Math.round(a.x + (b.x - a.x) * t), y = Math.round(a.y + (b.y - a.y) * t), k = key(x, y);
+      if ((x === a.x && y === a.y) || (x === b.x && y === b.y) || seen[k]) continue;
+      seen[k] = 1; out.push({ x: x, y: y });
+    }
+    return out;
+  }
+  /* Can a see b? Walls block. A tunnel is its own world: from inside to outside (or back) only at the mouth.
+     Cover: b stands in cover, or the last cell before it is cover. */
+  function sight(map, a, b) {
+    var cells = cellsBetween(a, b), wall = cells.filter(function (c) { return tile(map, c.x, c.y).block; })[0];
+    if (wall) return { clear: false, reason: 'A wall at ' + cellName(wall) + ' blocks the line', cover: false };
+    var ta = !!tile(map, a.x, a.y).tunnel, tb = !!tile(map, b.x, b.y).tunnel;
+    if (ta !== tb && cheb(a, b) > 1) return { clear: false, reason: 'No line into or out of the tunnel except at its mouth', cover: false };
+    if (ta && tb && cells.some(function (c) { return !tile(map, c.x, c.y).tunnel; })) return { clear: false, reason: 'The tunnel walls are in the way', cover: false };
+    var last = cells[cells.length - 1], cover = !!tile(map, b.x, b.y).cover || !!(last && tile(map, last.x, last.y).cover);
+    return { clear: true, reason: '', cover: cover };
+  }
+  /* where an attacker stands relative to the way a token faces: front, flank or rear */
+  function aspect(target, from) {
+    if (target.face == null || (target.x === from.x && target.y === from.y)) return 'front';
+    var d = norm(angle(target, from) - target.face);
+    return d <= 60 ? 'front' : d <= 120 ? 'flank' : 'rear';
+  }
+  var faceTo = function (a, b) { return Math.round(angle(a, b) / 45) * 45; };
+
+  var occupiedBy = function (map, x, y, except) { return (map.tokens || []).filter(function (t) { return t.x === x && t.y === y && t.id !== except && t.side !== 'm' && !t.gone; })[0] || null; };
+  /* Ground movement: step by step toward a cell, around walls and other tokens, until within `stopAt` metres.
+     Rubble and cover cost double. Returns where it ends up and the cells it passed through. */
+  function walk(map, tok, goal, budgetM, stopAt) {
+    var cell = map.cell || 50, pts = budgetM / cell, at = { x: tok.x, y: tok.y }, path = [], guard = 0;
+    while (pts > 0 && guard++ < 200) {
+      if (metres(map, at, goal) <= stopAt) break;
+      var best = null, bestD = metres(map, at, goal);
+      for (var dx = -1; dx <= 1; dx++) for (var dy = -1; dy <= 1; dy++) {
+        if (!dx && !dy) continue;
+        var nx = at.x + dx, ny = at.y + dy;
+        if (!inside(map, nx, ny)) continue;
+        var t = tile(map, nx, ny); if (t.block) continue;
+        if (occupiedBy(map, nx, ny, tok.id)) continue;
+        var d = metres(map, { x: nx, y: ny }, goal);
+        if (d < bestD - 0.01 || (best && d === bestD && Math.abs(dx) + Math.abs(dy) < Math.abs(best.dx) + Math.abs(best.dy))) { best = { x: nx, y: ny, dx: dx, dy: dy, cost: t.move * (dx && dy ? 1.41 : 1) }; bestD = d; }
+      }
+      if (!best || best.cost > pts + 0.001) break;
+      pts -= best.cost; at = { x: best.x, y: best.y }; path.push(at);
+    }
+    return { to: at, path: path, moved: path.length ? metres(map, { x: tok.x, y: tok.y }, at) : 0 };
+  }
+
+  /* An eishi's move this turn, in metres: on foot, or jumping (not inside a tunnel). */
+  function allowance(u, alt) {
+    var m = (u && u.stats && u.stats.mobility) || 50;
+    return alt === 'air' ? Math.max(200, 400 + (m - 50) * 4) : Math.max(100, 150 + (m - 50) * 2);
+  }
+
+  /* A suggested BETA phase. friends: [{ pid, tok, alt, down }]. Each group moves and attacks by its habits.
+     Returns one plan line per group: { tokenId, type, from, to, face, attacks: [{ pid, n, kind }], text, skip } */
+  function planBeta(map, friends, rules) {
+    var lines = [], live = friends.filter(function (f) { return !f.down && f.tok; });
+    var groups = (map.tokens || []).filter(function (t) { return t.side === 'b' && t.count > 0 && !t.gone; });
+    var ghost = { tokens: (map.tokens || []).map(function (t) { return { id: t.id, x: t.x, y: t.y, side: t.side, gone: t.gone }; }), tiles: map.tiles, w: map.w, h: map.h, cell: map.cell };
+    var moveGhost = function (id, p) { ghost.tokens.forEach(function (t) { if (t.id === id) { t.x = p.x; t.y = p.y; } }); };
+    var near = function (from, list) { return list.slice().sort(function (a, b) { return metres(map, from, a.tok) - metres(map, from, b.tok); }); };
+    groups.forEach(function (g) {
+      var B = BETA[g.type] || BETA.soldier, T = (rules && rules.beta && rules.beta[g.type]) || { cap: 4, label: g.type }, from = { x: g.x, y: g.y };
+      var line = { tokenId: g.id, type: g.type, from: from, to: from, face: g.face, attacks: [], text: '', skip: '' };
+      var cap = Math.min(g.count, T.cap || 4), held = live.filter(function (f) { return f.tok.pinnedBy === g.id; });
+      if (g.reserve) { line.skip = 'In reserve: commit it to bring it in'; lines.push(line); return; }
+      if (g.stun) { line.skip = 'Stunned: loses this BETA phase'; lines.push(line); return; }
+      if (!live.length) { line.skip = 'No targets'; lines.push(line); return; }
+      /* a grappler holding a frame keeps hold of it and keeps striking */
+      if (held.length) { line.attacks.push({ pid: held[0].pid, n: cap, kind: 'pinned' }); line.face = faceTo(from, held[0].tok); line.text = 'Keeps its grip on ' + held[0].name; lines.push(line); return; }
+      if (B.ai === 'laser') {
+        var seen = live.filter(function (f) { return sight(ghost, from, f.tok).clear && !tile(map, f.tok.x, f.tok.y).tunnel; });
+        var air = seen.filter(function (f) { return f.alt === 'air'; }), pool = air.length ? air : seen;
+        if (!pool.length) {
+          var tgt = near(from, live)[0], w = walk(ghost, g, tgt.tok, B.speed, 0);
+          line.to = w.to; moveGhost(g.id, w.to); line.face = faceTo(w.to, tgt.tok);
+          line.text = 'No line of sight: edges ' + w.moved + ' m toward ' + tgt.name; lines.push(line); return;
+        }
+        pool = near(from, pool);
+        for (var i = 0; i < cap; i++) { var f0 = pool[i % pool.length], a0 = line.attacks.filter(function (a) { return a.pid === f0.pid; })[0]; if (a0) a0.n += 1; else line.attacks.push({ pid: f0.pid, n: 1, kind: 'laser' }); }
+        line.face = faceTo(from, pool[0].tok);
+        line.text = (air.length ? 'Locks on to frames in the air' : 'Fires on frames it can see') + ': ' + line.attacks.map(function (a) { return nameOf(friends, a.pid) + ' ×' + a.n; }).join(', ');
+        lines.push(line); return;
+      }
+      /* everything else fights on the ground: a frame in the air is out of reach (tanks already latched on ride along) */
+      var ground = live.filter(function (f) { return f.alt !== 'air'; }), target = near(from, ground.length ? ground : live)[0];
+      /* a Destroyer already on top of a frame tramples it rather than charging off elsewhere */
+      var adjacent = near(from, ground).filter(function (f) { return metres(map, from, f.tok) <= B.reach; });
+      if (B.ai === 'charge' && ground.length && !adjacent.length) {
+        var lane = near(from, ground).filter(function (f) {
+          var d = metres(map, from, f.tok); if (d > B.charge || d <= (map.cell || 50) * 1.5) return false;
+          return cellsBetween(from, f.tok).every(function (c) { var t = tile(map, c.x, c.y); return !t.block && !t.tunnel && !occupiedBy(ghost, c.x, c.y, g.id); });
+        })[0];
+        if (lane) {
+          var cells = cellsBetween(from, lane.tok), stop = cells[cells.length - 1] || from;
+          line.to = stop; moveGhost(g.id, stop); line.face = faceTo(from, lane.tok); line.charge = true;
+          line.attacks.push({ pid: lane.pid, n: cap, kind: 'charge' });
+          line.text = 'Charges ' + metres(map, from, stop) + ' m straight at ' + lane.name + '. Its rear is open until the eishi have acted';
+          lines.push(line); return;
+        }
+      }
+      var wk = walk(ghost, g, target.tok, B.speed, B.reach);
+      line.to = wk.to; moveGhost(g.id, wk.to); line.face = faceTo(wk.to, target.tok);
+      var reachable = near(wk.to, ground).filter(function (f) { return metres(map, wk.to, f.tok) <= B.reach && sight(ghost, wk.to, f.tok).clear; });
+      if (reachable.length) {
+        for (var j = 0; j < cap; j++) { var f1 = reachable[j % reachable.length], a1 = line.attacks.filter(function (a) { return a.pid === f1.pid; })[0]; if (a1) a1.n += 1; else line.attacks.push({ pid: f1.pid, n: 1, kind: 'strike' }); }
+      }
+      var moved = wk.moved ? 'Closes ' + wk.moved + ' m on ' + target.name : 'Holds on ' + target.name;
+      line.text = moved + (line.attacks.length ? ' and attacks: ' + line.attacks.map(function (a) { return nameOf(friends, a.pid) + ' ×' + a.n; }).join(', ')
+        : ground.length ? ', still out of reach' : ': every frame is in the air, out of its reach');
+      lines.push(line);
+    });
+    /* tanks latched on to a frame bite every BETA phase, wherever the frame is */
+    live.forEach(function (f) { if (f.tok.latched > 0) lines.push({ tokenId: null, type: 'tank', from: null, to: null, latched: true, attacks: [{ pid: f.pid, n: f.tok.latched, kind: 'latched' }], text: f.tok.latched + ' Tank class latched on to ' + f.name + ' keep biting', skip: '' }); });
+    return lines;
+  }
+  function nameOf(friends, pid) { var f = friends.filter(function (x) { return x.pid === pid; })[0]; return f ? f.name : 'an eishi'; }
+
+  /* ready-made maps (50 m cells unless said) */
+  function rng(seed) { var a = seed >>> 0; return function () { a = (a + 0x6D2B79F5) | 0; var t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  function fill(tiles, x0, y0, x1, y1, code) { for (var x = x0; x <= x1; x++) for (var y = y0; y <= y1; y++) tiles[key(x, y)] = code; }
+  var PRESETS = {
+    blank: { label: 'Blank grid', make: function (o) { return { w: o.w || 24, h: o.h || 16, tiles: {} }; } },
+    k12: { label: 'JIVES Map K-12 · Atsugi Logistics Yard', make: function () {
+      var t = {};
+      /* west: container stacks in three lanes (cover), lanes at rows 3–4, 7–8 and 11–12 */
+      [[1, 2], [1, 5], [1, 6], [1, 9], [1, 10], [1, 13]].forEach(function (r) { fill(t, 1, r[1], 8, r[1], 'cover'); });
+      [4, 7].forEach(function (gx) { [2, 5, 6, 9, 10, 13].forEach(function (y) { t[key(gx, y)] = 'open'; }); });
+      /* middle: the collapsed rail depot (walls and rubble) and the 400 m loading tunnel, ceiling 30 m */
+      fill(t, 10, 0, 17, 5, 'block'); fill(t, 10, 10, 17, 15, 'block');
+      fill(t, 10, 6, 17, 6, 'block'); fill(t, 10, 9, 17, 9, 'block');
+      fill(t, 10, 7, 17, 8, 'tunnel');
+      fill(t, 11, 1, 12, 2, 'rough'); fill(t, 15, 12, 16, 13, 'rough'); fill(t, 9, 3, 9, 5, 'rough'); fill(t, 9, 10, 9, 12, 'rough'); fill(t, 18, 2, 18, 4, 'rough'); fill(t, 18, 11, 18, 13, 'rough');
+      /* east: the open marshalling yard, a few wrecked wagons for cover */
+      [[21, 3], [22, 3], [25, 6], [21, 12], [22, 12], [26, 10]].forEach(function (p) { t[key(p[0], p[1])] = 'cover'; });
+      return { w: 28, h: 16, tiles: t, note: 'West: container stacks in three lanes. Middle: the collapsed rail depot and the 400 m loading tunnel (rows 8–9, ceiling 30 m). East: the open marshalling yard.' };
+    } },
+    urban: { label: 'Urban ruins (random)', make: function (o) {
+      var w = o.w || 24, h = o.h || 16, r = rng(o.seed || 7), t = {};
+      for (var bx = 1; bx < w - 1; bx += 4) for (var by = 1; by < h - 1; by += 4) {
+        var roll = r(); if (roll < 0.55) fill(t, bx, by, Math.min(w - 2, bx + 1 + Math.floor(r() * 2)), Math.min(h - 2, by + 1 + Math.floor(r() * 2)), 'block');
+        else if (roll < 0.8) fill(t, bx, by, bx + 1, by + 1, 'rough');
+        else t[key(bx + 1, by + 1)] = 'cover';
+      }
+      return { w: w, h: h, tiles: t };
+    } },
+    open: { label: 'Open ground with scattered cover', make: function (o) {
+      var w = o.w || 24, h = o.h || 16, r = rng(o.seed || 11), t = {};
+      for (var i = 0; i < Math.round(w * h * 0.06); i++) t[key(Math.floor(r() * w), Math.floor(r() * h))] = r() < 0.6 ? 'cover' : 'rough';
+      return { w: w, h: h, tiles: t };
+    } }
+  };
+  function makeMap(preset, o) {
+    o = o || {};
+    var p = PRESETS[preset] || PRESETS.blank, m = p.make(o);
+    return { name: o.name || p.label, preset: preset in PRESETS ? preset : 'blank', w: m.w, h: m.h, cell: o.cell || 50, tiles: m.tiles, note: m.note || '', tokens: [], turn: 1, phase: 'orders', orders: {} };
+  }
+  /* a free cell nearest to (x, y), for placing tokens */
+  function freeNear(map, x, y) {
+    for (var r = 0; r < Math.max(map.w, map.h); r++) for (var dx = -r; dx <= r; dx++) for (var dy = -r; dy <= r; dy++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+      var nx = x + dx, ny = y + dy;
+      if (inside(map, nx, ny) && !tile(map, nx, ny).block && !occupiedBy(map, nx, ny)) return { x: nx, y: ny };
+    }
+    return { x: x, y: y };
+  }
+
+  var api = { TILES: TILES, TILE_ORDER: TILE_ORDER, BANDS: BANDS, BETA: BETA, PRESETS: PRESETS, SHAPE: SHAPE, key: key, inside: inside, tile: tile, tileCode: tileCode,
+    cheb: cheb, metres: metres, band: band, bandOf: bandOf, angle: angle, cellName: cellName, col: col, cellsBetween: cellsBetween, sight: sight, aspect: aspect, faceTo: faceTo,
+    occupiedBy: occupiedBy, walk: walk, allowance: allowance, planBeta: planBeta, makeMap: makeMap, freeNear: freeNear };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TacMap = api;
+})(typeof window !== 'undefined' ? window : this);
+
+;
+/* =====================================================================
+   UNTSF-COMM — Tactical map for the Combat Console.
+   A grid map laid out per session (50 m squares by default): terrain you
+   paint, eishi, BETA groups and markers you place and move. Each turn runs
+   in phases the whole table can follow:
+     1. Orders: each eishi's post becomes an order (attack, evade, break
+        free, hold, or a wild card for anything nobody planned for).
+     2. Eishi actions: rolled for everyone at once, with range, line of
+        sight, cover and facing read off the map.
+     3. BETA phase: the console suggests what every BETA group does by
+        type (swarm, pin, charge, laser lock); Command Authority confirms
+        or changes it, then it's rolled against each eishi.
+     4. Share: each phase is a round, with the map drawn under it.
+   Damage stays session-only, like the rest of the console.
+   ===================================================================== */
+'use strict';
+const TM_PX = 32, TM_M = 18;
+Object.assign(CON_OUT, { holding: ['HOLDING', 'muted'], evading: ['EVADING', 'ok'], partial: ['PARTIAL', 'warn'], freed: ['BROKE FREE', 'ok'] });
+const tmUi = () => S.ui.tm || (S.ui.tm = { mode: 'select', paint: 'cover', btype: 'soldier', bcount: 10, mlabel: '', sel: null, reach: false, preset: 'k12', cell: 50, w: 24, h: 16, scen: '', placePid: null, how: false });
+const tmTok = (map, id) => ((map && map.tokens) || []).find(t => t.id === id) || null;
+const tmFriendTok = (map, pid) => ((map && map.tokens) || []).find(t => t.side === 'f' && t.pid === pid) || null;
+const tmRolling = doc => doc.roster.filter(e => e.on && e.status !== 'down' && get('pilots', e.pid));
+const tmBetaName = (t, R) => ((R || combatRules()).beta[t.type] || {}).label || t.type;
+const tmBetaLabel = (t, R) => `${tmBetaName(t, R)}${t.count > 1 ? ' ×' + t.count : ''}${t.label ? ` (${t.label})` : ''}`;
+const tmCode = name => { const w = String(name || '?').trim().split(/\s+/); const last = w[w.length - 1];
+  return (w.length > 1 && /^\d+$/.test(last) ? w[0][0] + last : w.length > 1 ? w.map(x => x[0]).join('').slice(0, 3) : w[0].slice(0, 3)).toUpperCase(); };
+const tmM = (map, a, b) => TacMap.metres(map, a, b);
+function tmFriends(doc) {
+  const map = doc.map;
+  return doc.roster.filter(e => get('pilots', e.pid)).map(e => { const tok = tmFriendTok(map, e.pid);
+    return { pid: e.pid, name: conName(e), tok, alt: tok && tok.alt === 'air' ? 'air' : 'ground', down: e.status === 'down' || !e.on, e }; });
+}
+const TM_ATTR = [['mobility', 'Mobility'], ['tsf_handling', 'TSF handling'], ['marksmanship', 'Marksmanship'], ['close_combat', 'Close combat'], ['tactical_awareness', 'Tactical awareness'], ['formation_combat', 'Formation combat']];
+const TM_STAT = [['', 'No machine statistic'], ['mobility', 'TSF mobility'], ['handling', 'TSF handling'], ['accuracy', 'TSF accuracy'], ['firepower', 'TSF firepower'], ['defence', 'TSF defence'], ['durability', 'TSF durability']];
+const TM_ATTR_WEAR = { mobility: 'manoeuvre', tsf_handling: 'handling', close_combat: 'close', marksmanship: 'marksmanship', tactical_awareness: 'awareness', formation_combat: 'formation' };
+const TM_ORDERS = [['hold', 'Hold or move only'], ['evade', 'Evade (+20 to avoid hits)'], ['attack', 'Attack a BETA group'], ['break', 'Break free / shake off'], ['wild', 'Wild card (custom action)']];
+const TM_GRADES = [['excellent', 'Excellent', '20 or more over, or 96–100'], ['success', 'Success', 'Meets it'], ['marginal', 'Marginal', 'Short by 10 or less'], ['fail', 'Fail', 'Short by more than 10. A fumble (1–5) doubles the cost']];
+
+/* ---------------------------------------------------------------- wild cards: custom actions built on the spot */
+const tmWildGrades = (a, b, c) => ({ excellent: { text: a[0], dmg: a[1], stun: !!a[2], self: 0 }, success: { text: b[0], dmg: b[1], stun: !!b[2], self: 0 }, marginal: { text: c[0], dmg: c[1], stun: false, self: c[2] || 0 }, fail: { text: 'It goes wrong', dmg: 0, stun: false, self: c[3] || 15 } });
+const TM_WILD_BUILTIN = [
+  { id: 'w-throw', name: 'Throw a container', attrs: ['close_combat', 'tsf_handling'], stat: 'handling', diff: -10, part: 'arms', desc: 'Rip a container off a stack and hurl it at a group.',
+    grades: tmWildGrades(['Square hit: the group is crushed and staggered', 40, true], ['It lands on them', 25], ['Glancing blow; the arm actuators complain', 10, 10, 15]) },
+  { id: 'w-roof', name: 'Bring the ceiling down', attrs: ['marksmanship', 'tactical_awareness'], stat: 'accuracy', diff: -20, part: 'head', desc: 'Shoot out the supports so the roof falls on the BETA, not on you.',
+    grades: tmWildGrades(['The roof comes down squarely on them', 80, true], ['Part of the roof falls on them', 45], ['It falls, but debris hits you too', 20, 15, 25]) },
+  { id: 'w-ram', name: 'Shoulder-block ram', attrs: ['mobility', 'close_combat'], stat: 'durability', diff: -5, part: 'torso', desc: 'Boost straight into a BETA with the shoulder block to knock it off balance.',
+    grades: tmWildGrades(['It bowls over and is wide open', 25, true], ['Knocked back a step', 15, true], ['You both reel', 5, 10, 20]) },
+  { id: 'w-spring', name: 'Springboard off the wingman', attrs: ['formation_combat', 'tsf_handling'], stat: 'mobility', diff: -15, part: 'legs', desc: 'Launch off your wingman’s raised arm to drop on a target from above.',
+    grades: tmWildGrades(['A perfect drop strike from above', 35, true], ['Over the top and onto it', 20], ['Bad landing on top of it', 10, 10, 15]) },
+  { id: 'w-bait', name: 'Bait the BETA off a wingman', attrs: ['mobility', 'tactical_awareness'], stat: 'mobility', diff: 0, part: 'legs', desc: 'Draw a group’s attention so it turns away from someone in trouble.',
+    grades: tmWildGrades(['It turns, and is stunned by the switch', 0, true], ['It turns toward you', 0], ['It turns, and catches you on the way', 0, 10, 15]) }
+];
+const tmWildLib = () => (conLibrary().wild || []);
+const tmWildList = () => { const mine = tmWildLib(); return TM_WILD_BUILTIN.filter(b => !mine.some(m => m.id === b.id)).concat(mine); };
+function tmWildForm(pid, w) {
+  const base = w ? clone(w) : { id: '', name: '', desc: '', attrs: ['close_combat'], stat: 'handling', diff: 0, part: 'arms', grades: tmWildGrades(['Pulls it off brilliantly', 30, true], ['It works', 20], ['It works, at a cost', 10, 10, 15]) };
+  const a = (base.attrs || []).concat(['', '', '']).slice(0, 3);
+  return Object.assign({ pid, target: '', mod: 0, save: false, tpl: base.id || '' }, base, { a1: a[0] || 'close_combat', a2: a[1] || '', a3: a[2] || '' });
+}
+
+/* ---------------------------------------------------------------- the numbers for one eishi's order */
+function tmCommon(e, me, map, opt) {
+  const out = [];
+  if (me && me.pinnedBy && tmTok(map, me.pinnedBy) && !(opt && opt.freeing)) out.push(['Pinned by a Grappler', -20]);
+  if (me && me.latched > 0) out.push([`${plural(me.latched, 'Tank class')} latched on`, -5 * me.latched]);
+  if (e.mod) out.push(['Eishi modifier', e.mod]);
+  if (e.rp) out.push(['RP bonus', e.rp]);
+  return out;
+}
+const tmSum = parts => parts.reduce((s, p) => s + p[1], 0);
+/* What an order needs: the chance, the number to roll and every part of it. Works out nothing by chance. */
+function tmCalc(doc, e, order) {
+  const map = doc.map, R = combatRules(), c = doc.conditions || {}, me = tmFriendTok(map, e.pid);
+  if (!me) return { na: 'Not on the map' };
+  if (e.status === 'down') return { na: 'Machine lost' };
+  const u = conUnit(e), kind = order.kind || 'hold';
+  if (kind === 'hold') return { kind, none: 'Holds or moves only' };
+  if (kind === 'evade') return { kind, none: 'Evading: +20 to avoid hits in the BETA phase' };
+  if (u.noMachine && kind !== 'wild') return { na: 'No machine' };
+  if (kind === 'break') {
+    if (!(me.pinnedBy && tmTok(map, me.pinnedBy)) && !(me.latched > 0)) return { kind, none: 'Nothing to break free from' };
+    const b = conBase(u, 'close_handling'), parts = [b.part].concat(tmCommon(e, me, map, { freeing: true }));
+    if (me.pinnedBy && tmTok(map, me.pinnedBy)) parts.push(['Breaking a Grappler’s grip', -10]);
+    const chance = conClamp(tmSum(parts), 5, 95); return { kind, u, me, parts, chance, need: needOf(chance), shots: 1, label: 'Break free' };
+  }
+  if (kind === 'wild') {
+    const w = order.wild; if (!w || !w.name) return { na: 'Wild card not built yet' };
+    const attrs = (w.attrs || []).filter(Boolean), pv = k => (u.pilot[k] != null ? u.pilot[k] : 50), sv = w.stat ? u.stats[w.stat] : null;
+    const vals = attrs.map(pv).concat(sv == null ? [] : [sv]), base = vals.length ? Math.round(vals.reduce((t, x) => t + x, 0) / vals.length) : 50;
+    const parts = [[`Pilot ${attrs.map(k => `${conAttrName(k)} ${pv(k)}`).join(', ')}${sv == null ? '' : ` and TSF ${w.stat} ${sv}`}${vals.length > 1 ? ', averaged' : ''}`, base]];
+    if (w.diff) parts.push([conDiffName(Number(w.diff)), Number(w.diff)]);
+    /* wear: damage to the parts the chosen skills lean on */
+    const groups = Array.from(new Set([].concat(...attrs.map(k => CON_WEAR[TM_ATTR_WEAR[k]] || []))));
+    const codes = [].concat(...groups.map(g => conPartCodes(u, g)));
+    if (codes.length) { const avg = codes.map(x => (u.components[x] == null ? 100 : u.components[x])).reduce((s, x) => s + x, 0) / codes.length, pen = -Math.round((100 - avg) / 4); if (pen) parts.push([`Machine damage (${groups.join(', ')} at ${Math.round(avg)}%)`, pen]); }
+    const tg = w.target ? tmTok(map, w.target) : null;
+    if (tg && tg.side === 'b') { const asp = TacMap.aspect(tg, me); if (asp === 'rear') parts.push(['From its rear', 10]); else if (asp === 'flank') parts.push(['From its flank', 5]); }
+    if (w.mod) parts.push(['GM modifier', Number(w.mod)]);
+    parts.push(...tmCommon(e, me, map));
+    const chance = conClamp(tmSum(parts), 5, 95);
+    return { kind, u, me, tg, w, parts, chance, need: needOf(chance), shots: 1, label: w.name };
+  }
+  /* attack */
+  const tg = tmTok(map, order.target);
+  if (!tg || tg.side !== 'b' || !(tg.count > 0)) return { na: 'Choose a BETA group to attack' };
+  const m = tmM(map, me, tg), bnd = TacMap.band(m), see = TacMap.sight(map, me, tg), asp = TacMap.aspect(tg, me);
+  const soft = tg.type === 'destroyer' && (asp === 'rear' || (tg.exposed && asp === 'flank'));
+  const Rx = soft ? Object.assign({}, R, { beta: Object.assign({}, R.beta, { destroyer: Object.assign({}, R.beta.destroyer, { armour: 0 }) }) }) : R;
+  const mods = CombatEngine.conditionMods(R, c), g = { key: tg.id, type: tg.type, count: tg.count, damage: tg.damage || 0, strip: tg.strip || 0 };
+  const usable = u.weapons.filter(w => !(w.hp && u.components[w.hp] === 0) && (w.range === 'melee' ? CombatEngine.RANGES.indexOf(bnd) <= 1 : see.clear));
+  const wanted = order.weapon && order.weapon !== 'best' ? u.weapons.find(w => w.id === order.weapon) : null;
+  if (wanted && usable.indexOf(wanted) === -1) return { na: wanted.range === 'melee' ? `${wanted.name}: out of blade reach at ${m} m` : `${wanted.name}: ${see.reason || 'no shot'}` };
+  const worth = w => CombatEngine.hitChance(u, w, g, bnd, mods, Rx).chance / 100 * (w.range === 'melee' ? 1 : (w.fireRate || 1)) * (CombatEngine.damagePerHit(u, w, g.type, Rx, g) + CombatEngine.blastPerHit(u, w, g.type, Rx, mods, g));
+  const w = wanted || usable.slice().sort((a, b) => worth(b) - worth(a))[0];
+  if (!w) return { na: see.clear ? `Nothing that reaches ${m} m (${bnd} range)` : see.reason };
+  const hc = CombatEngine.hitChance(u, w, g, bnd, mods, Rx), parts = hc.parts.slice();
+  if (asp === 'rear') parts.push([soft ? 'Destroyer’s soft rear' : 'From its rear', 15]); else if (asp === 'flank') parts.push([soft ? 'Destroyer’s open flank as it turns' : 'From its flank', 5]);
+  if (w.range !== 'melee' && see.cover) parts.push(['Target in cover', -10]);
+  if (w.range !== 'melee' && me.alt === 'air') parts.push(['Firing from the air', 5]);
+  parts.push(...tmCommon(e, me, map));
+  const chance = conClamp(tmSum(parts), 5, 95), shots = w.range === 'melee' ? 1 : (w.fireRate || 1);
+  return { kind, u, me, tg, w, g, Rx, mods, m, bnd, asp, soft, parts, chance, need: needOf(chance), shots, per: CombatEngine.damagePerHit(u, w, g.type, Rx, g), blast: CombatEngine.blastPerHit(u, w, g.type, Rx, mods, g), label: w.name };
+}
+const tmNeedText = k => k.na ? k.na : k.none ? k.none : `${k.shots > 1 ? k.shots + ' × ' : ''}d100 ${k.need}+ (${k.chance}%)`;
+
+/* removing a destroyed group frees anyone it held */
+function tmKill(map, tg, lines, R) {
+  if (tg.count > 0) return;
+  tg.gone = true;
+  (map.tokens || []).forEach(t => { if (t.pinnedBy === tg.id) delete t.pinnedBy; });
+  map.tokens = map.tokens.filter(t => !t.gone);
+  lines.push(`${tmBetaName(tg, R)}${tg.label ? ` (${tg.label})` : ''} destroyed at ${TacMap.cellName(tg)}`);
+}
+/* one eishi's order, rolled (inside the own-roll queue) */
+function tmAct(doc, e, order, lines) {
+  const map = doc.map, R = combatRules(), k = tmCalc(doc, e, order);
+  if (k.na) return { roll: '–', outcome: 'na', note: k.na, parts: [] };
+  if (k.none) return { roll: '–', outcome: order.kind === 'evade' ? 'evading' : 'holding', note: k.none, parts: [] };
+  const why = [`${k.label}: ${partsText(k.parts)} = ${k.chance}, so ${k.need}+ to pass.`];
+  if (k.kind === 'attack') {
+    k.tg.damage = k.tg.damage || 0;
+    const rolls = Array.from({ length: k.shots }, () => conPlayer(100)), hits = rolls.filter(r => r >= k.need).length;
+    const before = k.tg.count, kills = hits ? CombatEngine.applyHits(k.tg, hits, k.per, k.w, k.Rx, { blast: k.blast }) : 0, dmg = hits * (k.per + k.blast);
+    const where = `${tmBetaName(k.tg, R)} at ${k.m} m${k.asp !== 'front' ? `, ${k.asp}` : ''}`;
+    if (kills) lines.push(`${conName(e)} kills ${kills} ${tmBetaName(k.tg, R)}${before > kills ? `, ${k.tg.count} left` : ''}`);
+    tmKill(map, k.tg, lines, R);
+    why.push(`${rolls.length} shot${rolls.length === 1 ? '' : 's'}: ${rolls.join(', ')}. ${hits} hit${hits === 1 ? '' : 's'} × ${k.per}${k.blast ? ` + ${k.blast} blast` : ''} damage${k.soft ? ' (no armour: soft rear)' : ''}.`);
+    return { roll: `${rolls.join(', ')} vs ${k.need}+`, chance: k.chance, need: k.need, outcome: hits ? 'hit' : 'miss', value: dmg, why, parts: k.parts,
+      note: hits ? `${k.w.name} → ${where}: ${hits}/${k.shots} for ${dmg} damage${kills ? `, ${kills} killed${k.tg.count > 0 ? '' : ' (group destroyed)'}` : ''}` : `${k.w.name} → ${where}: 0/${k.shots}` };
+  }
+  const roll = conPlayer(100), margin = roll - k.need;
+  if (k.kind === 'break') {
+    const ok = roll >= k.need, me = k.me, tanks = me.latched || 0, part = !ok && margin >= -10 && tanks > 0;
+    const was = [me.pinnedBy && tmTok(map, me.pinnedBy) ? 'the Grappler’s grip' : '', tanks ? plural(tanks, 'latched Tank class') : ''].filter(Boolean).join(' and ');
+    if (ok) { delete me.pinnedBy; me.latched = 0; lines.push(`${conName(e)} breaks free of ${was}`); }
+    else if (part) me.latched = tanks - 1;
+    return { roll: `${roll} vs ${k.need}+`, chance: k.chance, need: k.need, outcome: ok ? 'freed' : part ? 'partial' : 'fail', why, parts: k.parts,
+      note: ok ? `Breaks free of ${was}` : part ? `Throws one Tank class off; ${me.latched ? plural(me.latched, 'Tank class') + ' still on' : 'clear of the Tank class'}${me.pinnedBy ? ', still pinned' : ''}` : `Still held by ${was}` };
+  }
+  /* wild card */
+  const g = roll >= 96 ? 'crit' : roll <= 5 ? 'fumble' : margin >= 20 ? 'excellent' : margin >= 0 ? 'success' : margin >= -10 ? 'marginal' : 'fail';
+  const eff = Object.assign({ text: '', dmg: 0, stun: false, self: 0 }, (k.w.grades || {})[g === 'crit' ? 'excellent' : g === 'fumble' ? 'fail' : g] || {}), bits = [];
+  if (eff.text) bits.push(conSentence(eff.text));
+  if (k.tg && k.tg.side === 'b' && k.tg.count > 0) {
+    k.tg.damage = k.tg.damage || 0;
+    if (Number(eff.dmg) > 0) { const kills = CombatEngine.applyToGroup(k.tg, Number(eff.dmg), R); bits.push(`${eff.dmg} damage to ${tmBetaName(k.tg, R)}${kills ? `, ${kills} killed` : ''}.`); if (kills) lines.push(`${conName(e)}’s ${k.w.name.toLowerCase()} kills ${kills} ${tmBetaName(k.tg, R)}`); tmKill(map, k.tg, lines, R); }
+    if (eff.stun && k.tg.count > 0) { k.tg.stun = true; bits.push(`${tmBetaName(k.tg, R)} stunned: it loses its next BETA phase.`); }
+  }
+  const self = Number(eff.self) * (g === 'fumble' ? 2 : 1);
+  if (self > 0 && k.w.part && k.w.part !== 'none') { const h = conHurt(e, k.u, k.w.part, self, self, 1); if (h) bits.push(`Cost: ${h.text}.`); }
+  why.push(`Rolled ${roll}: ${g === 'crit' ? 'critical (96–100), counts as Excellent' : g === 'fumble' ? 'fumble (1–5), counts as Fail with double the cost' : g}.`);
+  return { roll: `${roll} vs ${k.need}+`, chance: k.chance, need: k.need, outcome: { crit: 'crit', excellent: 'excellent', success: 'pass', marginal: 'partial', fail: 'fail', fumble: 'fumble' }[g],
+    note: `${k.w.name}: ${bits.join(' ') || 'no effect'}`, why, parts: k.parts, value: margin, down: e.status === 'down' };
+}
+/* runs fn with the eishi's own rolls queued, and tags the result the way the console does */
+function tmWithRolls(e, fn) {
+  const en = conEntry_(e), given = conParseRolls(en.rolls).map(Number);
+  CON_Q = { list: given.slice(), calls: 0, used: 0 }; e.rp = Number(en.rp) || 0;
+  let r; try { r = fn(); } finally { delete e.rp; }
+  const q = CON_Q; CON_Q = null;
+  const tags = [];
+  if (q.used) tags.push(q.used === q.calls ? (q.used === 1 ? 'own roll' : 'own rolls') : `${q.used} of ${q.calls} rolls their own`);
+  if (en.rp) tags.push(`RP ${conSigned(Number(en.rp))}`);
+  if (tags.length && r.roll && r.roll !== '–') r.roll += ` (${tags.join(', ')})`;
+  if (given.length > q.used && r.outcome !== 'na') r.note = (conSentence(r.note) + ` ${plural(given.length - q.used, 'entered roll')} not needed.`).trim();
+  return Object.assign({ pid: e.pid, name: conName(e), machine: conMachine(e), mention: conMention(get('pilots', e.pid)) }, r);
+}
+
+/* ---------------------------------------------------------------- BETA phase */
+function tmPlan(doc) {
+  const R = combatRules(), friends = tmFriends(doc).filter(f => !f.down);
+  return { turn: doc.map.turn, lines: TacMap.planBeta(doc.map, friends, R).map((l, i) => Object.assign({ i, off: false }, l)) };
+}
+/* the chance of one BETA attack landing on an eishi, with its parts (the eishi rolls this or higher to evade) */
+function tmBetaCalc(doc, e, me, line, att, gPos) {
+  const map = doc.map, R = combatRules(), c = doc.conditions || {}, mods = CombatEngine.conditionMods(R, c), t = R.beta[line.type] || R.beta.soldier, u = conUnit(e);
+  const order = (map.orders || {})[e.pid] || {}, laser = !!t.laser;
+  u.evading = order.kind === 'evade';
+  const see = gPos ? TacMap.sight(map, gPos, me) : { clear: true, cover: false };
+  u.covered = laser && see.cover;
+  const bnd = gPos ? TacMap.band(tmM(map, gPos, me)) : 'melee', bc = CombatEngine.betaChance(line.type, u, bnd, mods, R);
+  if (laser && !bc.canFire) return { na: 'Lasers can’t fire here' };
+  if (laser && gPos && !see.clear) return { na: 'No line of sight' };
+  const parts = bc.parts.slice();
+  if (att.kind === 'charge') parts.push(['Destroyer charge', 15]);
+  if (att.kind === 'latched') parts.push(['Latched on', 20]);
+  if (att.kind === 'pinned' || (me.pinnedBy && tmTok(map, me.pinnedBy))) parts.push(['Pinned', 15]);
+  if (laser && me.alt === 'air') parts.push(['In the air: laser lock', 20]);
+  if (gPos && att.kind !== 'latched' && TacMap.aspect(me, gPos) === 'rear') parts.push(['From behind', 10]);
+  if (e.mod) parts.push(['Eishi modifier', -e.mod]);
+  if (e.rp) parts.push(['RP bonus', -e.rp]);
+  const chance = conClamp(tmSum(parts), 5, 95);
+  return { u, parts, chance, t, laser };
+}
+function tmResolveBeta(doc, plan) {
+  const map = doc.map, R = combatRules(), lines = [], per = {}, byPid = {};
+  const rolling = tmRolling(doc);
+  rolling.forEach(e => { byPid[e.pid] = e; const en = conEntry_(e); per[e.pid] = { q: { list: conParseRolls(en.rolls).map(Number), calls: 0, used: 0 }, rp: Number(en.rp) || 0, rolls: [], events: [], hit: false }; });
+  plan.lines.forEach(l => {
+    if (l.off) { lines.push(`${l.type === 'tank' && l.latched ? 'Latched Tank class' : tmBetaName(l, R)}: held back by Command Authority`); return; }
+    const g = l.tokenId ? tmTok(map, l.tokenId) : null;
+    if (l.tokenId && (!g || !(g.count > 0))) return;
+    if (l.skip) { lines.push(`${tmBetaLabel(g || l, R)}: ${l.skip}`); return; }
+    if (g && l.to) { g.x = l.to.x; g.y = l.to.y; if (l.face != null) g.face = l.face; if (l.charge) g.exposed = true; }
+    if (l.text) lines.push(`${g ? tmBetaLabel(g, R) : 'Tank class'}: ${l.text}`);
+    l.attacks.forEach(a => {
+      const e = byPid[a.pid], me = e && tmFriendTok(map, a.pid), P = per[a.pid];
+      if (!e || !me || e.status === 'down') return;
+      for (let i = 0; i < (Number(a.n) || 0) && e.status !== 'down'; i++) {
+        e.rp = P.rp; const k = tmBetaCalc(doc, e, me, l, a, g ? { x: g.x, y: g.y } : null); delete e.rp;
+        if (k.na) { P.events.push(`${tmBetaName(l, R)}: ${k.na}`); break; }
+        CON_Q = P.q; const roll = conPlayer(100); CON_Q = null;
+        P.rolls.push(`${roll}/${k.chance}+`);
+        if (roll >= k.chance) { P.events.push(`${tmBetaName(l, R)} ${a.kind === 'charge' ? 'charge' : 'attack'} evaded`); continue; }
+        const u = k.u, code = CombatEngine.pickComponent(u, l.type, R, conRandom), dmg = Math.round(CombatEngine.betaDamage(l.type, u, R) * (a.kind === 'charge' ? 1.5 : 1));
+        const before = u.components[code] == null ? 100 : u.components[code], after = Math.max(0, before - dmg), where = u.labels[code] || code;
+        e.comps = Object.assign({}, e.comps, { [code]: after }); P.hit = true;
+        let ev = `${tmBetaName(l, R)}${a.kind === 'charge' ? ' charge' : a.kind === 'latched' ? ' (latched)' : ''}: ${where} ${before}% → ${after}%`;
+        if (code === 'S_TORSO' && after === 0) {
+          const ej = CombatEngine.ejectionChance(u), er = conD100();
+          e.status = 'down'; e.pilotOutcome = er <= ej ? 'ejected' : 'kia'; P.down = true;
+          ev += `. Machine lost. Ejection ${er} vs ${ej}: ${e.pilotOutcome === 'ejected' ? 'ejects' : 'killed in action'}`;
+          lines.push(`${conName(e)} is down`);
+        } else if (l.type === 'grappler' && g && !me.pinnedBy && roll <= k.chance - 20) { me.pinnedBy = g.id; ev += '. PINNED in its forelimbs'; lines.push(`${conName(e)} is pinned by the Grappler`); }
+        else if (l.type === 'tank' && a.kind === 'strike' && g && (me.latched || 0) < Math.min(3, g.count)) { me.latched = (me.latched || 0) + 1; ev += `. A Tank class latches on (${me.latched})`; }
+        P.events.push(ev);
+      }
+    });
+  });
+  const results = rolling.map(e => {
+    const P = per[e.pid], tags = [];
+    if (P.q.used) tags.push(P.q.used === P.q.calls ? (P.q.used === 1 ? 'own roll' : 'own rolls') : `${P.q.used} of ${P.q.calls} rolls their own`);
+    if (P.rp) tags.push(`RP ${conSigned(P.rp)}`);
+    const roll = P.rolls.length ? `evade ${P.rolls.join(' · ')}${tags.length ? ` (${tags.join(', ')})` : ''}` : '–';
+    return { pid: e.pid, name: conName(e), machine: conMachine(e), mention: conMention(get('pilots', e.pid)), roll,
+      outcome: P.down ? 'down' : P.hit ? 'struck' : P.rolls.length ? 'evaded' : 'na', note: P.events.length ? P.events.join('; ') : 'Not attacked', value: P.rolls.length };
+  });
+  return { results, lines };
+}
+
+/* ---------------------------------------------------------------- rounds from the map */
+const tmSnap = (doc) => {
+  const map = doc.map;
+  return { w: map.w, h: map.h, cell: map.cell, turn: map.turn, tokens: (map.tokens || []).map(t => {
+    const e = t.side === 'f' ? doc.roster.find(x => x.pid === t.pid) : null;
+    return { id: t.id, side: t.side, pid: t.pid, x: t.x, y: t.y, face: t.face, type: t.type, count: t.count, alt: t.alt, label: t.label, reserve: t.reserve, stun: t.stun, exposed: t.exposed,
+      pinnedBy: t.pinnedBy, latched: t.latched, nm: t.side === 'f' ? (e ? conName(e) : 'Eishi') : t.side === 'm' ? (t.label || '') : '', down: !!(e && e.status === 'down') };
+  }) };
+};
+/* the session's conditions without the range: on the map, range comes from distance */
+const tmSituation = doc => { const R = combatRules(), c = doc.conditions || {}; return [((R.terrain[c.terrain] || {}).label), ((R.weather[c.weather] || {}).label), ((R.visibility[c.visibility] || {}).label)].filter(Boolean).join(' · '); };
+function tmPushRound(doc, title, what, results, lines) {
+  const n = (doc.rounds || []).reduce((m, x) => Math.max(m, x.n || 0), 0) + 1;
+  const rd = { id: newId('rnd'), n, at: nowIso(), cdate: campaignDate(), type: 'map', title, what, mod: 0, situation: `${tmSituation(doc)} · ${doc.map.name}`, results, lines, mapSnap: tmSnap(doc) };
+  doc.rounds = (doc.rounds || []).concat([rd]).slice(-80);
+  return rd;
+}
+ACTIONS['tm-resolve-eishi'] = () => {
+  const doc = clone(conDoc(S.ui.conId)); if (!doc || !doc.map) return;
+  tmGrabEntries(doc);
+  const map = doc.map, lines = [], rolling = tmRolling(doc);
+  map.orders = map.orders || {};
+  /* attacks go in roster order; a group destroyed by one eishi is gone for the next */
+  const results = rolling.map(e => tmWithRolls(e, () => tmAct(doc, e, Object.assign({ kind: 'hold' }, map.orders[e.pid]), lines)));
+  results.forEach(r => { const e = doc.roster.find(x => x.pid === r.pid); if (e && e.status === 'down' && r.outcome !== 'na') r.outcome = 'down'; });
+  (map.tokens || []).forEach(t => { delete t.exposed; });
+  tmPushRound(doc, `Turn ${map.turn} · Eishi actions`, `Turn ${map.turn}: eishi actions`, results, lines);
+  rolling.forEach(e => { delete e.entry; });
+  map.phase = 'beta'; map.plan = tmPlan(doc);
+  run(async () => { await conSave(doc); }, `Turn ${map.turn}: eishi actions rolled. Check the BETA phase below.`);
+};
+ACTIONS['tm-plan'] = () => conRun(doc => { if (!doc.map) return false; doc.map.phase = 'beta'; doc.map.plan = tmPlan(doc); }, 'BETA phase suggested. Change anything you like, then resolve it.');
+ACTIONS['tm-back-orders'] = () => conRun(doc => { doc.map.phase = 'orders'; doc.map.plan = null; });
+ACTIONS['tm-resolve-beta'] = () => {
+  const doc = clone(conDoc(S.ui.conId)); if (!doc || !doc.map) return;
+  tmGrabEntries(doc);
+  const map = doc.map, plan = map.plan && map.plan.turn === map.turn ? map.plan : tmPlan(doc);
+  const out = tmResolveBeta(doc, plan);
+  tmPushRound(doc, `Turn ${map.turn} · BETA phase`, `Turn ${map.turn}: BETA phase`, out.results, out.lines);
+  tmRolling(doc).forEach(e => { delete e.entry; });
+  (map.tokens || []).forEach(t => { if (t.side === 'b') delete t.stun; });
+  map.turn += 1; map.phase = 'orders'; map.plan = null;
+  /* orders carry into the next turn except evading and wild cards, which are one-offs */
+  Object.keys(map.orders || {}).forEach(pid => { const o = map.orders[pid]; if (o.kind === 'evade' || o.kind === 'wild' || o.kind === 'break') map.orders[pid] = { kind: 'hold' }; else if (o.kind === 'attack' && !tmTok(map, o.target)) map.orders[pid] = { kind: 'hold' }; });
+  run(async () => { await conSave(doc); }, `BETA phase resolved. Turn ${map.turn} begins.`);
+};
+/* own rolls typed but not yet saved still count */
+function tmGrabEntries(doc) {
+  doc.roster.forEach((e, i) => {
+    const o = document.getElementById('cr-o-' + i), p = document.getElementById('cr-rp-' + i); if (!o && !p) return;
+    const en = conEntry_(e); if (o) en.rolls = conParseRolls(o.value).join(', '); if (p) en.rp = Math.max(-50, Math.min(50, Math.round(Number(p.value) || 0)));
+    if (!en.rolls && !en.rp) delete e.entry; else e.entry = en;
+  });
+}
+CHANGES['tm-plan-off'] = (v, d, el) => conRun(doc => { const l = doc.map.plan && doc.map.plan.lines[Number(d.i)]; if (l) l.off = !el.checked; });
+ACTIONS['tm-plan-off'] = (d, el) => conRun(doc => { const l = doc.map.plan && doc.map.plan.lines[Number(d.i)]; if (l) l.off = !el.checked; });
+CHANGES['tm-plan-tgt'] = (v, d) => conRun(doc => { const a = doc.map.plan && doc.map.plan.lines[Number(d.i)] && doc.map.plan.lines[Number(d.i)].attacks[Number(d.a)]; if (a) a.pid = v; });
+CHANGES['tm-plan-n'] = (v, d) => conRun(doc => { const l = doc.map.plan && doc.map.plan.lines[Number(d.i)], a = l && l.attacks[Number(d.a)]; if (a) a.n = Math.max(0, Math.min(20, Math.round(Number(v) || 0))); });
+ACTIONS['tm-plan-add'] = d => conRun(doc => { const l = doc.map.plan && doc.map.plan.lines[Number(d.i)], f = tmFriends(doc).find(x => !x.down && x.tok); if (l && f) l.attacks.push({ pid: f.pid, n: 1, kind: l.type === 'laser' || l.type === 'heavy_laser' ? 'laser' : 'strike' }); });
+ACTIONS['tm-plan-del'] = d => conRun(doc => { const l = doc.map.plan && doc.map.plan.lines[Number(d.i)]; if (l) l.attacks.splice(Number(d.a), 1); });
+
+/* ---------------------------------------------------------------- what each eishi rolls this phase, for Discord */
+function tmCallText(doc, withMentions) {
+  const map = doc.map, R = combatRules(), out = [];
+  const at = e => { const id = withMentions && conMention(get('pilots', e.pid)); return id ? `<@${id}> ` : ''; };
+  if (map.phase === 'beta' && map.plan) {
+    out.push(`**${doc.name} · Turn ${map.turn}: BETA phase**`, '-# Roll a d100 for each attack on you, in this order: the number shown or higher evades.');
+    tmRolling(doc).forEach(e => {
+      const me = tmFriendTok(map, e.pid); if (!me) return; const list = [];
+      e.rp = Number(conEntry_(e).rp) || 0;
+      map.plan.lines.filter(l => !l.off && !l.skip).forEach(l => { const g = l.tokenId ? tmTok(map, l.tokenId) : null; l.attacks.filter(a => a.pid === e.pid).forEach(a => {
+        const k = tmBetaCalc(doc, e, me, l, a, g ? (l.to || { x: g.x, y: g.y }) : null); if (k.na) return;
+        for (let i = 0; i < a.n; i++) list.push(`${tmBetaName(l, R)}${a.kind === 'charge' ? ' charge' : ''} **${k.chance}+**`); }); });
+      delete e.rp;
+      out.push(`${at(e)}**${conName(e)}** · ${list.length ? `${plural(list.length, 'evasion roll')}: ${list.join(' · ')}` : 'not attacked'}`);
+    });
+  } else {
+    out.push(`**${doc.name} · Turn ${map.turn}: eishi actions**`, '-# Roll a d100 per shot or action: the number shown or higher passes (meets it, beats it). 96–100 is the best result, 1–5 the worst.');
+    tmRolling(doc).forEach(e => {
+      const o = Object.assign({ kind: 'hold' }, (map.orders || {})[e.pid]); e.rp = Number(conEntry_(e).rp) || 0; const k = tmCalc(doc, e, o); delete e.rp;
+      const what = o.kind === 'attack' && !k.na ? `${k.w.name} → ${tmBetaName(k.tg, R)} at ${k.m} m` : o.kind === 'wild' && !k.na ? `Wild card: ${k.w.name}` : o.kind === 'break' && !k.na && !k.none ? 'Break free' : '';
+      out.push(`${at(e)}**${conName(e)}** · ${what ? what + ': ' : ''}${k.na || k.none ? (k.na || k.none) : `${k.shots > 1 ? k.shots + ' × ' : ''}d100 **${k.need}+**`}`);
+    });
+  }
+  return out.join('\n').slice(0, 1990);
+}
+ACTIONS['tm-call'] = () => { const doc = conDoc(S.ui.conId); if (doc && doc.map) conCopyText(tmCallText(doc, S.ui.conPing !== false), 'Turn call copied. Paste it into Discord so each eishi knows what to roll.'); };
+
+/* ---------------------------------------------------------------- drawing the map (SVG on the page) */
+const TM_COL = { f: '#3f7fb5', fAir: '#7fb4de', b: '#b4473a', laser: '#d6a21c', m: '#8a9aa8', down: '#5d6a75', sel: '#ffd166', text: '#e8eef3', grid: 'rgba(255,255,255,.07)' };
+function tmTokenSvg(t, opt, map) {
+  const px = TM_PX, cx = t.x * px + px / 2, cy = t.y * px + px / 2, r = px * 0.42, sel = opt.sel === t.id;
+  const face = t.face == null ? '' : (() => { const a = t.face * Math.PI / 180; return `<line x1="${cx}" y1="${cy}" x2="${(cx + Math.cos(a) * px * 0.62).toFixed(1)}" y2="${(cy + Math.sin(a) * px * 0.62).toFixed(1)}" stroke="${TM_COL.text}" stroke-width="2" stroke-linecap="round" opacity=".8"/>`; })();
+  const ring = sel ? `<circle cx="${cx}" cy="${cy}" r="${r + 5}" fill="none" stroke="${TM_COL.sel}" stroke-width="2.5"/>` : '';
+  const title = `<title>${esc(t.side === 'f' ? `${t.nm} · ${TacMap.cellName(t)}${t.alt === 'air' ? ' · jumping' : ''}${t.pinnedBy ? ' · PINNED' : ''}${t.latched ? ` · ${t.latched} Tank class latched on` : ''}` : t.side === 'b' ? `${tmBetaLabel(t)} · ${TacMap.cellName(t)}${t.reserve ? ' · in reserve' : ''}${t.stun ? ' · stunned' : ''}${t.exposed ? ' · rear open' : ''}` : `${t.label || 'Marker'} · ${TacMap.cellName(t)}`)}</title>`;
+  if (t.side === 'f') {
+    const fill = t.down ? TM_COL.down : t.alt === 'air' ? TM_COL.fAir : TM_COL.f;
+    return `<g class="tm-tok" data-tok="${esc(t.id)}">${title}${ring}${face}${t.alt === 'air' ? `<circle cx="${cx}" cy="${cy}" r="${r + 3}" fill="none" stroke="${TM_COL.fAir}" stroke-dasharray="3 3"/>` : ''}
+      <circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" stroke="${t.pinnedBy ? '#ef7a6a' : '#e8eef3'}" stroke-width="${t.pinnedBy ? 3 : 1.5}"/>
+      <text x="${cx}" y="${cy + 4}" text-anchor="middle" class="tm-code">${esc(tmCode(t.nm))}</text>${t.down ? `<path d="M${cx - 8} ${cy - 8}L${cx + 8} ${cy + 8}M${cx + 8} ${cy - 8}L${cx - 8} ${cy + 8}" stroke="#ef7a6a" stroke-width="2.5"/>` : ''}
+      ${t.latched ? `<circle cx="${cx + r * 0.8}" cy="${cy - r * 0.8}" r="7" fill="#d98c5f"/><text x="${cx + r * 0.8}" y="${cy - r * 0.8 + 3.5}" text-anchor="middle" class="tm-badge">${t.latched}</text>` : ''}</g>`;
+  }
+  if (t.side === 'b') {
+    const B = TacMap.BETA[t.type] || {}, fill = B.ai === 'laser' ? TM_COL.laser : TM_COL.b;
+    return `<g class="tm-tok" data-tok="${esc(t.id)}" opacity="${t.reserve ? 0.45 : 1}">${title}${ring}${face}
+      <rect x="${cx - r}" y="${cy - r}" width="${r * 2}" height="${r * 2}" transform="rotate(45 ${cx} ${cy})" fill="${fill}" stroke="${t.exposed ? TM_COL.sel : '#e8eef3'}" stroke-width="${t.exposed ? 2.5 : 1.2}" ${t.stun ? 'stroke-dasharray="3 3"' : ''}/>
+      <text x="${cx}" y="${cy + 4}" text-anchor="middle" class="tm-code">${esc(B.short || '?')}</text>
+      ${t.count > 1 ? `<text x="${cx}" y="${cy + px * 0.5 + 9}" text-anchor="middle" class="tm-count">×${t.count}</text>` : ''}</g>`;
+  }
+  return `<g class="tm-tok" data-tok="${esc(t.id)}">${title}${ring}<path d="M${cx - 6} ${cy + 9}V${cy - 10}l12 5-12 5" fill="${TM_COL.m}" stroke="#e8eef3" stroke-width="1"/>
+    <text x="${cx + 8}" y="${cy + 10}" class="tm-mlabel">${esc(String(t.label || '').slice(0, 6))}</text></g>`;
+}
+function tmSvg(doc, map, tokens, opt) {
+  opt = opt || {};
+  const px = TM_PX, W = map.w * px, H = map.h * px, tiles = (doc.map && doc.map.tiles) || map.tiles || {}, R = combatRules();
+  const cells = Object.keys(tiles).map(k => { const [x, y] = k.split(',').map(Number), T = TacMap.TILES[tiles[k]]; if (!T || tiles[k] === 'open') return '';
+    return `<rect x="${x * px}" y="${y * px}" width="${px}" height="${px}" fill="${T.colour}"${T.block ? ' stroke="#777b83" stroke-width=".5"' : ''}/>${T.tunnel ? `<path d="M${x * px} ${y * px + px}L${x * px + px} ${y * px}" stroke="#4b3b6b" stroke-width="1"/>` : ''}`; }).join('');
+  let grid = ''; for (let x = 0; x <= map.w; x++) grid += `M${x * px} 0V${H}`; for (let y = 0; y <= map.h; y++) grid += `M0 ${y * px}H${W}`;
+  const labels = Array.from({ length: map.w }, (_, x) => `<text x="${x * px + px / 2}" y="-5" text-anchor="middle" class="tm-axis">${TacMap.col(x)}</text>`).join('')
+    + Array.from({ length: map.h }, (_, y) => `<text x="-5" y="${y * px + px / 2 + 4}" text-anchor="end" class="tm-axis">${y + 1}</text>`).join('');
+  let over = '';
+  const selTok = opt.sel ? tokens.find(t => t.id === opt.sel) : null;
+  if (opt.live && selTok && selTok.side === 'f') {
+    const e = doc.roster.find(x => x.pid === selTok.pid);
+    if (e) { let u = null; try { u = conUnit(e); } catch (err) { u = null; }
+      const r = TacMap.allowance(u, selTok.alt) / (map.cell || 50) * px;
+      over += `<circle cx="${selTok.x * px + px / 2}" cy="${selTok.y * px + px / 2}" r="${r}" fill="rgba(127,180,222,.07)" stroke="rgba(127,180,222,.5)" stroke-dasharray="6 4"/>`;
+      const o = (doc.map.orders || {})[selTok.pid], tg = o && (o.kind === 'attack' ? tmTok(doc.map, o.target) : o.kind === 'wild' && o.wild ? tmTok(doc.map, o.wild.target) : null);
+      if (tg) { const see = TacMap.sight(doc.map, selTok, tg); over += `<line x1="${selTok.x * px + px / 2}" y1="${selTok.y * px + px / 2}" x2="${tg.x * px + px / 2}" y2="${tg.y * px + px / 2}" stroke="${see.clear ? '#6cc58a' : '#ef7a6a'}" stroke-width="2" stroke-dasharray="${see.clear ? '0' : '5 4'}"/>`; }
+    }
+  }
+  if (opt.live && opt.reach) tokens.filter(t => t.side === 'b' && !t.reserve).forEach(t => { const B = TacMap.BETA[t.type] || {}, rr = Math.min(2000, isFinite(B.reach) ? B.reach : 2000), mv = (B.charge || B.speed || 0);
+    over += `<circle cx="${t.x * px + px / 2}" cy="${t.y * px + px / 2}" r="${(mv + rr) / (map.cell || 50) * px}" fill="rgba(180,71,58,.06)" stroke="rgba(239,122,106,.45)" stroke-dasharray="4 4"/>`; });
+  if (opt.plan) opt.plan.lines.filter(l => !l.off && !l.skip && l.from && l.to).forEach(l => {
+    const a = l.from, b = l.to;
+    if (a.x !== b.x || a.y !== b.y) over += `<line x1="${a.x * px + px / 2}" y1="${a.y * px + px / 2}" x2="${b.x * px + px / 2}" y2="${b.y * px + px / 2}" stroke="#ef7a6a" stroke-width="2.5" stroke-dasharray="6 4" marker-end="url(#tm-arrow)"/>`;
+    l.attacks.forEach(at => { const f = tmFriendTok(doc.map, at.pid); if (f) over += `<line x1="${b.x * px + px / 2}" y1="${b.y * px + px / 2}" x2="${f.x * px + px / 2}" y2="${f.y * px + px / 2}" stroke="rgba(239,122,106,.75)" stroke-width="1.2"/>`; });
+  });
+  const toks = tokens.map(t => tmTokenSvg(t, opt, map)).join('');
+  return `<svg class="tacmap-svg${opt.live ? ' live mode-' + esc(opt.mode || 'select') : ''}" viewBox="${-TM_M} ${-TM_M} ${W + TM_M * 2} ${H + TM_M * 2}" role="img" aria-label="${esc(opt.label || 'Tactical map')}" preserveAspectRatio="xMidYMid meet">
+    <defs><marker id="tm-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#ef7a6a"/></marker></defs>
+    <rect x="0" y="0" width="${W}" height="${H}" fill="${TacMap.TILES.open.colour}"/>${cells}<path d="${grid}" stroke="${TM_COL.grid}" stroke-width="1"/>${labels}${over}${toks}</svg>`;
+}
+/* live tokens, with names, for drawing */
+const tmLiveTokens = doc => tmSnap(doc).tokens;
+
+/* ---------------------------------------------------------------- drawing the map (canvas, for the Discord image) */
+function tmDraw(x, doc, snap, ox, oy, px) {
+  const tiles = (doc.map && doc.map.tiles) || {}, W = snap.w * px, H = snap.h * px;
+  x.fillStyle = TacMap.TILES.open.colour; x.fillRect(ox, oy, W, H);
+  Object.keys(tiles).forEach(k => { const T = TacMap.TILES[tiles[k]]; if (!T || tiles[k] === 'open') return; const [cx, cy] = k.split(',').map(Number); if (cx >= snap.w || cy >= snap.h) return; x.fillStyle = T.colour; x.fillRect(ox + cx * px, oy + cy * px, px, px); });
+  x.strokeStyle = 'rgba(255,255,255,.07)'; x.lineWidth = 1; x.beginPath();
+  for (let i = 0; i <= snap.w; i++) { x.moveTo(ox + i * px + 0.5, oy); x.lineTo(ox + i * px + 0.5, oy + H); }
+  for (let j = 0; j <= snap.h; j++) { x.moveTo(ox, oy + j * px + 0.5); x.lineTo(ox + W, oy + j * px + 0.5); }
+  x.stroke();
+  x.fillStyle = '#93a4b3'; x.font = `500 ${Math.max(8, Math.round(px * 0.34))}px "IBM Plex Mono", Consolas, monospace`; x.textAlign = 'center';
+  for (let i = 0; i < snap.w; i++) if (snap.w <= 30 || i % 2 === 0) x.fillText(TacMap.col(i), ox + i * px + px / 2, oy - 4);
+  x.textAlign = 'right'; for (let j = 0; j < snap.h; j++) x.fillText(String(j + 1), ox - 4, oy + j * px + px / 2 + 3);
+  snap.tokens.forEach(t => {
+    const cx = ox + t.x * px + px / 2, cy = oy + t.y * px + px / 2, r = px * 0.42;
+    x.globalAlpha = t.reserve ? 0.45 : 1;
+    if (t.face != null && t.side !== 'm') { const a = t.face * Math.PI / 180; x.strokeStyle = '#e8eef3'; x.lineWidth = 2; x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(a) * px * 0.62, cy + Math.sin(a) * px * 0.62); x.stroke(); }
+    if (t.side === 'f') {
+      x.fillStyle = t.down ? TM_COL.down : t.alt === 'air' ? TM_COL.fAir : TM_COL.f; x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.fill();
+      x.strokeStyle = t.pinnedBy ? '#ef7a6a' : '#e8eef3'; x.lineWidth = t.pinnedBy ? 3 : 1.5; x.stroke();
+      if (t.alt === 'air') { x.setLineDash([3, 3]); x.strokeStyle = TM_COL.fAir; x.lineWidth = 1; x.beginPath(); x.arc(cx, cy, r + 3, 0, Math.PI * 2); x.stroke(); x.setLineDash([]); }
+      x.fillStyle = '#ffffff'; x.font = `700 ${Math.max(8, Math.round(px * 0.3))}px "Rajdhani", "Arial Narrow", sans-serif`; x.textAlign = 'center'; x.fillText(tmCode(t.nm), cx, cy + px * 0.11);
+      if (t.down) { x.strokeStyle = '#ef7a6a'; x.lineWidth = 2.5; x.beginPath(); x.moveTo(cx - r * 0.6, cy - r * 0.6); x.lineTo(cx + r * 0.6, cy + r * 0.6); x.moveTo(cx + r * 0.6, cy - r * 0.6); x.lineTo(cx - r * 0.6, cy + r * 0.6); x.stroke(); }
+      if (t.latched) { x.fillStyle = '#d98c5f'; x.beginPath(); x.arc(cx + r * 0.8, cy - r * 0.8, 6, 0, Math.PI * 2); x.fill(); x.fillStyle = '#0f1b26'; x.font = '700 9px sans-serif'; x.fillText(String(t.latched), cx + r * 0.8, cy - r * 0.8 + 3); }
+    } else if (t.side === 'b') {
+      const B = TacMap.BETA[t.type] || {};
+      x.save(); x.translate(cx, cy); x.rotate(Math.PI / 4); x.fillStyle = B.ai === 'laser' ? TM_COL.laser : TM_COL.b; x.fillRect(-r * 0.82, -r * 0.82, r * 1.64, r * 1.64);
+      x.strokeStyle = t.exposed ? TM_COL.sel : '#e8eef3'; x.lineWidth = t.exposed ? 2.5 : 1.2; if (t.stun) x.setLineDash([3, 3]); x.strokeRect(-r * 0.82, -r * 0.82, r * 1.64, r * 1.64); x.setLineDash([]); x.restore();
+      x.fillStyle = '#ffffff'; x.font = `700 ${Math.max(8, Math.round(px * 0.3))}px "Rajdhani", "Arial Narrow", sans-serif`; x.textAlign = 'center'; x.fillText(B.short || '?', cx, cy + px * 0.11);
+      if (t.count > 1) { x.fillStyle = '#e8eef3'; x.font = `600 ${Math.max(8, Math.round(px * 0.28))}px "IBM Plex Mono", monospace`; x.fillText('×' + t.count, cx, cy + px * 0.5 + 9); }
+    } else {
+      x.fillStyle = TM_COL.m; x.beginPath(); x.moveTo(cx - 5, cy + 8); x.lineTo(cx - 5, cy - 9); x.lineTo(cx + 6, cy - 4); x.lineTo(cx - 5, cy); x.fill();
+      x.fillStyle = '#e8eef3'; x.font = `600 ${Math.max(8, Math.round(px * 0.28))}px "IBM Plex Mono", monospace`; x.textAlign = 'left'; x.fillText(String(t.label || '').slice(0, 6), cx + 7, cy + 9);
+    }
+    x.globalAlpha = 1;
+  });
+  x.textAlign = 'left';
+}
+/* the map on its own, as a PNG */
+async function tmMapImage(doc) {
+  const snap = tmSnap(doc), W = 760, pad = 24, px = Math.max(12, Math.floor(Math.min((W - pad * 2 - 18) / snap.w, 560 / snap.h))), headH = 70, legendH = 52;
+  const H = headH + 18 + snap.h * px + legendH, k = 2, cv = document.createElement('canvas'); cv.width = W * k; cv.height = H * k;
+  const x = cv.getContext('2d'); x.scale(k, k);
+  x.fillStyle = '#0f1b26'; x.fillRect(0, 0, W, H); x.fillStyle = '#14273a'; x.fillRect(0, 0, W, headH - 10); x.fillStyle = '#7fb4de'; x.fillRect(0, 0, 4, headH - 10);
+  x.fillStyle = '#93a4b3'; x.font = '600 12px "Rajdhani", "Arial Narrow", sans-serif'; x.fillText(`${BRAND.code} · TACTICAL MAP · TURN ${doc.map.turn} · ${doc.map.phase === 'beta' ? 'BETA PHASE' : 'ORDERS'}`, pad, 22);
+  x.fillStyle = '#e8eef3'; x.font = '700 22px "Rajdhani", "Arial Narrow", sans-serif'; x.fillText(`${doc.name} · ${doc.map.name}`.slice(0, 70), pad, 48);
+  const ox = pad + 18 + Math.max(0, Math.floor((W - pad * 2 - 18 - snap.w * px) / 2)); tmDraw(x, doc, snap, ox, headH + 14, px);
+  tmLegend(x, pad, H - legendH + 16, W - pad * 2, doc.map.cell);
+  return new Promise((ok, no) => cv.toBlob(b => (b ? ok(b) : no(new Error('The map image couldn’t be drawn.'))), 'image/png'));
+}
+function tmLegend(x, left, y, w, cell) {
+  const items = [[TM_COL.f, 'Eishi', 'c'], [TM_COL.fAir, 'Jumping', 'c'], [TM_COL.b, 'BETA', 'd'], [TM_COL.laser, 'Laser class', 'd'], [TacMap.TILES.cover.colour, 'Cover', 's'], [TacMap.TILES.rough.colour, 'Rubble', 's'], [TacMap.TILES.block.colour, 'Wall', 's'], [TacMap.TILES.tunnel.colour, 'Tunnel', 's']];
+  let cx = left; x.font = '500 11px "Inter", "Segoe UI", sans-serif';
+  items.forEach(([c, l, s]) => { x.fillStyle = c; if (s === 'c') { x.beginPath(); x.arc(cx + 6, y - 4, 6, 0, Math.PI * 2); x.fill(); } else if (s === 'd') { x.save(); x.translate(cx + 6, y - 4); x.rotate(Math.PI / 4); x.fillRect(-4.5, -4.5, 9, 9); x.restore(); } else x.fillRect(cx, y - 10, 12, 12);
+    x.fillStyle = '#93a4b3'; x.fillText(l, cx + 17, y); cx += 17 + x.measureText(l).width + 14; });
+  x.fillStyle = '#93a4b3'; x.fillText(`One square = ${cell || 50} m. The line from each token shows the way it faces.`, left, y + 18);
+}
+const tmFile = doc => `${slugOf(doc.name)}-map-turn-${doc.map.turn}.png`;
+ACTIONS['tm-map-copy'] = () => {
+  const doc = conDoc(S.ui.conId); if (!doc || !doc.map) return;
+  const blob = tmMapImage(doc), save = b => conSaveBlob(tmFile(doc), b);
+  if (navigator.clipboard && window.ClipboardItem && window.isSecureContext) navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).then(() => toast('Map copied. In Discord, press Ctrl+V (or ⌘V) to paste it.'), () => blob.then(save).then(n => toast(`This browser won’t copy images, so it was saved as ${n}.`)));
+  else blob.then(save).then(n => toast(`This browser won’t copy images, so it was saved as ${n}.`));
+};
+ACTIONS['tm-map-dl'] = () => { const doc = conDoc(S.ui.conId); if (doc && doc.map) tmMapImage(doc).then(b => conSaveBlob(tmFile(doc), b)).then(n => toast(`${n} saved.`), () => toast('The map image couldn’t be saved.', true)); };
+async function conSaveBlob(name, blob) {
+  if (S.downloads) await S.downloads.save({ filename: name, data: blob });
+  else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); }
+  return name;
+}
+/* A round from the map carries its BETA moves and the map: both go under the results in the image. */
+const _conRoundImageTm = conRoundImage;
+conRoundImage = async function (doc, rd) {
+  const base = await _conRoundImageTm(doc, rd);
+  if (!rd || (!rd.mapSnap && !(rd.lines || []).length)) return base;
+  const img = await createImageBitmap(base), k = 2, W = 760, pad = 24, baseH = img.height / k, lines = (rd.lines || []).slice(0, 14);
+  const snap = rd.mapSnap, px = snap ? Math.max(10, Math.floor(Math.min((W - pad * 2 - 18) / snap.w, 420 / snap.h))) : 0;
+  const lineH = lines.length ? lines.length * 17 + 16 : 0, mapH = snap ? snap.h * px + 30 + 46 : 0, H = baseH + lineH + mapH;
+  const cv = document.createElement('canvas'); cv.width = W * k; cv.height = H * k;
+  const x = cv.getContext('2d'); x.fillStyle = '#0f1b26'; x.fillRect(0, 0, cv.width, cv.height);
+  x.drawImage(img, 0, 0); x.scale(k, k);
+  const footH = 34, top = baseH - footH;
+  /* move the footer to the bottom: redraw the area under the rows */
+  x.fillStyle = '#0f1b26'; x.fillRect(0, top, W, H - top);
+  let y = top + 8;
+  if (lines.length) { x.fillStyle = '#24394c'; x.fillRect(pad, y - 4, W - pad * 2, 1); x.font = '500 12px "Inter", "Segoe UI", sans-serif';
+    lines.forEach(l => { y += 17; x.fillStyle = '#e2b04a'; x.fillText('▸', pad, y); x.fillStyle = '#c9d4dd'; let s = String(l); while (s.length > 1 && x.measureText(s).width > W - pad * 2 - 16) s = s.slice(0, -2) + '…'; x.fillText(s, pad + 14, y); });
+    y += 12; }
+  if (snap) { tmDraw(x, doc, snap, pad + 18 + Math.max(0, Math.floor((W - pad * 2 - 18 - snap.w * px) / 2)), y + 18, px); y += 18 + snap.h * px; tmLegend(x, pad, y + 24, W - pad * 2, snap.cell); }
+  x.fillStyle = '#24394c'; x.fillRect(0, H - footH, W, 1); x.fillStyle = '#93a4b3'; x.font = '500 11px "Inter", "Segoe UI", sans-serif';
+  x.fillText(`${fmtCampaign(rd.cdate || campaignDate())}${doc.kind === 'operation' ? '' : ' · JIVES simulator'}`, pad, H - 13); x.textAlign = 'right'; x.fillText('Simulation', W - pad, H - 13); x.textAlign = 'left';
+  return new Promise((ok, no) => cv.toBlob(b => (b ? ok(b) : no(new Error('The image couldn’t be drawn.'))), 'image/png'));
+};
+const _conRoundTextTm = conRoundText;
+conRoundText = function (doc, rd, withMentions) {
+  const t = _conRoundTextTm(doc, rd, withMentions);
+  return (rd && (rd.lines || []).length ? t + '\n' + rd.lines.map(l => `-# ▸ ${l}`).join('\n') : t).slice(0, 1990);
+};
+const _conRoundHtmlTm = conRoundHtml;
+conRoundHtml = function (doc, rd, dReady) {
+  const h = _conRoundHtmlTm(doc, rd, dReady);
+  if (!rd.mapSnap && !(rd.lines || []).length) return h;
+  const extra = `<div class="tm-round-extra">${(rd.lines || []).length ? `<ul class="tm-lines">${rd.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}
+    ${rd.mapSnap && doc.map ? `<details><summary>Map after this phase</summary><div class="tm-thumb">${tmSvg(doc, rd.mapSnap, rd.mapSnap.tokens, { label: `Map after round ${rd.n}` })}</div></details>` : ''}</div>`;
+  return h.replace('<div class="scroll-x"><table class="data con-results">', extra + '<div class="scroll-x"><table class="data con-results">');
+};
+
+/* ---------------------------------------------------------------- setting a map up */
+const TM_SCEN = {
+  deploy: { label: 'Line every eishi up on the west edge' },
+  'eb-1': { label: 'EMBER BLADE Stage 1 · Blade forms: twelve targets in three lanes', map: 'k12' },
+  'eb-2': { label: 'EMBER BLADE Stage 2 · Tunnel clearance: swarm at the far end, second wave in reserve', map: 'k12' },
+  'eb-3': { label: 'EMBER BLADE Stage 3 · Grappler duels in the yard, one each', map: 'k12' },
+  'eb-4': { label: 'EMBER BLADE Stage 4 · Destroyer bait and strike, one per element', map: 'k12' }
+};
+function tmPlace(map, pid, x, y, face) {
+  let t = tmFriendTok(map, pid); const p = TacMap.freeNear(Object.assign({}, map, { tokens: map.tokens.filter(z => z !== t) }), x, y);
+  if (!t) { t = { id: 'f-' + pid, side: 'f', pid }; map.tokens.push(t); }
+  Object.assign(t, p, { face: face == null ? 0 : face, alt: 'ground' }); delete t.pinnedBy; delete t.latched;
+}
+const tmBeta = (map, type, count, x, y, face, extra) => { const p = TacMap.freeNear(map, x, y); map.tokens.push(Object.assign({ id: newId('bt'), side: 'b', type, count, damage: 0, x: p.x, y: p.y, face: face == null ? 180 : face }, extra || {})); };
+function tmScenario(doc, id) {
+  const map = doc.map, flyers = doc.roster.filter(e => e.on && e.status !== 'down' && get('pilots', e.pid)), n = flyers.length;
+  map.tokens = map.tokens.filter(t => t.side === 'f'); map.turn = 1; map.phase = 'orders'; map.orders = {}; map.plan = null;
+  const rows = k => Array.from({ length: k }, (_, i) => Math.round(1 + i * ((map.h - 3) / Math.max(1, k - 1))));
+  if (id === 'deploy' || !TM_SCEN[id]) { const ys = rows(n); flyers.forEach((e, i) => tmPlace(map, e.pid, 0, n === 1 ? Math.floor(map.h / 2) : ys[i], 0)); return; }
+  if (id === 'eb-1') {
+    const lanes = [[3, 4], [7, 8], [11, 12]]; flyers.forEach((e, i) => tmPlace(map, e.pid, 0, lanes[i % 3][Math.floor(i / 3) % 2], 0));
+    let k = 1; lanes.forEach(([a, b]) => [2, 4, 6, 8].forEach((x, j) => { map.tokens.push({ id: newId('mk'), side: 'm', label: 'T' + k++, x, y: j % 2 ? b : a }); }));
+    return;
+  }
+  if (id === 'eb-2') {
+    [[10, 7], [10, 8], [11, 7], [11, 8], [9, 7], [9, 8], [12, 7], [12, 8]].slice(0, n).forEach((p, i) => tmPlace(map, flyers[i].pid, p[0], p[1], 0));
+    tmBeta(map, 'soldier', 24, 17, 7, 180); tmBeta(map, 'tank', 8, 17, 8, 180);
+    tmBeta(map, 'soldier', 16, 7, 7, 0, { reserve: true, label: 'second wave' }); tmBeta(map, 'tank', 6, 7, 8, 0, { reserve: true, label: 'second wave' });
+    return;
+  }
+  if (id === 'eb-3') { const ys = rows(n); flyers.forEach((e, i) => { tmPlace(map, e.pid, 20, ys[i], 0); tmBeta(map, 'grappler', 1, 24, ys[i], 180, { label: 'vs ' + conName(e) }); }); return; }
+  if (id === 'eb-4') {
+    const els = conElements(flyers.filter(e => e.tsfId && get('tsfs', e.tsfId))), ks = Object.keys(els), ys = rows(ks.length);
+    ks.forEach((k, i) => { const y = Math.min(map.h - 2, ks.length === 1 ? 7 : ys[i]); els[k].forEach((e, j) => tmPlace(map, e.pid, 20, y + j, 0)); tmBeta(map, 'destroyer', 1, 26, y, 180, { label: 'element ' + k }); });
+  }
+}
+ACTIONS['tm-create'] = () => {
+  const ui = tmUi(), w = conClamp(Math.round(Number(ui.w) || 24), 8, 60), h = conClamp(Math.round(Number(ui.h) || 16), 6, 40), cell = [25, 50, 100, 250].indexOf(Number(ui.cell)) !== -1 ? Number(ui.cell) : 50;
+  conRun(doc => { doc.map = TacMap.makeMap(ui.preset, { w, h, cell, seed: Math.floor(conRandom() * 1e6) }); tmScenario(doc, 'deploy'); ui.sel = null; ui.mode = 'select'; },
+    'Map laid out. Every eishi starts on the west edge: click one, then click a square to move it.');
+};
+ACTIONS['tm-scenario'] = () => { const ui = tmUi(); if (!ui.scen) { toast('Choose a set-up first.', true); return; }
+  askConfirm('Clear the BETA and markers, place everyone for this set-up and start again at turn 1?', 'Set it up', () => conRun(doc => { tmScenario(doc, ui.scen); ui.sel = null; }, 'Set up. Check the positions, then give orders.')); };
+ACTIONS['tm-remove'] = () => askConfirm('Remove the map from this session? Rounds already rolled keep their results.', 'Remove map', () => conRun(doc => { delete doc.map; tmUi().sel = null; }, 'Map removed.'), true);
+ACTIONS['tm-mode'] = d => { const ui = tmUi(); ui.mode = d.mode; if (d.mode !== 'place') ui.placePid = null; render(); };
+ACTIONS['tm-place'] = d => { const ui = tmUi(); ui.mode = 'place'; ui.placePid = d.pid; toast('Click a square to place them.'); render(); };
+ACTIONS['tm-sel'] = d => { tmUi().sel = d.id; render(); };
+ACTIONS['tm-how'] = () => { const ui = tmUi(); ui.how = !ui.how; render(); };
+
+/* ---------------------------------------------------------------- clicking and painting on the map */
+function tmCellAt(svg, e) {
+  const m = svg.getScreenCTM(); if (!m) return null;
+  const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; const p = pt.matrixTransform(m.inverse());
+  return { x: Math.floor(p.x / TM_PX), y: Math.floor(p.y / TM_PX) };
+}
+let TM_PAINT = null;
+document.addEventListener('pointerdown', e => {
+  const svg = e.target.closest && e.target.closest('.tacmap-svg.live'); if (!svg || e.button !== 0) return;
+  const ui = tmUi(); if (ui.mode !== 'paint') return;
+  e.preventDefault(); TM_PAINT = { svg, cells: {} }; tmPaintAt(e);
+  try { svg.setPointerCapture(e.pointerId); } catch (err) { /* fine without it */ }
+});
+document.addEventListener('pointermove', e => { if (TM_PAINT) tmPaintAt(e); });
+document.addEventListener('pointerup', () => {
+  if (!TM_PAINT) return; const cells = TM_PAINT.cells, code = tmUi().paint; TM_PAINT = null;
+  if (!Object.keys(cells).length) return;
+  conRun(doc => { if (!doc.map) return false; doc.map.tiles = doc.map.tiles || {}; Object.keys(cells).forEach(k => { if (code === 'open') delete doc.map.tiles[k]; else doc.map.tiles[k] = code; }); });
+});
+function tmPaintAt(e) {
+  const svg = TM_PAINT.svg, c = tmCellAt(svg, e), doc = conDoc(S.ui.conId); if (!c || !doc || !doc.map || !TacMap.inside(doc.map, c.x, c.y)) return;
+  const k = TacMap.key(c.x, c.y); if (TM_PAINT.cells[k]) return; TM_PAINT.cells[k] = 1;
+  const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect'), T = TacMap.TILES[tmUi().paint] || TacMap.TILES.open;
+  r.setAttribute('x', c.x * TM_PX); r.setAttribute('y', c.y * TM_PX); r.setAttribute('width', TM_PX); r.setAttribute('height', TM_PX); r.setAttribute('fill', T.colour); r.setAttribute('opacity', '.85');
+  const first = svg.querySelector('.tm-tok'); if (first) svg.insertBefore(r, first); else svg.appendChild(r);
+}
+document.addEventListener('click', e => {
+  const svg = e.target.closest && e.target.closest('.tacmap-svg.live'); if (!svg) return;
+  const ui = tmUi(); if (ui.mode === 'paint') return;
+  const doc = conDoc(S.ui.conId); if (!doc || !doc.map || !S.isGm || S.readOnly) return;
+  const c = tmCellAt(svg, e); if (!c || !TacMap.inside(doc.map, c.x, c.y)) return;
+  const hitEl = e.target.closest('[data-tok]'), hit = hitEl ? tmTok(doc.map, hitEl.dataset.tok) : (doc.map.tokens || []).find(t => t.x === c.x && t.y === c.y) || null;
+  tmCellClick(doc, c, hit);
+});
+function tmCellClick(doc, c, hit) {
+  const ui = tmUi(), map = doc.map, T = TacMap.tile(map, c.x, c.y);
+  if (ui.mode === 'erase') { if (!hit) return; if (hit.side === 'f') { toast('Eishi stay on the map: move them, or untick them in the roster.'); return; }
+    conRun(d => { d.map.tokens = d.map.tokens.filter(t => t.id !== hit.id); (d.map.tokens || []).forEach(t => { if (t.pinnedBy === hit.id) delete t.pinnedBy; }); if (ui.sel === hit.id) ui.sel = null; }); return; }
+  if (ui.mode === 'beta' || ui.mode === 'marker' || ui.mode === 'place') {
+    if (T.block) { toast('That square is a wall.', true); return; }
+    if (hit && hit.side !== 'm' && !(ui.mode === 'place' && hit.pid === ui.placePid)) { toast('Something is already there.', true); return; }
+    if (ui.mode === 'beta') { const n = conClamp(Math.round(Number(ui.bcount) || 1), 1, 999); conRun(d => { const t = { id: newId('bt'), side: 'b', type: ui.btype, count: n, damage: 0, x: c.x, y: c.y, face: 180 }; d.map.tokens.push(t); ui.sel = t.id; }); return; }
+    if (ui.mode === 'marker') { conRun(d => { const k = d.map.tokens.filter(t => t.side === 'm').length + 1, t = { id: newId('mk'), side: 'm', label: String(ui.mlabel || '').trim() || 'WP' + k, x: c.x, y: c.y }; d.map.tokens.push(t); }); return; }
+    const pid = ui.placePid; ui.mode = 'select'; ui.placePid = null;
+    conRun(d => { let t = tmFriendTok(d.map, pid); if (!t) { t = { id: 'f-' + pid, side: 'f', pid, face: 0, alt: 'ground' }; d.map.tokens.push(t); } t.x = c.x; t.y = c.y; ui.sel = t.id; }); return;
+  }
+  /* select and move */
+  if (hit && (hit.id !== ui.sel || !ui.sel)) { ui.sel = hit.id; render(); return; }
+  if (hit && hit.id === ui.sel) return;
+  const mover = ui.sel && tmTok(map, ui.sel); if (!mover) return;
+  if (T.block) { toast('That square is a wall.', true); return; }
+  const m = tmM(map, mover, c), notes = [];
+  if (mover.side === 'f') {
+    const e = doc.roster.find(x => x.pid === mover.pid); let u = null; try { u = e && conUnit(e); } catch (err) { u = null; }
+    const allow = TacMap.allowance(u, mover.alt);
+    if (m > allow) notes.push(`${m} m is more than the ${allow} m ${mover.alt === 'air' ? 'a jump' : 'on foot'} usually covers in a turn. Fine if they boosted for it.`);
+    if (mover.pinnedBy && tmTok(map, mover.pinnedBy)) notes.push('They’re pinned: break free first, unless you’re allowing it.');
+    if (mover.alt === 'air' && T.tunnel) notes.push('No jumping in the tunnel: they’re on foot now.');
+  }
+  conRun(d => { const t = tmTok(d.map, mover.id); if (!t) return false; t.face = TacMap.faceTo(t, c); t.x = c.x; t.y = c.y; if (t.alt === 'air' && T.tunnel) t.alt = 'ground'; }, notes.join(' ') || null);
+}
+/* token edits from the side panel */
+const tmTokRun = (id, fn, msg) => conRun(doc => { const t = doc.map && tmTok(doc.map, id); if (!t) return false; return fn(t, doc); }, msg);
+ACTIONS['tm-turn'] = d => tmTokRun(d.id, t => { t.face = (((t.face || 0) + Number(d.by)) % 360 + 360) % 360; });
+ACTIONS['tm-alt'] = d => tmTokRun(d.id, (t, doc) => { if (TacMap.tile(doc.map, t.x, t.y).tunnel && t.alt !== 'air') { toast('No jumping in the tunnel: the ceiling is 30 m.', true); return false; } t.alt = t.alt === 'air' ? 'ground' : 'air'; });
+ACTIONS['tm-free'] = d => tmTokRun(d.id, t => { delete t.pinnedBy; t.latched = 0; }, 'Freed.');
+ACTIONS['tm-flag'] = d => tmTokRun(d.id, t => { t[d.k] = !t[d.k]; if (!t[d.k]) delete t[d.k]; });
+ACTIONS['tm-del'] = d => tmTokRun(d.id, (t, doc) => { doc.map.tokens = doc.map.tokens.filter(x => x.id !== t.id); (doc.map.tokens || []).forEach(x => { if (x.pinnedBy === t.id) delete x.pinnedBy; }); tmUi().sel = null; });
+CHANGES['tm-tok'] = (v, d) => tmTokRun(d.id, t => { if (d.k === 'count') { t.count = Math.max(0, Math.round(Number(v) || 0)); } else if (d.k === 'type') t.type = v; else if (d.k === 'label') t.label = String(v || '').slice(0, 40); else if (d.k === 'latched') t.latched = conClamp(Math.round(Number(v) || 0), 0, 3); });
+CHANGES['tm-ord'] = (v, d) => conRun(doc => { if (!doc.map) return false; doc.map.orders = doc.map.orders || {}; const o = Object.assign({ kind: 'hold' }, doc.map.orders[d.pid]); o[d.k] = v;
+  if (d.k === 'kind' && v === 'attack' && !o.target) { const me = tmFriendTok(doc.map, d.pid), bs = doc.map.tokens.filter(t => t.side === 'b' && t.count > 0 && !t.reserve); if (me && bs.length) o.target = bs.sort((a, b) => tmM(doc.map, me, a) - tmM(doc.map, me, b))[0].id; }
+  if (d.k === 'kind' && v === 'wild' && !(o.wild && o.wild.name)) setTimeout(() => ACTIONS['tm-wild']({ pid: d.pid }), 0);
+  doc.map.orders[d.pid] = o; });
+CHANGES['tm-ui'] = (v, d) => { tmUi()[d.k] = v; render(); };
+
+/* ---------------------------------------------------------------- the wild card builder */
+ACTIONS['tm-wild'] = d => {
+  const doc = conDoc(S.ui.conId); if (!doc || !doc.map) return;
+  const o = (doc.map.orders || {})[d.pid], me = tmFriendTok(doc.map, d.pid);
+  const f = tmWildForm(d.pid, o && o.kind === 'wild' && o.wild && o.wild.name ? o.wild : null);
+  if (!f.target && me) { const bs = doc.map.tokens.filter(t => t.side === 'b' && t.count > 0 && !t.reserve).sort((a, b) => tmM(doc.map, me, a) - tmM(doc.map, me, b)); f.target = o && o.wild ? (o.wild.target || '') : (bs[0] ? bs[0].id : ''); }
+  if (o && o.wild) { f.mod = o.wild.mod || 0; f.target = o.wild.target || f.target; }
+  S.ui.form.tmwild = f; openDrawer('tm-wild');
+};
+CHANGES['tm-wild-tpl'] = v => { const f = S.ui.form.tmwild; if (!f) return; const w = tmWildList().find(x => x.id === v); if (!w) { f.tpl = ''; render(); return; }
+  S.ui.form.tmwild = Object.assign(tmWildForm(f.pid, w), { target: f.target, mod: f.mod }); render(); };
+function tmWildPreview(f) {
+  const doc = conDoc(S.ui.conId), e = doc && doc.roster.find(x => x.pid === f.pid); if (!e) return '';
+  const k = tmCalc(doc, e, { kind: 'wild', wild: tmWildFromForm(f) });
+  if (k.na) return `<p class="small muted">${esc(k.na)}</p>`;
+  return `<div class="tm-preview"><b>${esc(conName(e))} needs ${k.need}+ on a d100</b> (${k.chance}%)<br><span class="small muted">${esc(partsText(k.parts))}</span>
+    <br><span class="small">Excellent on ${Math.min(96, k.need + 20)}+ · Success ${k.need}+ · Marginal ${Math.max(6, k.need - 10)}–${k.need - 1} · Fail below</span></div>`;
+}
+const tmWildFromForm = f => ({ id: f.tpl && !TM_WILD_BUILTIN.some(b => b.id === f.tpl) ? f.tpl : '', name: String(f.name || '').trim(), desc: String(f.desc || '').trim(), attrs: [f.a1, f.a2, f.a3].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i),
+  stat: f.stat || '', diff: Number(f.diff) || 0, part: f.part || 'none', target: f.target || '', mod: Number(f.mod) || 0,
+  grades: Object.fromEntries(TM_GRADES.map(([g]) => [g, { text: String((f.grades[g] || {}).text || '').trim(), dmg: Math.max(0, Number((f.grades[g] || {}).dmg) || 0), stun: !!(f.grades[g] || {}).stun, self: Math.max(0, Number((f.grades[g] || {}).self) || 0) }])) });
+DRAWERS_REG('tm-wild', function () {
+  const f = S.ui.form.tmwild, doc = conDoc(S.ui.conId); if (!f || !doc) return '';
+  const P = 'ui/form/tmwild', e = doc.roster.find(x => x.pid === f.pid), me = tmFriendTok(doc.map, f.pid), R = combatRules();
+  const targets = doc.map.tokens.filter(t => t.side === 'b' && t.count > 0).map(t => [t.id, `${tmBetaLabel(t, R)} · ${TacMap.cellName(t)}${me ? ` · ${tmM(doc.map, me, t)} m` : ''}`]);
+  const attrOpts = TM_ATTR, none = [['', 'None']].concat(TM_ATTR);
+  return `<header><div><p class="kicker">COMBAT CONSOLE · WILD CARD</p><h2>${esc(e ? conName(e) : 'Eishi')}: a custom action</h2></div><button class="btn ghost" data-act="close-drawer" aria-label="Close">${icon('x')}</button></header>
+  <div class="body">
+    <p class="small muted" style="margin-top:0">For anything the eishi posts that no rule covers. Pick what it tests, how hard it is and what each result does; the map adds facing, and damage, pins and latched Tank class count automatically. Roll high, like every other roll.</p>
+    <div class="form-grid">
+      <label class="field wide">Start from<select id="tw-tpl" data-change="tm-wild-tpl"><option value="">Nothing: build it from scratch</option>${tmWildList().map(w => `<option value="${esc(w.id)}" ${f.tpl === w.id ? 'selected' : ''}>${esc(w.name)}${TM_WILD_BUILTIN.some(b => b.id === w.id) ? '' : ' (saved)'}</option>`).join('')}</select></label>
+      <label class="field wide">What they’re doing${conText('tw-name', P + '/name', f.name, 'e.g. Kick a container into the Grappler’s forelimbs')}</label>
+      <label class="field wide">Notes (optional)${conText('tw-desc', P + '/desc', f.desc, 'How it plays out')}</label>
+      <label class="field">Tests${conPick('tw-a1', P + '/a1', f.a1, attrOpts)}</label>
+      <label class="field">and${conPick('tw-a2', P + '/a2', f.a2, none)}</label>
+      <label class="field">and${conPick('tw-a3', P + '/a3', f.a3, none)}</label>
+      <label class="field">Machine statistic${conPick('tw-st', P + '/stat', f.stat, TM_STAT)}</label>
+      <label class="field">How hard${conPick('tw-df', P + '/diff', f.diff, CON_DIFF.map(([v, l]) => [v, `${l}${v ? ' (' + conSigned(v) + ')' : ''}`]), true)}</label>
+      <label class="field">GM modifier${conNum('tw-md', P + '/mod', f.mod)}</label>
+      <label class="field">Target (optional)<select id="tw-tg" data-bind="${P}/target"><option value="">No target</option>${targets.map(([v, l]) => `<option value="${esc(v)}" ${f.target === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+      <label class="field">The cost falls on${conPick('tw-pt', P + '/part', f.part, CON_PARTS)}</label>
+    </div>
+    <h3 style="margin:14px 0 6px">What each result does</h3>
+    <div class="tm-grades">${TM_GRADES.map(([g, l, hint]) => `<fieldset class="tm-grade"><legend><b>${l}</b> <span class="small muted">${esc(hint)}</span></legend>
+        <label class="field tm-g-text">What happens${conText('tw-t-' + g, `${P}/grades/${g}/text`, (f.grades[g] || {}).text)}</label>
+        <label class="field">Damage to target${conNum('tw-d-' + g, `${P}/grades/${g}/dmg`, (f.grades[g] || {}).dmg, 0)}</label>
+        <label class="field">Cost to own machine %${conNum('tw-c-' + g, `${P}/grades/${g}/self`, (f.grades[g] || {}).self, 0)}</label>
+        <label class="field tm-g-stun"><span><input type="checkbox" id="tw-s-${g}" data-bind="${P}/grades/${g}/stun" data-norender ${(f.grades[g] || {}).stun ? 'checked' : ''}> Stuns the target</span></label></fieldset>`).join('')}</div>
+    <p class="small muted">Damage goes straight onto the target group (Grappler 30, Destroyer 60 and Tank 8 per BETA). A stunned group loses its next BETA phase. A fumble (1–5) counts as Fail with double the cost.</p>
+    <div id="tw-prev">${tmWildPreview(f)}</div>
+    <button class="btn ghost" data-act="tm-wild-check">Work out the number again</button>
+    <label class="field" style="margin-top:10px"><span><input type="checkbox" id="tw-save" data-bind="${P}/save" data-norender ${f.save ? 'checked' : ''}> Also save it to the library, to use again</span></label>
+  </div>
+  <footer><button class="btn primary" data-act="tm-wild-save">Set as ${esc(e ? conName(e) : 'their')}’s order</button></footer>`;
+});
+ACTIONS['tm-wild-check'] = () => { const el = document.getElementById('tw-prev'), f = S.ui.form.tmwild; if (el && f) el.innerHTML = tmWildPreview(f); };
+ACTIONS['tm-wild-save'] = () => {
+  const f = S.ui.form.tmwild; if (!f) return; const w = tmWildFromForm(f);
+  if (!w.name) { toast('Say what they’re doing.', true); return; }
+  if (!w.attrs.length) { toast('Pick at least one attribute it tests.', true); return; }
+  const saveLib = f.save, pid = f.pid; S.ui.drawer = null; S.ui.form.tmwild = null;
+  run(async () => {
+    if (saveLib) { const tpl = Object.assign({}, w, { id: w.id || newId('wild') }); delete tpl.target; delete tpl.mod; await conLibSave(lib => { lib.wild = (lib.wild || []).filter(x => x.id !== tpl.id).concat([tpl]); }); w.id = tpl.id; }
+    const doc = clone(conDoc(S.ui.conId)); if (!doc || !doc.map) return;
+    doc.map.orders = doc.map.orders || {}; doc.map.orders[pid] = { kind: 'wild', wild: w }; await conSave(doc);
+  }, saveLib ? 'Wild card set, and saved to the library.' : 'Wild card set.');
+};
+
+/* ---------------------------------------------------------------- the map section on the console page */
+function tmSetupHtml() {
+  const ui = tmUi(), P = 'ui/tm';
+  return `<p class="small muted" style="margin-top:0">Lay out the ground the fight happens on: terrain, where every eishi and BETA group stands, and which way they face. The console then reads range, line of sight, cover and flanking off the map, suggests what the BETA do each turn, and draws the map under every round you share.</p>
+    <div class="form-grid tm-setup">
+      <label class="field">Map${sel('tm-pre', P + '/preset', ui.preset, Object.keys(TacMap.PRESETS).map(k => [k, TacMap.PRESETS[k].label]))}</label>
+      <label class="field">One square${conPick('tm-cell', P + '/cell', ui.cell, [[25, '25 m'], [50, '50 m'], [100, '100 m'], [250, '250 m']], true)}</label>
+      ${ui.preset === 'k12' ? '<span class="small muted" style="align-self:end">28 × 16 squares (1.4 km × 800 m at 50 m)</span>' : `<label class="field">Width (squares)${conNum('tm-w', P + '/w', ui.w, 8, 60)}</label><label class="field">Height (squares)${conNum('tm-h', P + '/h', ui.h, 6, 40)}</label>`}
+    </div><button class="btn primary" data-act="tm-create" ${S.isGm && !S.readOnly ? '' : 'disabled'}>${icon('map', 14)} Lay out the map</button>`;
+}
+function tmHowHtml() {
+  const R = combatRules();
+  return `<div class="tm-how small">
+    <p><b>Each turn:</b> 1. Each eishi posts on Discord; set their order below (or a <b>wild card</b> for anything unexpected). Use <b>Copy turn call</b> so everyone knows what to roll. 2. <b>Roll eishi actions</b>. 3. The console suggests the <b>BETA phase</b>: check it on the map (red arrows), change targets or hold a group back, then roll it. 4. Share each round: the image has the map under the results.</p>
+    <p><b>Read off the map:</b> range from distance (blade reach up to 75 m, close 250 m, medium 700 m, long 1.8 km). Guns need a line of sight: walls block it, and the tunnel only opens at its mouth. Cover −10 to hit with guns and lasers. From a flank +5, from the rear +15. A Destroyer’s rear has no armour, and after it charges its flank is open too until the eishi have acted. Firing from the air +5.</p>
+    <p><b>Jumping</b> takes a frame out of reach of every BETA on the ground, but Laser class lock on to anything in the air (+20 to hit it). No jumping in the tunnel.</p>
+    <p><b>BETA habits:</b> ${Object.keys(TacMap.BETA).map(k => `<span class="tm-habit"><b>${esc((R.beta[k] || {}).label || k)}</b> ${esc(TacMap.BETA[k].note)}, ${TacMap.BETA[k].speed} m a phase${TacMap.BETA[k].charge ? ` (charge ${TacMap.BETA[k].charge} m, +15 to hit, 1.5× damage)` : ''}.</span>`).join(' ')}</p>
+    <p><b>Pinned</b> (a Grappler beats the eishi’s evasion by 20 or more): can’t move, −20 to everything, BETA +15 to hit them, until they break free or the Grappler dies. <b>Latched</b> (each Tank class hit): −5 per Tank class, which bite every BETA phase at +20, even in the air, until shaken off.</p>
+  </div>`;
+}
+function tmPanelHtml(doc) {
+  const ui = tmUi(), map = doc.map, t = ui.sel && tmTok(map, ui.sel), R = combatRules(), gm = S.isGm && !S.readOnly;
+  if (!t) return `<p class="small muted" style="margin:0">${ui.mode === 'select' ? 'Click a token to select it, then click a square to move it there. Tokens turn to face the way they move.' : ui.mode === 'paint' ? 'Click or drag across squares to paint them.' : ui.mode === 'beta' ? 'Click a square to put a BETA group there.' : ui.mode === 'marker' ? 'Click a square to put a marker there (waypoints, targets, objectives).' : ui.mode === 'erase' ? 'Click a BETA group or marker to remove it.' : 'Click a square to place them.'}</p>
+    <dl class="tm-key small">${TacMap.TILE_ORDER.map(k => `<div><dt><i style="background:${TacMap.TILES[k].colour}"></i>${esc(TacMap.TILES[k].short)}</dt><dd>${esc(TacMap.TILES[k].label)}${TacMap.TILES[k].move > 1 && TacMap.TILES[k].move < 99 ? ', slow going' : ''}</dd></div>`).join('')}</dl>`;
+  const turn = `<div class="btn-row"><button class="btn ghost" data-act="tm-turn" data-id="${esc(t.id)}" data-by="-45" aria-label="Turn left">↺</button><button class="btn ghost" data-act="tm-turn" data-id="${esc(t.id)}" data-by="45" aria-label="Turn right">↻</button>`;
+  if (t.side === 'f') {
+    const e = doc.roster.find(x => x.pid === t.pid), cond = e && conCondition(e); let u = null; try { u = e && conUnit(e); } catch (err) { u = null; }
+    return `<h3 style="margin:0">${esc(e ? conName(e) : 'Eishi')}</h3><p class="small muted" style="margin:2px 0 8px">${esc(e ? conMachine(e) : '')} · ${TacMap.cellName(t)}</p>
+      <p class="small" style="margin:0 0 6px">${t.alt === 'air' ? '<b>Jumping</b>: out of reach of ground BETA, exposed to lasers' : '<b>On the ground</b>'} · moves about ${TacMap.allowance(u, t.alt)} m a turn${cond ? ` · ${cond.worst.v === 100 ? 'undamaged' : `${esc(cond.worst.c.label)} ${cond.worst.v}%`}` : ''}</p>
+      ${t.pinnedBy && tmTok(map, t.pinnedBy) ? '<p class="small bad-text" style="margin:0 0 6px"><b>Pinned</b> by a Grappler: −20 to everything until they break free.</p>' : ''}
+      ${t.latched ? `<p class="small warn-text" style="margin:0 0 6px"><b>${plural(t.latched, 'Tank class')}</b> latched on: −${5 * t.latched}, and they bite every BETA phase.</p>` : ''}
+      ${gm ? `${turn}<button class="btn" data-act="tm-alt" data-id="${esc(t.id)}">${t.alt === 'air' ? 'Land' : 'Jump'}</button>${t.pinnedBy || t.latched ? `<button class="btn ghost" data-act="tm-free" data-id="${esc(t.id)}">Free them</button>` : ''}</div>
+        <label class="field" style="margin-top:8px">Latched Tank class<input type="number" id="tm-lat" min="0" max="3" value="${t.latched || 0}" data-change="tm-tok" data-k="latched" data-id="${esc(t.id)}"></label>` : ''}`;
+  }
+  if (t.side === 'b') {
+    const B = TacMap.BETA[t.type] || {}, T = R.beta[t.type] || {};
+    return `<h3 style="margin:0">${esc(tmBetaLabel(t, R))}</h3><p class="small muted" style="margin:2px 0 8px">${TacMap.cellName(t)} · ${esc(B.note || '')}. ${T.hp} HP each, armour ${T.armour}, up to ${T.cap} attacks a phase.</p>
+      ${t.exposed ? '<p class="small warn-text" style="margin:0 0 6px"><b>Rear open</b> after its charge: flank and rear attacks ignore its armour this turn.</p>' : ''}
+      ${gm ? `<div class="form-grid"><label class="field">Type<select id="tm-bt" data-change="tm-tok" data-k="type" data-id="${esc(t.id)}">${Object.keys(R.beta).map(k => `<option value="${k}" ${t.type === k ? 'selected' : ''}>${esc(R.beta[k].label)}</option>`).join('')}</select></label>
+        <label class="field">How many<input type="number" id="tm-bc" min="0" value="${t.count}" data-change="tm-tok" data-k="count" data-id="${esc(t.id)}"></label>
+        <label class="field wide">Label<input type="text" id="tm-bl" value="${esc(t.label || '')}" data-change="tm-tok" data-k="label" data-id="${esc(t.id)}" placeholder="e.g. second wave"></label></div>
+        ${t.damage ? `<p class="small muted">${t.damage} damage on the next one.</p>` : ''}
+        ${turn}<button class="btn ghost" data-act="tm-flag" data-k="reserve" data-id="${esc(t.id)}">${t.reserve ? 'Commit it' : 'Hold in reserve'}</button><button class="btn ghost" data-act="tm-flag" data-k="stun" data-id="${esc(t.id)}">${t.stun ? 'Unstun' : 'Stun'}</button><button class="btn ghost" data-act="tm-del" data-id="${esc(t.id)}">Remove</button></div>` : ''}`;
+  }
+  return `<h3 style="margin:0">Marker</h3>${gm ? `<label class="field">Label<input type="text" id="tm-ml" value="${esc(t.label || '')}" data-change="tm-tok" data-k="label" data-id="${esc(t.id)}"></label><div class="btn-row"><button class="btn ghost" data-act="tm-del" data-id="${esc(t.id)}">Remove</button></div>` : ''}`;
+}
+function tmOrdersHtml(doc) {
+  const map = doc.map, R = combatRules(), gm = S.isGm && !S.readOnly, bs = map.tokens.filter(t => t.side === 'b' && t.count > 0 && !t.reserve);
+  const rows = doc.roster.filter(e => get('pilots', e.pid)).map(e => {
+    const me = tmFriendTok(map, e.pid), o = Object.assign({ kind: 'hold', weapon: 'best' }, (map.orders || {})[e.pid]), who = conName(e);
+    if (!me) return `<tr><td><b>${esc(who)}</b></td><td colspan="5"><span class="small muted">Not on the map.</span> ${gm ? `<button class="btn ghost" data-act="tm-place" data-pid="${esc(e.pid)}">Place</button>` : ''}</td></tr>`;
+    if (!e.on || e.status === 'down') return `<tr class="off"><td><b>${esc(who)}</b><br><span class="small muted">${TacMap.cellName(me)}</span></td><td colspan="5"><span class="small muted">${e.status === 'down' ? (e.pilotOutcome === 'kia' ? 'Killed in action' : 'Machine lost, ejected') : 'Not rolling (ticked off in the roster)'}</span></td></tr>`;
+    const en = conEntry_(e); e.rp = Number(en.rp) || 0; const k = tmCalc(doc, e, o); delete e.rp;
+    let u = null; try { u = conUnit(e); } catch (err) { u = null; }
+    const tg = o.kind === 'attack' ? `<select id="tm-o-t-${esc(e.pid)}" data-change="tm-ord" data-k="target" data-pid="${esc(e.pid)}" ${gm ? '' : 'disabled'}><option value="">Choose</option>${bs.map(t => { const s = TacMap.sight(map, me, t);
+        return `<option value="${esc(t.id)}" ${o.target === t.id ? 'selected' : ''}>${esc(`${tmBetaLabel(t, R)} · ${tmM(map, me, t)} m ${TacMap.bandOf(map, me, t)}${s.clear ? '' : ' · no sight'} · ${TacMap.aspect(t, me)}`)}</option>`; }).join('')}</select>`
+      : o.kind === 'wild' ? `<button class="btn ghost" data-act="tm-wild" data-pid="${esc(e.pid)}">${o.wild && o.wild.name ? esc(o.wild.name) : 'Build it'}</button>` : '<span class="small muted">–</span>';
+    const wp = o.kind === 'attack' && u ? `<select id="tm-o-w-${esc(e.pid)}" data-change="tm-ord" data-k="weapon" data-pid="${esc(e.pid)}" ${gm ? '' : 'disabled'}><option value="best">Best for the range</option>${u.weapons.map(w => `<option value="${esc(w.id)}" ${o.weapon === w.id ? 'selected' : ''}>${esc(w.name)} (${esc(w.range)})</option>`).join('')}</select>` : '';
+    return `<tr data-pid="${esc(e.pid)}"><td><button class="btn ghost tm-who" data-act="tm-sel" data-id="${esc(me.id)}"><b>${esc(who)}</b></button><br><span class="small muted">${TacMap.cellName(me)}${me.alt === 'air' ? ' · jumping' : ''}${me.pinnedBy ? ' · pinned' : ''}${me.latched ? ` · ${me.latched} latched` : ''}</span></td>
+      <td><select id="tm-o-k-${esc(e.pid)}" data-change="tm-ord" data-k="kind" data-pid="${esc(e.pid)}" ${gm ? '' : 'disabled'}>${TM_ORDERS.map(([v, l]) => `<option value="${v}" ${o.kind === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></td>
+      <td>${tg}</td><td>${wp}</td>
+      <td class="tm-need ${k.na ? 'bad-text' : ''}">${esc(tmNeedText(k))}${k.parts ? `<details><summary>Why</summary><span class="small muted">${esc(partsText(k.parts))}${k.kind === 'attack' ? `. ${k.per}${k.blast ? ` + ${k.blast} blast` : ''} damage a hit${k.soft ? ', no armour' : ''}.` : ''}</span></details>` : ''}</td></tr>`;
+  }).join('');
+  return `<div class="scroll-x"><table class="data tm-orders"><thead><tr><th>Eishi</th><th>Order</th><th>Target</th><th>Weapon</th><th>Needs</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="small muted" style="margin:6px 0 0">Own rolls and RP bonuses typed in the roster count here too: shots in order, then anything else.</p>`;
+}
+function tmPlanHtml(doc) {
+  const map = doc.map, plan = map.plan, R = combatRules(), gm = S.isGm && !S.readOnly, friends = tmFriends(doc).filter(f => !f.down && f.tok);
+  if (!plan) return '';
+  const lineHtml = (l, i) => {
+    const g = l.tokenId ? tmTok(map, l.tokenId) : null, name = g ? tmBetaLabel(g, R) : 'Latched Tank class';
+    const atts = l.attacks.map((a, j) => { const e = doc.roster.find(x => x.pid === a.pid), me = tmFriendTok(map, a.pid);
+      let chance = ''; if (e && me && !l.skip) { e.rp = Number(conEntry_(e).rp) || 0; const k = tmBetaCalc(doc, e, me, l, a, g ? (l.to || { x: g.x, y: g.y }) : null); delete e.rp; chance = k.na ? k.na : `evade on ${k.chance}+`; }
+      return `<div class="tm-att"><label><span class="sr-only">Attacks</span><input type="number" min="0" max="20" id="tm-pn-${i}-${j}" value="${a.n}" data-change="tm-plan-n" data-i="${i}" data-a="${j}" ${gm ? '' : 'disabled'}></label> ×
+        <label><span class="sr-only">Target</span><select id="tm-pt-${i}-${j}" data-change="tm-plan-tgt" data-i="${i}" data-a="${j}" ${gm ? '' : 'disabled'}>${friends.map(f => `<option value="${esc(f.pid)}" ${f.pid === a.pid ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select></label>
+        <span class="small muted">${esc(a.kind)}${chance ? ' · ' + esc(chance) : ''}</span>${gm ? `<button class="btn ghost tm-x" data-act="tm-plan-del" data-i="${i}" data-a="${j}" aria-label="Remove this attack">${icon('x', 12)}</button>` : ''}</div>`; }).join('');
+    return `<tr class="${l.off ? 'off' : ''}"><td><input type="checkbox" id="tm-po-${i}" data-act="tm-plan-off" data-i="${i}" ${l.off ? '' : 'checked'} ${gm ? '' : 'disabled'} aria-label="${esc(name)} acts"></td>
+      <td><b>${esc(name)}</b>${g ? `<br><span class="small muted">${TacMap.cellName(l.from || g)}${l.to && (l.to.x !== (l.from || g).x || l.to.y !== (l.from || g).y) ? ' → ' + TacMap.cellName(l.to) : ''}</span>` : ''}</td>
+      <td class="small">${esc(l.skip || l.text || '')}</td><td>${atts || '<span class="small muted">No attacks</span>'}${gm && !l.skip ? `<button class="btn ghost tm-add" data-act="tm-plan-add" data-i="${i}">${icon('plus', 12)} Attack</button>` : ''}</td></tr>`;
+  };
+  return `<h3 style="margin:14px 0 6px">BETA phase · turn ${map.turn}</h3>
+    <p class="small muted" style="margin:0 0 6px">Suggested from each group’s habits. Untick a group to hold it back, change who it attacks or how many times, or move it on the map first and click <b>Suggest again</b>.</p>
+    <div class="scroll-x"><table class="data tm-plan"><thead><tr><th><span class="sr-only">Acts</span></th><th>Group</th><th>What it does</th><th>Attacks</th></tr></thead><tbody>${plan.lines.map(lineHtml).join('') || '<tr><td colspan="4" class="small muted">No BETA on the map.</td></tr>'}</tbody></table></div>`;
+}
+function tmSectionHtml(doc) {
+  const ui = tmUi(), map = doc.map, gm = S.isGm && !S.readOnly, closed = doc.status === 'closed';
+  if (!map) return `<section class="plate tm" id="tm"><div class="record-head"><h2>Tactical map</h2></div>${tmSetupHtml()}</section>`;
+  if (ui.sel && !tmTok(map, ui.sel)) ui.sel = null;
+  const P = 'ui/tm', R = combatRules(), phase = map.phase === 'beta' ? 'beta' : 'orders';
+  const modeBtn = (m, l) => `<button class="btn ${ui.mode === m ? 'primary' : 'ghost'}" data-act="tm-mode" data-mode="${m}" aria-pressed="${ui.mode === m}">${l}</button>`;
+  const tools = gm ? `<div class="tm-tools">
+      <div class="btn-row">${modeBtn('select', 'Select and move')}${modeBtn('paint', 'Paint terrain')}${modeBtn('beta', 'Add BETA')}${modeBtn('marker', 'Marker')}${modeBtn('erase', 'Remove')}</div>
+      ${ui.mode === 'paint' ? `<label class="tm-inline">Paint<select id="tm-paint" data-change="tm-ui" data-k="paint">${TacMap.TILE_ORDER.map(k => `<option value="${k}" ${ui.paint === k ? 'selected' : ''}>${esc(TacMap.TILES[k].short)}: ${esc(TacMap.TILES[k].label)}</option>`).join('')}</select></label>` : ''}
+      ${ui.mode === 'beta' ? `<label class="tm-inline">Type<select id="tm-btype" data-change="tm-ui" data-k="btype">${Object.keys(R.beta).map(k => `<option value="${k}" ${ui.btype === k ? 'selected' : ''}>${esc(R.beta[k].label)}</option>`).join('')}</select></label><label class="tm-inline">How many<input type="number" id="tm-bcount" min="1" value="${esc(ui.bcount)}" data-bind="${P}/bcount" data-type="number" data-norender></label>` : ''}
+      ${ui.mode === 'marker' ? `<label class="tm-inline">Label<input type="text" id="tm-mlabel" value="${esc(ui.mlabel || '')}" data-bind="${P}/mlabel" data-norender placeholder="e.g. BRAVO"></label>` : ''}
+      ${ui.mode === 'place' ? '<span class="small warn-text">Click a square to place them.</span>' : ''}
+    </div>` : '';
+  const phases = [['orders', '1 · Orders'], ['eishi', '2 · Eishi actions'], ['beta', '3 · BETA phase'], ['share', '4 · Share']];
+  const bar = `<div class="tm-phasebar"><div><b>Turn ${map.turn}</b><ol class="tm-phases">${phases.map(([k, l]) => `<li class="${(phase === 'orders' && k === 'orders') || (phase === 'beta' && k === 'beta') ? 'on' : ''}">${l}</li>`).join('')}</ol></div>
+    <div class="btn-row">${phase === 'orders'
+      ? `<button class="btn ghost" data-act="tm-call" title="Copy what each eishi rolls this phase, for Discord">${icon('dice', 14)} Copy turn call</button><button class="btn primary" data-act="tm-resolve-eishi" ${gm && !closed ? '' : 'disabled'}>${icon('dice', 14)} Roll eishi actions</button><button class="btn ghost" data-act="tm-plan" ${gm && !closed ? '' : 'disabled'}>Skip to BETA phase</button>`
+      : `<button class="btn ghost" data-act="tm-back-orders" ${gm ? '' : 'disabled'}>Back to orders</button><button class="btn ghost" data-act="tm-plan" ${gm && !closed ? '' : 'disabled'}>Suggest again</button><button class="btn ghost" data-act="tm-call">${icon('dice', 14)} Copy turn call</button><button class="btn primary" data-act="tm-resolve-beta" ${gm && !closed ? '' : 'disabled'}>${icon('dice', 14)} Roll BETA phase</button>`}</div></div>`;
+  const scen = gm ? `<div class="tm-scen"><label class="field">Set-up for this map<select id="tm-scen" data-change="tm-ui" data-k="scen"><option value="">Choose a set-up</option>${Object.keys(TM_SCEN).filter(k => !TM_SCEN[k].map || TM_SCEN[k].map === map.preset).map(k => `<option value="${k}" ${ui.scen === k ? 'selected' : ''}>${esc(TM_SCEN[k].label)}</option>`).join('')}</select></label><button class="btn ghost" data-act="tm-scenario">Apply</button></div>` : '';
+  return `<section class="plate tm" id="tm"><div class="record-head"><div><h2>Tactical map</h2><p class="small muted" style="margin:2px 0 0">${esc(map.name)} · ${map.w} × ${map.h} squares of ${map.cell} m${map.note ? ` · ${esc(map.note)}` : ''}</p></div>
+      <div class="btn-row"><button class="btn ghost" data-act="tm-how" aria-expanded="${!!ui.how}">${ui.how ? 'Hide how it works' : 'How combat works'}</button><label class="small tm-inline"><input type="checkbox" data-act="toggle-bool" data-path="ui/tm/reach" ${ui.reach ? 'checked' : ''}> Show BETA reach</label>
+        <button class="btn" data-act="tm-map-copy">${icon('image', 14)} Copy map</button><button class="btn ghost" data-act="tm-map-dl">${icon('download', 14)} PNG</button>${gm ? '<button class="btn ghost" data-act="tm-remove">Remove map</button>' : ''}</div></div>
+    ${ui.how ? tmHowHtml() : ''}${bar}${tools}
+    <div class="tm-grid"><div class="tm-board">${tmSvg(doc, map, tmLiveTokens(doc), { live: true, sel: ui.sel, mode: ui.mode, reach: ui.reach, plan: phase === 'beta' ? map.plan : null })}</div>
+      <aside class="tm-side">${tmPanelHtml(doc)}${scen}</aside></div>
+    ${phase === 'orders' ? `<h3 style="margin:14px 0 6px">Orders · turn ${map.turn}</h3>${tmOrdersHtml(doc)}` : tmPlanHtml(doc)}
+  </section>`;
+}
+/* the map sits across the top of the session, above the situation and roster */
+const _conPageTm = conPage;
+conPage = function (doc) {
+  const html = _conPageTm(doc), at = html.indexOf('<div class="con-grid">');
+  return at === -1 ? html : html.slice(0, at) + tmSectionHtml(doc) + html.slice(at);
+};
 
 ;
 /* start-up: every module has registered its routes, drawers and actions */

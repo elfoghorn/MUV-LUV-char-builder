@@ -10,6 +10,8 @@ EMBER BLADE is Kagaribi's close-combat baseline, two weeks after FIRST LIGHT. Ev
 
 What's different: the stages test close combat (paired with handling, awareness or formation). Stage 3 is three checks in a row, and the duel ends at the first one lost, so it's the hardest stage (roughly 6 in 10 come through). Stage 4 is flown in elements, and the Destroyer's charge clips one frame in each (arms at 60%). Storm Vanguard eishi get their melee bonus on every close-combat roll.
 
+**New: the tactical map.** The console session now opens with JIVES Map K-12 laid out: the container stacks, the depot and its 400 m tunnel, and the marshalling yard. Each scored stage has a one-click set-up that puts every eishi and every BETA where the stage begins. Players' ACTION lines become orders on the map. Anything nobody planned for (throwing a container, using a wingman as a springboard, dropping the tunnel roof) becomes a **wild card** that you build in a few seconds. The BETA then answer by type: swarms close in, Grapplers pin, Destroyers charge, and Tank classes latch on. You post the map with every result. **The graded roll still decides each stage's grade and XP.** The map fight comes first and feeds into it: damage taken makes the graded roll harder, good play earns an RP bonus, and a frame lost on the map is a sim-kill for that stage.
+
 On the training side, EMBER BLADE comes with a two-week **Type-74 PB Long Blade** course (qualification plus 50 XP on graduation) and a tactics trial for the bait-and-strike pair, which can become doctrine.
 
 ## Before the game
@@ -21,14 +23,27 @@ On the training side, EMBER BLADE comes with a two-week **Type-74 PB Long Blade*
 5. **Assign the squadron.** *Missions → Exercise EMBER BLADE* → **Assign a whole unit** → Kagaribi → lead unit → **Save** → **Brief pilots**.
 6. **Check melee weapons.** Every evaluated frame should have a melee weapon in its approved configuration (Type-74 PB Long Blade, Type-77 Battle Halberd or a knife). Without one, the optional Attack rolls have nothing to swing.
 7. **Post the operation.** **Mission plan · Discord** with the role ping, then the briefing parts below.
-8. **Open the console** from the mission (**Combat console**) and untick Capt. Tōdō.
+8. **Open the console** from the mission (**Combat console**) and untick Capt. Tōdō. The **Tactical map** sits across the top with K-12 already laid out. If it isn't there (an older load), use **Lay out the map** → *JIVES Map K-12 · Atsugi Logistics Yard* → 50 m.
 9. **Training.** *Evaluation and Training → Field trials → EMBER BLADE* → add the Kagaribi pilots → **Begin trial**. For the course: Capt. Tōdō needs the **Instructor** qualification to teach it (Capt. Tōdō's pilot window → Qualifications). Then *Training courses → Close-quarters combat: Type-74 PB Long Blade* → tick Capt. Tōdō as instructor and up to 4 trainees per instructor → **Save course** → **Start course**. It completes after two campaign weeks, when you advance the campaign.
 
 The session is set to Urban ruins, Clear, Daylight, Close range, Grappler class. Stages 1 and 2 ignore terrain and weather (they're indoors or on a set course); Stages 3 and 4 are on open ground.
 
 ## How a stage runs
 
-As FIRST LIGHT: post the opening, wait 48 hours, **Manoeuvre** tab → pick the stage under *Exercise EMBER BLADE* → set each eishi's **Route** and **Risk** from their post (**Missed the window** for no post) → **Roll** → **Copy image** → post the results. Same risk and route rules.
+Each stage is still one post per eishi in a 48-hour window, and the graded roll still gives the grade. The map adds the fight in between.
+
+1. **Set up the map.** On the Tactical map panel, use **Set-up for this map** → the stage → **Apply**. Then **Copy map** and paste it under the stage opener on Discord.
+2. **Post the stage opener** (below) and the map. Players reply with ACTION, RISK and PROSE as before. ACTION should say where they go and what they hit.
+3. **Turn their posts into orders.** Move each token to where their post puts them: click the eishi, then click the square. Use **Jump** or **Land** for height. In the **Orders** table, choose *Attack a BETA group* with the target and the melee weapon (rifles only in Stage 2), *Evade*, *Break free*, or *Wild card* for anything unexpected. **Needs** shows the number each eishi must roll, and **Why** shows how it was worked out.
+4. *(Optional)* **Copy turn call** lets players roll their own d100s with the dice bot. Type their numbers into the roster's **Own rolls** box.
+5. **Roll eishi actions.** That makes a round with the map under it. **Copy image** → post.
+6. **BETA phase.** The console suggests what each group does: red arrows on the map and a list underneath. Change targets, untick a group to hold it back, or move a token and use **Suggest again**. Then **Roll BETA phase** → **Copy image** → post.
+7. **Graded roll.** As FIRST LIGHT: **Manoeuvre** tab → the stage → set each eishi's **Route** and **Risk** from their post (**Missed the window** for no post). Type **RP** +5 or +10 in the roster for a clever move or a good wild card on the map. Damage taken on the map already counts. **Roll** → **Copy image** → post.
+8. **Reset damage** (roster) before the next stage. Sim-kills reset between stages.
+
+**Short on time?** Skip steps 3 to 6 and run the stage like FIRST LIGHT. The map is still worth posting with the opener.
+
+**Wild cards** (Orders → *Wild card* → *Build it*): name what they're doing, pick 1–3 attributes and a machine statistic, set how hard it is, choose a target, and fill in what each result does (damage, stun, and the cost to their own frame). The number appears as you build it. Five ready-made ones are under *Start from*: throw a container, bring the ceiling down, shoulder-block ram, springboard off the wingman, and bait the BETA off a wingman. Tick *save to the library* to keep a new one. Players roll high like everything else: Excellent is 20 or more over, Marginal is short by 10 or less, and a fumble doubles the cost.
 
 ## The operation post: briefing for Discord
 
@@ -121,7 +136,7 @@ Risk:
 ━━━━━━━━━━━━━━━━━━━━
 5. GRADING AND AWARDS
 ━━━━━━━━━━━━━━━━━━━━
-Each scored stage is a d100 check against your attributes and your machine; Stage 3 is three checks in a row. Roll under the target to pass.
+Each scored stage is a d100 check against your attributes and your machine; Stage 3 is three checks in a row. Roll the number HEARTH gives you or higher to pass (meets it, beats it).
 • Excellent: clean, decisive, good judgement at close quarters · 40 XP
 • Satisfactory: completed to standard · 25 XP
 • Marginal: completed with errors or close calls · 10 XP
@@ -147,6 +162,28 @@ Blades checked and helmets on by 0810.
 – Capt. Tōdō, Kagaribi 01
 ```
 
+## The tactical map: post for players
+
+Post this once, after the briefing.
+
+```
+🗺️ **HOW THE FIGHT WORKS · Exercise EMBER BLADE**
+Each stage now comes with a map of JIVES K-12. One square is 50 m.
+🔵 eishi (light blue: jumping) · 🔶 BETA (S Soldier, T Tank, G Grappler, D Destroyer) · 🟩 cover · 🟫 rubble · ⬜ walls · 🟪 the tunnel
+The line on each token shows which way it faces.
+
+**Your ACTION line is your order.** Say where you go (a square like V9, or "behind the Destroyer"), whether you jump, and what you hit and with what. Anything else goes too: throw a container, use your wingman, drop the roof. HEARTH turns it into a roll.
+
+**What the map changes**
+• Blade reach is 75 m. Guns need a clear line: walls block it, and you can only see into the tunnel from its mouth.
+• Hitting from the flank is +5; from the rear it's +15. A Destroyer's rear has no armour, and its flank opens up after it charges.
+• Cover: −10 to anything shooting at you.
+• Jumping puts you out of reach of every ground BETA. No jumping in the tunnel.
+• Grapplers can **pin** you (−20 until you break free). Tank classes **latch on** (−5 each, and they keep biting).
+
+Each turn: your actions, then the BETA move and attack, then your graded roll. Roll high: the number HEARTH gives you or higher.
+```
+
 ## Stage 0 · Cockpit and weapons check
 
 **Console:** no roll. Tick **Stage 0 post** in the results panel once it appears.
@@ -168,6 +205,7 @@ Strap in, run start-up, check in with HEARTH, and confirm your frame, your melee
 **Console:** Manoeuvre → **Stage 1 · Blade forms** · Route: *By-the-book forms* (careful, +10) or *Chain the combination* (bold, −10) · Risk from their post.
 **Players roll:** Blade forms roll, d100. The console shows each eishi’s minimum roll above their Own rolls box (roll it or higher); **Copy roll call** posts them to Discord.
 Scored on close combat, TSF handling and machine handling. An average eishi on Measured has a target of about 68.
+**Map:** set-up *EMBER BLADE Stage 1 · Blade forms*. The eishi start at the west end of the three lanes, with markers T1–T12 on the targets. There are no BETA, so no map turn: post the map with the opener so players can write their line through the lanes, then go straight to the graded roll. A post that does something odd (cutting two targets with one swing, say) can still be a wild card for an RP bonus.
 
 ```
 ⚔️ **STAGE 1 · Blade forms** · Exercise EMBER BLADE
@@ -188,7 +226,7 @@ Scored on close combat, TSF handling and your machine's handling.
 **Console:** Manoeuvre → **Stage 2 · Tunnel clearance** · Route: *Hold the chokepoint* (careful), *Back to back with your wingman* (standard), *Push through to the far exit* (bold) · Risk from their post.
 **Players roll:** Close-quarters roll, d100. The console shows each eishi’s minimum roll above their Own rolls box (roll it or higher); **Copy roll call** posts them to Discord.
 Scored on close combat, tactical awareness and machine handling.
-Optional, for the kill tally: **Attack and damage** tab → Weapon: *Melee weapons* → set Opposing BETA to *Tank class* → roll. It isn't scored, but it makes a good second image ("kills in the tunnel").
+**Map:** set-up *EMBER BLADE Stage 2 · Tunnel clearance*. The eishi start at the west mouth inside the tunnel. A Soldier swarm (24) and Tank classes (8) are at the east end, and a second wave (16 Soldier, 6 Tank) waits in reserve behind them. Run one map turn: orders from their ACTION (rifles are allowed here, to clear their own path), **Roll eishi actions**, then in the BETA phase select each second-wave token → **Commit it** → **Suggest again**. That's the halfway "EMBER, EMBER": they now come from both ends. **Roll BETA phase**. Watch for Tank classes latching on: a *Break free* order is the counter. Then the graded roll.
 
 ```
 ⚔️ **STAGE 2 · Tunnel clearance** · Exercise EMBER BLADE
@@ -211,6 +249,7 @@ Rifles may clear your own path in this stage only. Shots aren't scored. Scored o
 **Console:** Manoeuvre → **Stage 3 · Grappler duel** · Route: *Parry and counter* (careful), *Slip inside* (standard), *Commit to the killing blow* (bold) · Risk from their post.
 **Players roll:** three d100s in order: Read the enemy roll, Closing roll, Strike roll. The console shows each eishi’s minimum roll above their Own rolls box (roll it or higher); **Copy roll call** posts them to Discord.
 Three checks in a row: *Read the forelimbs* (tactical awareness, +15), *Get inside its reach* (manoeuvring, +5), *Strike the joint* (close combat). A flawless check gives +10 to the next; scraping through gives −10. The duel stops at the first failed check, which is a sim-kill. **Why** shows each check. The roll column reads like *21/72 · 55/74 · 34/60*.
+**Map:** set-up *EMBER BLADE Stage 3 · Grappler duels*. Each eishi faces their own Grappler (labelled *vs [callsign]*) 200 m across the yard. Run one map turn: their opening move (blade attack, a feint as a wild card, *Evade* to read it first), then the BETA phase, where each Grappler closes and strikes. A Grappler that beats an eishi's evasion by 20 or more **pins** them, so give them an RP bonus for breaking free well in their next post. Then the graded three-check duel.
 
 ```
 ⚔️ **STAGE 3 · Grappler duel** · Exercise EMBER BLADE
@@ -232,6 +271,7 @@ Three checks in a row: tactical awareness, then mobility, then close combat.
 **Console:** Manoeuvre → **Stage 4 · Destroyer: bait and strike** · Spacing: Standard · set the **Element** column to your pairs · Route per element: *Bait wide, strike from the flank* (careful) or *Bait tight, strike as it turns* (bold) · Risk per eishi.
 **Players roll:** Coordinated strike roll, d100. The console shows each eishi’s minimum roll above their Own rolls box (roll it or higher); **Copy roll call** posts them to Discord.
 Scored on formation combat, close combat and machine mobility. Before the roll, one random frame in each element has its arms drop to 60% (the charge clipping it), and that pilot rolls with a penalty. +15 XP each if neither is sim-killed. Which pilot baits is roleplay; the roll is the same for both.
+**Map:** set-up *EMBER BLADE Stage 4 · Destroyer bait and strike*. Each element stands in the yard with its Destroyer 300 m east. Run it **BETA first**: **Skip to BETA phase**, and each Destroyer charges the nearest frame of its element. Move the token if the bait went wide, then **Roll BETA phase**. The Destroyer is now outlined in yellow: **rear open**. In the next orders, move the striker behind or beside it and order *Attack* with the blade. From the rear it has no armour and +15 to hit, and from the flank it has no armour and +5 while it's open. **Roll eishi actions**, then the graded roll. If a charge already hit the arms, the stage's 60% event doesn't add to it (it takes whichever is lower).
 
 ```
 ⚔️ **STAGE 4 · Destroyer: bait and strike** · Exercise EMBER BLADE
@@ -277,13 +317,15 @@ Give a short in-character account: what worked, what didn't, what you'd change. 
 
 ## Quick reference
 
-| Stage | Pick in the console | Scored on | Choices |
-|---|---|---|---|
-| 0 | No roll; tick **Stage 0 post** | Roleplay | +10 XP |
-| 1 | Stage 1 · Blade forms | Close combat, TSF handling, machine handling | Forms (careful) · Chain (bold) |
-| 2 | Stage 2 · Tunnel clearance | Close combat, awareness, machine handling | Chokepoint (careful) · Back to back · Push (bold) |
-| 3 | Stage 3 · Grappler duel | Awareness → mobility → close combat | Parry (careful) · Slip inside · Commit (bold) |
-| 4 | Stage 4 · Destroyer: bait and strike | Formation, close combat, machine mobility | Wide (careful) · Tight (bold); elements; +15 XP pair bonus |
-| 5 | No roll; tick **Stage 5 post**, Award XP | Roleplay | +10 XP |
+| Stage | Map set-up | Map turn | Pick in the console | Scored on | Choices |
+|---|---|---|---|---|---|
+| 0 | – | – | No roll; tick **Stage 0 post** | Roleplay | +10 XP |
+| 1 | Stage 1 · Blade forms | None (no BETA) | Stage 1 · Blade forms | Close combat, TSF handling, machine handling | Forms (careful) · Chain (bold) |
+| 2 | Stage 2 · Tunnel clearance | Eishi → BETA (commit the second wave) | Stage 2 · Tunnel clearance | Close combat, awareness, machine handling | Chokepoint (careful) · Back to back · Push (bold) |
+| 3 | Stage 3 · Grappler duels | Eishi → BETA | Stage 3 · Grappler duel | Awareness → mobility → close combat | Parry (careful) · Slip inside · Commit (bold) |
+| 4 | Stage 4 · Destroyer bait and strike | BETA (charge) → eishi (strike the rear) | Stage 4 · Destroyer: bait and strike | Formation, close combat, machine mobility | Wide (careful) · Tight (bold); elements; +15 XP pair bonus |
+| 5 | – | – | No roll; tick **Stage 5 post**, Award XP | Roleplay | +10 XP |
+
+Between stages: **Reset damage**. A frame lost on the map is a sim-kill for that stage's graded roll.
 
 Signals: **LANTERN LIT** start · **EMBER** contact at blade range, blades out · **KNOCK IT OFF** all pods freeze · **ENDEX** complete.

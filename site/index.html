@@ -1515,6 +1515,50 @@ h3.dd-sh { display: flex; align-items: baseline; gap: 8px; margin: 14px 0 8px; p
 .con-extras p { margin: 4px 0; } .con-ex td .chip { white-space: nowrap; } .con-ex .remark { color: var(--ok); }
 @media (max-width: 600px) { .con-route-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .con-route-row > :first-child { grid-column: 1 / -1; } .con-route-row > :last-child { grid-column: 1 / -1; } }
 .con-range { display: flex; gap: 8px; align-items: center; } .con-range input { width: 80px; }
+/* Combat Console: tactical map */
+.tm .record-head { align-items: flex-start; flex-wrap: wrap; gap: 10px; }
+.tm-inline { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; }
+.tm-inline select, .tm-inline input[type=number], .tm-inline input[type=text] { width: auto; min-width: 0; }
+.tm-inline input[type=number] { width: 72px; }
+.tm-phasebar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; margin: 10px 0; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); }
+.tm-phasebar > div:first-child { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.tm-phases { display: flex; gap: 4px; list-style: none; margin: 0; padding: 0; flex-wrap: wrap; }
+.tm-phases li { font: 600 12px/1 var(--font-cond); letter-spacing: .03em; padding: 5px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.tm-phases li.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.tm-tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 0 0 10px; }
+.tm-tools .btn-row { flex-wrap: wrap; }
+.tm-grid { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 14px; align-items: start; }
+@media (max-width: 1023px) { .tm-grid { grid-template-columns: minmax(0, 1fr); } }
+.tm-board { min-width: 0; border: 1px solid var(--line); border-radius: 6px; background: #0b141c; padding: 6px; overflow: auto; }
+.tacmap-svg { display: block; width: 100%; height: auto; max-height: 72vh; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+.tacmap-svg.live { cursor: pointer; } .tacmap-svg.live.mode-paint { cursor: crosshair; touch-action: none; } .tacmap-svg.live.mode-erase { cursor: not-allowed; }
+.tacmap-svg .tm-code { font: 700 11px var(--font-cond); fill: #fff; pointer-events: none; }
+.tacmap-svg .tm-count { font: 600 10px var(--font-mono); fill: #e8eef3; pointer-events: none; paint-order: stroke; stroke: #0b141c; stroke-width: 3px; }
+.tacmap-svg .tm-axis { font: 500 10px var(--font-mono); fill: #93a4b3; }
+.tacmap-svg .tm-mlabel { font: 600 10px var(--font-mono); fill: #e8eef3; paint-order: stroke; stroke: #0b141c; stroke-width: 3px; }
+.tacmap-svg .tm-badge { font: 700 9px var(--font-mono); fill: #0f1b26; }
+.tacmap-svg .tm-tok:hover { filter: brightness(1.2); }
+.tm-side { min-width: 0; overflow-wrap: anywhere; border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; background: var(--panel-2); display: grid; gap: 8px; align-content: start; }
+.tm-side .btn-row { flex-wrap: wrap; }
+.tm-side .form-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .tm-side .form-grid .field.wide { grid-column: 1 / -1; }
+.tm-key { display: grid; gap: 4px; margin: 0; } .tm-key div { display: grid; grid-template-columns: 74px 1fr; gap: 6px; } .tm-key dt { font-weight: 600; display: flex; gap: 6px; align-items: center; } .tm-key dd { margin: 0; color: var(--muted); }
+.tm-key i { width: 12px; height: 12px; border-radius: 2px; display: inline-block; border: 1px solid var(--line); }
+.tm-scen { border-top: 1px solid var(--line); padding-top: 8px; display: grid; gap: 6px; } .tm-scen .field, .tm-scen select { width: 100%; max-width: 100%; min-width: 0; } .tm-scen .btn { justify-self: start; }
+.tm-side select, .tm-side input { max-width: 100%; min-width: 0; }
+@media (max-width: 700px) { .tm-board .tacmap-svg.live { min-width: 640px; max-height: none; } }
+.tm-orders td, .tm-plan td { vertical-align: top; } .tm-orders select, .tm-plan select { max-width: 240px; }
+.tm-orders tr.off td, .tm-plan tr.off td { opacity: .5; }
+.tm-need { font: 600 12px/1.4 var(--font-mono); color: var(--status-warning); white-space: nowrap; } .tm-need details { font-family: var(--font-body); white-space: normal; max-width: 340px; }
+.tm-need summary { cursor: pointer; color: var(--muted); font-weight: 500; }
+.tm-who { padding: 0; min-height: 0; color: var(--text); }
+.tm-att { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 4px; } .tm-att input { width: 56px; }
+.tm-x, .tm-add { padding: 2px 6px; min-height: 0; }
+.tm-how { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; background: var(--panel-2); margin: 10px 0; } .tm-how p { margin: 6px 0; } .tm-habit { display: block; margin: 2px 0; }
+.tm-preview { border: 1px solid var(--status-warning); background: var(--warn-soft); border-radius: 6px; padding: 8px 10px; margin: 10px 0 6px; }
+.tm-grades { display: grid; gap: 8px; } .tm-grade { border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px 10px; margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 10px; align-items: end; }
+.tm-grade legend { padding: 0 4px; } .tm-grade .tm-g-text { grid-column: 1 / -1; } .tm-grade .tm-g-stun { grid-column: 1 / -1; margin: 0; }
+.tm-round-extra { margin: 4px 0 8px; } .tm-lines { margin: 0 0 6px; padding-left: 18px; font-size: 13px; } .tm-lines li { margin: 2px 0; }
+.tm-round-extra summary { cursor: pointer; color: var(--muted); font-size: 13px; } .tm-thumb { max-width: 640px; margin-top: 6px; border: 1px solid var(--line); border-radius: 6px; padding: 4px; background: #0b141c; }
 @media (max-width: 600px) { .con-stage-row { grid-template-columns: 22px minmax(0, 1fr) minmax(0, 1fr); padding-bottom: 10px; border-bottom: 1px solid var(--line); }
   .con-stage-row > :nth-child(1) { grid-column: 1; grid-row: 1; } .con-stage-row > :nth-child(2) { grid-column: 2 / -1; grid-row: 1; }
   .con-stage-row > :nth-child(3) { grid-column: 2; grid-row: 2; } .con-stage-row > :nth-child(4) { grid-column: 3; grid-row: 2; } .con-stage-row > :nth-child(5) { grid-column: 2 / -1; grid-row: 3; justify-content: flex-start; } }
@@ -1525,10 +1569,10 @@ h3.dd-sh { display: flex; align-items: baseline; gap: 8px; margin: 14px 0 8px; p
 <body>
 <div id="auth-root"><div class="boot"><div class="plate boot-card"><h1>UNTSF-COMM</h1><p>Loading…</p></div></div></div>
 <div id="app"></div>
-<script>window.UNTSF_BUILD = 'fe7252c6d0';</script>
+<script>window.UNTSF_BUILD = '5fcbb8336e';</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js"></script>
-<script src="config.js?v=fe7252c6d0"></script>
-<script src="bridge.js?v=fe7252c6d0"></script>
+<script src="config.js?v=5fcbb8336e"></script>
+<script src="bridge.js?v=5fcbb8336e"></script>
 <noscript>UNTSF-COMM needs JavaScript switched on.</noscript>
 </body>
 </html>
