@@ -1,13 +1,13 @@
 {
   "system": "UNTSF-COMM",
   "importMode": "merge",
-  "note": "A-10C 'Tank Buster' (US) and A-10C Kanonenvogel (EU) variants, plus the AMWS-21 cleared for the US A-10C. Load with Restore from backup.",
+  "note": "A-10C 'Tank Buster' (US) and A-10C Kanonenvogel (EU) variants, plus the AMWS-21 cleared for the US A-10C. Load with Restore from backup. Run migration 15 first: the shoulder GAU-8 Avenger mounts need its mount type.",
   "collections": {
     "variants": {
       "var-a10-c": {
         "id": "var-a10-c",
         "code": "C",
-        "lore": "US second-generation refurbishment of every A-10. Operation By Light avionics and new lightweight armour make it faster, more accurate and more responsive than the original, while it keeps the twin GAU-8 Avenger mounts and Javelin CIDS. Cleared for the AMWS-21, which replaced the WS-16 in US service, as well as the WS-16, GWS-9 and Mk.57 Squad Support Gun.",
+        "lore": "US second-generation refurbishment of every A-10. Operation By Light avionics and new lightweight armour make it faster, more accurate and more responsive than the original, while it keeps the twin GAU-8 Avenger mounts and Javelin CIDS. Cleared for the AMWS-21, which replaced the WS-16 in US service, as well as the WS-16, GWS-9 and Mk.57 Squad Support Gun. No rear hardpoints for Mount Pylons: its twin GAU-8 Avengers ride on flexible joints, fed from ammunition drums in its shoulder blocks, and cover the rear arc instead (Muv-Luv wiki).",
         "name": "A-10C “Tank Buster”",
         "type": "improved",
         "stats": {
@@ -126,36 +126,18 @@
             "maxWeight": "heavy"
           },
           {
-            "code": "BACK_L",
-            "label": "Left mount pylon",
-            "slots": [
-              "primary",
-              "heavy"
-            ],
-            "maxWeight": "heavy"
-          },
-          {
-            "code": "BACK_R",
-            "label": "Right mount pylon",
-            "slots": [
-              "primary",
-              "heavy"
-            ],
-            "maxWeight": "heavy"
-          },
-          {
             "code": "SHOULDER_L",
-            "label": "Left shoulder launcher",
+            "label": "Left shoulder GAU-8 Avenger mount",
             "slots": [
-              "heavy"
+              "gau8_mount"
             ],
             "maxWeight": "heavy"
           },
           {
             "code": "SHOULDER_R",
-            "label": "Right shoulder launcher",
+            "label": "Right shoulder GAU-8 Avenger mount",
             "slots": [
-              "heavy"
+              "gau8_mount"
             ],
             "maxWeight": "heavy"
           },
@@ -181,22 +163,20 @@
           "FUEL": "eq-fuel-std",
           "POWER": "eq-fc3",
           "ARMOUR": "eq-arm-light",
-          "BACK_L": "eq-x-gau-8t-avenger-cannon",
-          "BACK_R": "eq-x-gau-8t-avenger-cannon",
           "JUMP_L": "eq-ju140h",
           "JUMP_R": "eq-ju140h",
           "R_HAND": "eq-amws21",
           "ACTUATORS": "eq-act-std",
           "THRUSTERS": "eq-at12",
-          "SHOULDER_L": "eq-mmc4",
-          "SHOULDER_R": "eq-mmc4",
+          "SHOULDER_L": "eq-x-gau-8t-avenger-cannon",
+          "SHOULDER_R": "eq-x-gau-8t-avenger-cannon",
           "L_HAND": "eq-mk57"
         }
       },
       "var-a10-kv": {
         "id": "var-a10-kv",
         "code": "CK",
-        "lore": "European A-10C with the same specification as the US version, built for EU forces and loaned to the Bundeswehr, including the 109th Independent TSA Squadron Kanonendoktor in Saxony. Armed with the GWS-9, the EU's replacement for the WS-16, and the Mk.57 Squad Support Gun; it isn't cleared for the US-only AMWS-21. The name comes from what German civilians called the A-10, after the Ju-87.",
+        "lore": "European A-10C with the same specification as the US version, built for EU forces and loaned to the Bundeswehr, including the 109th Independent TSA Squadron Kanonendoktor in Saxony. Armed with the GWS-9, the EU's replacement for the WS-16, and the Mk.57 Squad Support Gun; it isn't cleared for the US-only AMWS-21. The name comes from what German civilians called the A-10, after the Ju-87. No rear hardpoints for Mount Pylons: its twin GAU-8 Avengers ride on flexible joints, fed from ammunition drums in its shoulder blocks, and cover the rear arc instead (Muv-Luv wiki).",
         "name": "A-10C Kanonenvogel",
         "type": "improved",
         "stats": {
@@ -315,36 +295,18 @@
             "maxWeight": "heavy"
           },
           {
-            "code": "BACK_L",
-            "label": "Left mount pylon",
-            "slots": [
-              "primary",
-              "heavy"
-            ],
-            "maxWeight": "heavy"
-          },
-          {
-            "code": "BACK_R",
-            "label": "Right mount pylon",
-            "slots": [
-              "primary",
-              "heavy"
-            ],
-            "maxWeight": "heavy"
-          },
-          {
             "code": "SHOULDER_L",
-            "label": "Left shoulder launcher",
+            "label": "Left shoulder GAU-8 Avenger mount",
             "slots": [
-              "heavy"
+              "gau8_mount"
             ],
             "maxWeight": "heavy"
           },
           {
             "code": "SHOULDER_R",
-            "label": "Right shoulder launcher",
+            "label": "Right shoulder GAU-8 Avenger mount",
             "slots": [
-              "heavy"
+              "gau8_mount"
             ],
             "maxWeight": "heavy"
           },
@@ -370,15 +332,13 @@
           "FUEL": "eq-fuel-std",
           "POWER": "eq-fc3",
           "ARMOUR": "eq-arm-light",
-          "BACK_L": "eq-x-gau-8t-avenger-cannon",
-          "BACK_R": "eq-x-gau-8t-avenger-cannon",
           "JUMP_L": "eq-ju140h",
           "JUMP_R": "eq-ju140h",
           "R_HAND": "eq-gws9",
           "ACTUATORS": "eq-act-std",
           "THRUSTERS": "eq-at12",
-          "SHOULDER_L": "eq-mmc4",
-          "SHOULDER_R": "eq-mmc4",
+          "SHOULDER_L": "eq-x-gau-8t-avenger-cannon",
+          "SHOULDER_R": "eq-x-gau-8t-avenger-cannon",
           "L_HAND": "eq-mk57"
         }
       }

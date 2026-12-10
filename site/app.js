@@ -31,7 +31,9 @@
     /* Missile load: every missile launcher after the first makes the frame heavier and slower to answer the
        stick, on top of each launcher's own penalty (rules.missileLoad, default 2 and 2 per extra launcher). */
     var ml = rules.missileLoad || { mobility: 2, handling: 2 };
-    var launchers = ctx.equipment.filter(function (eq) { return (eq.slots || []).indexOf('missile') !== -1; }).length, extra = Math.max(0, launchers - 1);
+    /* launchers: anything that goes on a missile mount or a shoulder missile pack. Knee containers are built into
+       the knee armour and don't add to the load (they still count for a purge). */
+    var launchers = ctx.equipment.filter(function (eq) { return (eq.slots || []).some(function (s) { return s === 'missile' || s === 'shoulder_missile'; }); }).length, extra = Math.max(0, launchers - 1);
     var load = { launchers: launchers, extra: extra, mobility: -Math.abs(Number(ml.mobility) || 0) * extra, handling: -Math.abs(Number(ml.handling) || 0) * extra };
     if (load.mobility) (perStat['tsf.mobility'] = perStat['tsf.mobility'] || []).push(load.mobility);
     if (load.handling) (perStat['tsf.handling'] = perStat['tsf.handling'] || []).push(load.handling);
@@ -1208,7 +1210,7 @@ function wsCurrent() {
   return { t, v, cfg, editable, calc, validation, rules, variant: effVariant(t.variantId) };
 }
 
-const HP_POS = { R_HAND: [44, 238], L_HAND: [256, 238], BACK_R: [86, 50], BACK_L: [214, 50], SHOULDER_R: [89, 75], SHOULDER_L: [211, 75], FOREARM_R: [58, 182],
+const HP_POS = { R_HAND: [44, 238], L_HAND: [256, 238], BACK_R: [86, 50], BACK_L: [214, 50], SHOULDER_R: [89, 75], SHOULDER_L: [211, 75], KNEE_R: [130, 254], KNEE_L: [170, 254], FOREARM_R: [58, 182],
   FOREARM_L: [242, 182], BAY_1: [150, 112], BAY_2: [150, 140], BAY_3: [150, 168], JUMP_R: [97, 230], JUMP_L: [203, 230],
   THRUSTERS: [150, 80], POWER: [150, 207] };
 
@@ -1871,6 +1873,7 @@ function hardpointEditor(vid, v) {
   }).join('');
   const problems = hardpointProblems(vid, v);
   return `<h3 style="margin-top:12px">Mounts and factory loadout</h3>
+    ${shoulderToggleHtml(vid, v, used)}
     <div class="scroll-x"><table class="data"><thead><tr><th>Code</th><th>Label</th><th>Accepts</th><th>Max weight</th><th>Factory fit</th><th>Fixed</th><th>Pair</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
     <datalist id="hp-codes">${Object.keys(HP_POS).map(c => `<option value="${c}">`).join('')}</datalist>
     <div class="btn-row" style="margin-top:8px"><button class="btn" data-act="hp-add" data-vid="${vid}">Add mount</button></div>
@@ -1879,6 +1882,24 @@ function hardpointEditor(vid, v) {
     <p class="small muted">Codes ${Object.keys(HP_POS).join(', ')} appear on the workshop schematic; other codes are listed beside it.</p>`;
 }
 
+/* Shoulder mounts on or off for one frame, in one choice: what the pair takes decides the mode. */
+const SHOULDER_MODES = [['', 'Off'], ['missile', 'Missile launchers'], ['shoulder_cannon', 'Shoulder cannons'], ['both', 'Missile launchers and shoulder cannons']];
+const SHOULDER_SLOTS = { missile: ['missile'], shoulder_cannon: ['shoulder_cannon'], both: ['missile', 'shoulder_cannon'] };
+const SHOULDER_LABEL = { missile: 'shoulder missile mount', shoulder_cannon: 'shoulder cannon mount', both: 'shoulder mount' };
+function shoulderMode(v) {
+  const rows = (v.hardpoints || []).filter(h => /^SHOULDER_[LR]$/.test(String(h.code).toUpperCase()));
+  if (!rows.length) return '';
+  const key = rows.map(h => (h.slots || []).slice().sort().join('+'));
+  if (new Set(key).size > 1) return 'custom';
+  return Object.keys(SHOULDER_SLOTS).find(m => SHOULDER_SLOTS[m].slice().sort().join('+') === key[0]) || 'custom';
+}
+function shoulderToggleHtml(vid, v, used) {
+  const mode = shoulderMode(v), opts = SHOULDER_MODES.concat(mode === 'custom' ? [['custom', 'Something else (set in the table)']] : []);
+  const locked = (v.hardpoints || []).some(h => /^SHOULDER_[LR]$/.test(h._orig || '') && used.has(h._orig));
+  return `<div class="row-edit" style="align-items:end;margin-bottom:8px"><label class="field">Shoulder mounts
+      <select id="hp-${vid}-shoulders" data-change="hp-shoulders" data-vid="${vid}">${opts.map(([k, l]) => `<option value="${k}" ${k === mode ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+    <p class="small muted" style="margin:0 0 6px">Adds or removes a left and right shoulder mount on this frame. Shoulder cannons fit any item with <b>Shoulder cannon</b> ticked under the mount types it fits in the Equipment Database.${locked ? ' They are in use by existing configurations, so they can be changed but not removed.' : ''} Save the model to apply.</p></div>`;
+}
 DRAWERS_REG('model-new', function () {
   const f = S.ui.form.model || (S.ui.form.model = { designation: '', name: '', primeManufacturerId: (list('manufacturers')[0] || {}).id, generationId: '3', classificationId: 'general_purpose', origin: 'original' });
   return `<header><div><h2>New TSF model</h2><p>Creates the model with a standard variant (base stats 50, standard mounts) as a draft.</p></div><button class="btn ghost" data-act="close-drawer">Close</button></header>
@@ -2766,6 +2787,28 @@ const UPLOAD_TARGETS = {
     await Data.put('pilots', S.pilotId, p);
     await Data.audit('pilot.portrait', 'pilot', S.pilotId, `${p.personnelId} updated their portrait`);
   }
+};
+
+/* Shoulder mounts toggle (see shoulderToggleHtml). */
+CHANGES['hp-shoulders'] = (val, d) => {
+  const v = S.ui.edit.variants[d.vid], rows = v.hardpoints;
+  if (val === 'custom') return;
+  const idx = rows.map((h, i) => /^SHOULDER_[LR]$/.test(String(h.code).toUpperCase()) ? i : -1).filter(i => i !== -1);
+  if (!val) {
+    const used = usedHpCodes(d.vid);
+    if (idx.some(i => rows[i]._orig && used.has(rows[i]._orig))) { toast('These shoulder mounts are used by existing configurations, so they can’t be removed.', true); render(); return; }
+    idx.reverse().forEach(i => rows.splice(i, 1));
+    render(); return;
+  }
+  const slots = SHOULDER_SLOTS[val];
+  if (idx.length) idx.forEach(i => { const side = /_L$/i.test(rows[i].code) ? 'Left' : 'Right'; Object.assign(rows[i], { slots: slots.slice(), label: side + ' ' + SHOULDER_LABEL[val] }); });
+  ['SHOULDER_L', 'SHOULDER_R'].filter(c => !rows.some(h => String(h.code).toUpperCase() === c)).forEach(code => {
+    /* straight after the back pylons, else after the hands */
+    let at = -1; rows.forEach((h, i) => { if (/^(BACK_|SHOULDER_)/.test(String(h.code).toUpperCase())) at = i; });
+    if (at === -1) rows.forEach((h, i) => { if (/^[RL]_HAND$/.test(String(h.code).toUpperCase())) at = i; });
+    rows.splice(at === -1 ? rows.length : at + 1, 0, { code, label: (code === 'SHOULDER_L' ? 'Left ' : 'Right ') + SHOULDER_LABEL[val], slots: slots.slice(), maxWeight: 'heavy', factory: '', _orig: null });
+  });
+  render();
 };
 
 CHANGES['upload'] = async (v, ds, el) => {
@@ -13450,7 +13493,8 @@ function conUnit(e) {
 }
 const conName = e => { const p = get('pilots', e.pid) || {}; return p.callsign || p.fullName || 'Eishi'; };
 /* Missile launchers on a combat unit (anything fitted that is missile equipment). */
-const conLaunchers = u => (u.weapons || []).filter(w => { const eq = get('equipment', String(w.id).split('@')[0]); return eq && (eq.slots || []).indexOf('missile') !== -1; });
+const LAUNCHER_SLOTS = ['missile', 'shoulder_missile', 'knee_container'];
+const conLaunchers = u => (u.weapons || []).filter(w => { const eq = get('equipment', String(w.id).split('@')[0]); return eq && (eq.slots || []).some(s => LAUNCHER_SLOTS.includes(s)); });
 /* Purged missiles (session-only, like damage): the launchers are gone, and so is everything they cost and gave:
    their own modifiers and the missile load. Approved machines' frozen statistics are adjusted, never changed. */
 const _conUnitPurge = conUnit;
@@ -14694,7 +14738,11 @@ const ammoCostUnit = cal => cal === 'missile' || cal === 'rocket' ? 'salvo' : ca
     const items = _vocabAmmo(store, name);
     if (name === 'categories' && !items.some(c => c.code === 'ammunition')) return items.concat([{ code: 'ammunition', name: 'Ammunition', isWeapon: false }]);
     /* missile pylons (migration 20261209000011): until it has run, the mount type still has a name */
-    if (name === 'slot_types' && !items.some(c => c.code === 'missile')) return items.concat([{ code: 'missile', name: 'Missile launcher' }]);
+    if (name === 'slot_types') {
+      /* mount types added by migrations 11, 13, 15 and 16: named even before they have run */
+      const extra = [['missile', 'Missile launcher'], ['knee_container', 'Knee container'], ['shoulder_missile', 'Shoulder missile pack'], ['gau8_mount', 'GAU-8 Avenger mount'], ['shoulder_cannon', 'Shoulder cannon']].filter(([c]) => !items.some(x => x.code === c));
+      if (extra.length) return items.concat(extra.map(([code, nm]) => ({ code, name: nm })));
+    }
     return items;
   };
 }
