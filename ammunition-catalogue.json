@@ -1,6 +1,6 @@
 {
  "system": "UNTSF-COMM",
- "exportedAt": "2026-12-07T18:00:00.000Z",
+ "exportedAt": "2026-12-10T18:00:00.000Z",
  "importMode": "merge",
  "source": "Ammunition catalogue (UN-pattern and manufacturer lines)",
  "collections": {
@@ -856,7 +856,7 @@
      "calibre": "127mm",
      "type": "APFSDS",
      "dmg": 1.1,
-     "pierce": 14,
+     "pierce": 16,
      "acc": 5,
      "carry": 0.5,
      "blast": 0,
@@ -887,10 +887,10 @@
     "round": {
      "calibre": "127mm",
      "type": "HEAT",
-     "dmg": 1,
-     "pierce": 8,
+     "dmg": 1.1,
+     "pierce": 12,
      "acc": 0,
-     "carry": 0.6,
+     "carry": 0.8,
      "blast": 0,
      "special": "",
      "cost": 1.5
@@ -947,7 +947,7 @@
      "calibre": "140mm",
      "type": "APFSDS",
      "dmg": 1.1,
-     "pierce": 14,
+     "pierce": 16,
      "acc": 5,
      "carry": 0.5,
      "blast": 0,
@@ -978,10 +978,10 @@
     "round": {
      "calibre": "140mm",
      "type": "HEAT",
-     "dmg": 1,
-     "pierce": 8,
+     "dmg": 1.1,
+     "pierce": 12,
      "acc": 0,
-     "carry": 0.6,
+     "carry": 0.8,
      "blast": 0,
      "special": "",
      "cost": 1.5
@@ -1038,7 +1038,7 @@
      "calibre": "155mm",
      "type": "APFSDS",
      "dmg": 1.1,
-     "pierce": 14,
+     "pierce": 16,
      "acc": 5,
      "carry": 0.5,
      "blast": 0,
@@ -1069,10 +1069,10 @@
     "round": {
      "calibre": "155mm",
      "type": "HEAT",
-     "dmg": 1,
-     "pierce": 8,
+     "dmg": 1.1,
+     "pierce": 12,
      "acc": 0,
-     "carry": 0.6,
+     "carry": 0.8,
      "blast": 0,
      "special": "",
      "cost": 1.5
@@ -1193,7 +1193,7 @@
      "calibre": "rocket",
      "type": "HEAT",
      "dmg": 1,
-     "pierce": 8,
+     "pierce": 12,
      "acc": 0,
      "carry": 0.6,
      "blast": 0,
@@ -1228,7 +1228,7 @@
      "pierce": -4,
      "acc": 0,
      "carry": 1,
-     "blast": 1.0,
+     "blast": 1.3,
      "special": "",
      "cost": 1.4
     }
@@ -1317,9 +1317,9 @@
      "calibre": "missile",
      "type": "AT",
      "dmg": 1.1,
-     "pierce": 14,
+     "pierce": 18,
      "acc": 0,
-     "carry": 0.3,
+     "carry": 0.4,
      "blast": 0,
      "special": "",
      "cost": 1.6
@@ -1352,7 +1352,7 @@
      "pierce": -4,
      "acc": 0,
      "carry": 1,
-     "blast": 1.0,
+     "blast": 1.3,
      "special": "",
      "cost": 1.4
     }
@@ -1380,7 +1380,7 @@
     "round": {
      "calibre": "missile",
      "type": "Guided",
-     "dmg": 0.8,
+     "dmg": 0.9,
      "pierce": 0,
      "acc": 15,
      "carry": 1,
@@ -1473,9 +1473,9 @@
      "calibre": "bomb",
      "type": "Penetrator",
      "dmg": 1.1,
-     "pierce": 14,
+     "pierce": 18,
      "acc": 0,
-     "carry": 0.3,
+     "carry": 0.4,
      "blast": 0,
      "special": "",
      "cost": 1.6
@@ -1508,7 +1508,7 @@
      "pierce": -4,
      "acc": 0,
      "carry": 1,
-     "blast": 1.0,
+     "blast": 1.3,
      "special": "",
      "cost": 1.4
     }
@@ -1665,7 +1665,7 @@
     "round": {
      "calibre": "missile",
      "type": "Guided",
-     "dmg": 0.8,
+     "dmg": 0.9,
      "pierce": 0,
      "acc": 18,
      "carry": 1,
@@ -1981,9 +1981,9 @@
      "calibre": "missile",
      "type": "AT",
      "dmg": 1.1,
-     "pierce": 14,
+     "pierce": 18,
      "acc": 0,
-     "carry": 0.3,
+     "carry": 0.4,
      "blast": 0,
      "special": "",
      "cost": 1.4
@@ -2173,7 +2173,7 @@
      "calibre": "127mm",
      "type": "APFSDS",
      "dmg": 1.15,
-     "pierce": 14,
+     "pierce": 16,
      "acc": 5,
      "carry": 0.5,
      "blast": 0,
@@ -2205,7 +2205,7 @@
      "calibre": "140mm",
      "type": "APFSDS",
      "dmg": 1.15,
-     "pierce": 14,
+     "pierce": 16,
      "acc": 5,
      "carry": 0.5,
      "blast": 0,
@@ -2236,10 +2236,10 @@
     "round": {
      "calibre": "140mm",
      "type": "HEAT",
-     "dmg": 1.05,
-     "pierce": 8,
+     "dmg": 1.15,
+     "pierce": 12,
      "acc": 0,
-     "carry": 0.6,
+     "carry": 0.8,
      "blast": 0,
      "special": "",
      "cost": 1.9
@@ -2268,10 +2268,10 @@
     "round": {
      "calibre": "155mm",
      "type": "HEAT",
-     "dmg": 1.05,
-     "pierce": 8,
+     "dmg": 1.15,
+     "pierce": 12,
      "acc": 0,
-     "carry": 0.6,
+     "carry": 0.8,
      "blast": 0,
      "special": "",
      "cost": 1.9
@@ -2327,7 +2327,7 @@
     "round": {
      "calibre": "missile",
      "type": "Guided",
-     "dmg": 0.84,
+     "dmg": 0.94,
      "pierce": 0,
      "acc": 15,
      "carry": 1,
@@ -2360,9 +2360,9 @@
      "calibre": "missile",
      "type": "AT",
      "dmg": 1.15,
-     "pierce": 14,
+     "pierce": 18,
      "acc": 0,
-     "carry": 0.3,
+     "carry": 0.4,
      "blast": 0,
      "special": "",
      "cost": 2.0
@@ -2491,7 +2491,7 @@
      "pierce": -4,
      "acc": 2,
      "carry": 1,
-     "blast": 1.0,
+     "blast": 1.3,
      "special": "",
      "cost": 1.4
     }
@@ -2523,7 +2523,7 @@
      "pierce": -4,
      "acc": 2,
      "carry": 1,
-     "blast": 1.0,
+     "blast": 1.3,
      "special": "",
      "cost": 1.4
     }
@@ -2552,9 +2552,9 @@
      "calibre": "missile",
      "type": "AT",
      "dmg": 1.13,
-     "pierce": 14,
+     "pierce": 18,
      "acc": 0,
-     "carry": 0.3,
+     "carry": 0.4,
      "blast": 0,
      "special": "",
      "cost": 1.8
@@ -2740,7 +2740,7 @@
      "calibre": "rocket",
      "type": "HEAT",
      "dmg": 1,
-     "pierce": 8,
+     "pierce": 12,
      "acc": -2,
      "carry": 0.6,
      "blast": 0,
@@ -2775,7 +2775,7 @@
      "pierce": -4,
      "acc": -2,
      "carry": 1,
-     "blast": 1.0,
+     "blast": 1.3,
      "special": "",
      "cost": 1.1
     }
@@ -3091,7 +3091,7 @@
      "pierce": -4,
      "acc": 0,
      "carry": 1,
-     "blast": 1.0,
+     "blast": 1.3,
      "special": "",
      "cost": 1.2
     }
@@ -3123,7 +3123,7 @@
      "pierce": -4,
      "acc": 0,
      "carry": 1,
-     "blast": 1.0,
+     "blast": 1.3,
      "special": "",
      "cost": 1.2
     }
@@ -3215,7 +3215,7 @@
     "round": {
      "calibre": "missile",
      "type": "Guided",
-     "dmg": 0.8,
+     "dmg": 0.9,
      "pierce": 0,
      "acc": 17,
      "carry": 1,
@@ -3375,7 +3375,7 @@
     "round": {
      "calibre": "missile",
      "type": "Guided",
-     "dmg": 0.8,
+     "dmg": 0.9,
      "pierce": 0,
      "acc": 18,
      "carry": 1,
@@ -3435,9 +3435,9 @@
      "calibre": "missile",
      "type": "AT",
      "dmg": 1.1,
-     "pierce": 14,
+     "pierce": 18,
      "acc": 3,
-     "carry": 0.3,
+     "carry": 0.4,
      "blast": 0,
      "special": "",
      "cost": 1.9
@@ -3654,9 +3654,9 @@
      "calibre": "bomb",
      "type": "Penetrator",
      "dmg": 1.13,
-     "pierce": 14,
+     "pierce": 18,
      "acc": 0,
-     "carry": 0.3,
+     "carry": 0.4,
      "blast": 0,
      "special": "",
      "cost": 1.7
@@ -3878,7 +3878,7 @@
      "calibre": "rocket",
      "type": "HEAT",
      "dmg": 1,
-     "pierce": 8,
+     "pierce": 12,
      "acc": 0,
      "carry": 0.6,
      "blast": 0,

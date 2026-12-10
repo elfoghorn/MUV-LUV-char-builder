@@ -28,7 +28,14 @@
     ctx.equipment.forEach(function (eq) {
       (eq.modifiers || []).forEach(function (m) { (perStat[m.stat] = perStat[m.stat] || []).push(m.value); });
     });
-    var out = { rule_set_version: rules.version, base: {}, modifiers: {}, final: {}, pilot_modifiers: {}, rating: null };
+    /* Missile load: every missile launcher after the first makes the frame heavier and slower to answer the
+       stick, on top of each launcher's own penalty (rules.missileLoad, default 2 and 2 per extra launcher). */
+    var ml = rules.missileLoad || { mobility: 2, handling: 2 };
+    var launchers = ctx.equipment.filter(function (eq) { return (eq.slots || []).indexOf('missile') !== -1; }).length, extra = Math.max(0, launchers - 1);
+    var load = { launchers: launchers, extra: extra, mobility: -Math.abs(Number(ml.mobility) || 0) * extra, handling: -Math.abs(Number(ml.handling) || 0) * extra };
+    if (load.mobility) (perStat['tsf.mobility'] = perStat['tsf.mobility'] || []).push(load.mobility);
+    if (load.handling) (perStat['tsf.handling'] = perStat['tsf.handling'] || []).push(load.handling);
+    var out = { rule_set_version: rules.version, base: {}, modifiers: {}, final: {}, pilot_modifiers: {}, rating: null, load: load };
     var wsum = 0, acc = 0;
     ctx.statDefs.forEach(function (s) {
       var net = stackModifiers(perStat[s.code] || [], rules.stacking);
@@ -228,10 +235,10 @@
       soldier:     { label: 'Soldier class',     hp: 6,   armour: 0,  damage: 6,  acc: 35, cap: 10, reach: 'melee', evade: 15, threat: 1, laser: false, loc: { legs: 4, arms: 3, torso: 2, head: 1 } },
       tank:        { label: 'Tank class',        hp: 8,   armour: 0,  damage: 8,  acc: 40, cap: 10, reach: 'melee', evade: 10, threat: 2, laser: false, loc: { legs: 5, arms: 3, torso: 2 } },
       grappler:    { label: 'Grappler class',    hp: 30,  armour: 2,  damage: 18, acc: 45, cap: 4,  reach: 'melee', evade: 5,  threat: 3, laser: false, loc: { arms: 4, torso: 3, legs: 2, weapons: 2 } },
-      destroyer:   { label: 'Destroyer class',   hp: 60,  armour: 8,  damage: 22, acc: 45, cap: 3,  reach: 'close', evade: 0,  threat: 4, laser: false, loc: { torso: 4, arms: 3, legs: 3, armour: 2 } },
+      destroyer:   { label: 'Destroyer class',   hp: 60,  armour: 18,  damage: 22, acc: 45, cap: 3,  reach: 'close', evade: 0,  threat: 4, laser: false, loc: { torso: 4, arms: 3, legs: 3, armour: 2 } },
       laser:       { label: 'Laser class',       hp: 10,  armour: 0,  damage: 35, acc: 70, cap: 4,  reach: 'extreme', evade: 5, threat: 5, laser: true, loc: { head: 3, torso: 4, jump: 3 } },
-      heavy_laser: { label: 'Heavy Laser class', hp: 40,  armour: 3,  damage: 60, acc: 65, cap: 1,  reach: 'extreme', evade: 0, threat: 6, laser: true, loc: { torso: 5, head: 2, jump: 3 } },
-      fort:        { label: 'Fort class',        hp: 200, armour: 10, damage: 40, acc: 50, cap: 1,  reach: 'close', evade: 0,  threat: 5, laser: false, loc: { torso: 4, legs: 3, arms: 2 } }
+      heavy_laser: { label: 'Heavy Laser class', hp: 40,  armour: 6,  damage: 60, acc: 65, cap: 1,  reach: 'extreme', evade: 0, threat: 6, laser: true, loc: { torso: 5, head: 2, jump: 3 } },
+      fort:        { label: 'Fort class',        hp: 200, armour: 16, damage: 40, acc: 50, cap: 1,  reach: 'close', evade: 0,  threat: 5, laser: false, loc: { torso: 4, legs: 3, arms: 2 } }
     }
   };
 
@@ -248,7 +255,8 @@
   function conditionMods(rules, c) {
     var parts = [rules.terrain[c.terrain] || {}, rules.weather[c.weather] || {}, rules.visibility[c.visibility] || {}];
     var sum = function (k) { return parts.reduce(function (s, p) { return s + (p[k] || 0); }, 0); };
-    var out = { acc: sum('acc'), evade: sum('evade'), laser: sum('laser'), melee: sum('melee'), noLaser: (rules.terrain[c.terrain] || {}).laser <= -100 };
+    var out = { acc: sum('acc'), evade: sum('evade'), laser: sum('laser'), melee: sum('melee'), noLaser: (rules.terrain[c.terrain] || {}).laser <= -100,
+      wxAcc: (rules.weather[c.weather] || {}).acc || 0, visAcc: (rules.visibility[c.visibility] || {}).acc || 0 };
     if (c.alUntil != null) out.laser -= 30;            /* anti-laser cloud from an AL salvo */
     out.decoy = !!c.alDecoy;                           /* lasers fire at the AL salvo this turn */
     out.hive = c.terrain === 'hive';
@@ -269,6 +277,9 @@
     if (!melee) parts.push(['Range', rangeMod(w.range, range)]);
     if (rd && rd.close && ri(range) > 1) parts.push(['Round: close range only', -40]);
     if (mods.acc) parts.push(['Conditions', mods.acc]);
+    /* Tracer lets the eishi walk fire on in the dark or smoke; a guided round's seeker ignores weather and visibility. */
+    if (rd && rd.tracer && mods.visAcc < 0) parts.push(['Tracer: fall of shot seen', -mods.visAcc]);
+    if (rd && rd.evadeMult != null && (mods.visAcc || 0) + (mods.wxAcc || 0) < 0) parts.push(['Guided: seeker ignores weather and visibility', -((mods.visAcc || 0) + (mods.wxAcc || 0))]);
     if (melee && mods.melee) parts.push(['Close quarters', mods.melee]);
     var sp = u.spec || {};
     if (melee && sp.meleeHit) parts.push(['Specialisation', sp.meleeHit]);
@@ -300,7 +311,8 @@
     if (rd.noDamage) return 0;
     if (g && g.strip) armour = Math.max(0, armour - g.strip);
     if (rd.squash) armour = 0;
-    return Math.max(1, Math.round(w.damage * (rd.dmg == null ? 1 : rd.dmg) * u.stats.firepower / 70) - Math.max(0, armour - pierce - (rd.pierce || 0)));
+    /* A round's pierce works against armour; a negative pierce (HE, cluster, frag) only makes armour count for more, so it costs nothing against unarmoured BETA. */
+    return Math.max(1, Math.round(w.damage * (rd.dmg == null ? 1 : rd.dmg) * u.stats.firepower / 70) - (armour > 0 ? Math.max(0, armour - pierce - (rd.pierce || 0)) : 0));
   }
   /* Extra damage to the group from each hit. Armour 5 or more stops blast altogether. */
   function blastPerHit(u, w, type, rules, mods, g) {
@@ -548,7 +560,7 @@
     var v = effectiveVariant(store, tsf.variantId);
     var eqById = equipmentById(store), owner = tsf.ownerPilotId ? (store.pilots || {})[tsf.ownerPilotId] : null;
     var r = {
-      version: rules.version, stacking: rules.stacking, maxUpgrades: rules.maxUpgrades,
+      version: rules.version, stacking: rules.stacking, maxUpgrades: rules.maxUpgrades, missileLoad: rules.missileLoad,
       ratingEnabled: rules.ratingEnabled, limits: rules.limits, policies: rules.policies
     };
     var statDefs = vocab(store, 'stats').slice().sort(function (a, b) {
@@ -1196,7 +1208,7 @@ function wsCurrent() {
   return { t, v, cfg, editable, calc, validation, rules, variant: effVariant(t.variantId) };
 }
 
-const HP_POS = { R_HAND: [44, 238], L_HAND: [256, 238], BACK_R: [86, 50], BACK_L: [214, 50], FOREARM_R: [58, 182],
+const HP_POS = { R_HAND: [44, 238], L_HAND: [256, 238], BACK_R: [86, 50], BACK_L: [214, 50], SHOULDER_R: [89, 75], SHOULDER_L: [211, 75], FOREARM_R: [58, 182],
   FOREARM_L: [242, 182], BAY_1: [150, 112], BAY_2: [150, 140], BAY_3: [150, 168], JUMP_R: [97, 230], JUMP_L: [203, 230],
   THRUSTERS: [150, 80], POWER: [150, 207] };
 
@@ -2063,7 +2075,8 @@ route('rules', 'Rules and Balancing', function () {
   const byVer = {};
   list('configs').filter(c => c.status === 'approved').forEach(c => { byVer[c.ruleSetVersion] = (byVer[c.ruleSetVersion] || 0) + 1; });
   const view = rs => `<dl class="kv"><dt>Stacking</dt><dd>${esc(rs.stacking.replace(/_/g, ' '))}</dd><dt>Upgrades per TSF</dt><dd>${rs.maxUpgrades}</dd>
-    <dt>Overall rating</dt><dd>${rs.ratingEnabled ? 'Shown' : 'Hidden'}</dd><dt>Needs approval</dt><dd>${esc(Object.keys(rs.policies).filter(k => rs.policies[k]).join(', ').replace(/_/g, ' '))}</dd></dl>
+    <dt>Overall rating</dt><dd>${rs.ratingEnabled ? 'Shown' : 'Hidden'}</dd>
+    <dt>Missile load</dt><dd>${(() => { const ml = Object.assign({ mobility: 2, handling: 2 }, rs.missileLoad || {}); return `−${ml.mobility} mobility, −${ml.handling} handling for each missile launcher after the first`; })()}</dd><dt>Needs approval</dt><dd>${esc(Object.keys(rs.policies).filter(k => rs.policies[k]).join(', ').replace(/_/g, ' '))}</dd></dl>
     ${(() => { const pc = Object.assign({ pointBudget: 330, attrMin: 30, attrMax: 75 }, rs.pilotCreation || {});
       return `<dl class="kv" style="margin-top:8px"><dt>Pilot points</dt><dd>${pc.pointBudget}, each ${pc.attrMin}–${pc.attrMax}</dd><dt>Starting rank</dt><dd>${esc((rankById(pc.startingRankId) || {}).name || 'None')}</dd>
       <dt>Starting TSF</dt><dd>${esc(pc.initialVariantId ? tsfLabelFromVariant(pc.initialVariantId) : 'None, pilots request one')}</dd></dl>`; })()}
@@ -2076,6 +2089,8 @@ route('rules', 'Rules and Balancing', function () {
       <label class="field">Modifier stacking${sel('r-stack', p + '/stacking', e.stacking, [['additive', 'Additive'], ['highest_per_stat', 'Highest bonus per stat'], ['diminishing', 'Diminishing returns']])}</label>
       <label class="field">Upgrades per TSF${num('r-up', p + '/maxUpgrades', e.maxUpgrades)}</label>
       <label class="field">Overall rating${sel('r-rate', p + '/ratingEnabled', String(e.ratingEnabled), [['true', 'Shown'], ['false', 'Hidden']])}</label></div>
+      ${(() => { e.missileLoad = Object.assign({ mobility: 2, handling: 2 }, e.missileLoad || {}); return `<h3 style="margin:14px 0 6px">Missile load</h3><p class="small muted" style="margin:0 0 6px">Extra weight for each missile launcher after the first, on top of each launcher's own penalty. 0 turns it off.</p>
+        <div class="row-edit"><label class="field">Mobility per extra launcher${num('r-ml-m', p + '/missileLoad/mobility', e.missileLoad.mobility)}</label><label class="field">Handling per extra launcher${num('r-ml-h', p + '/missileLoad/handling', e.missileLoad.handling)}</label></div>`; })()}
       <h3 style="margin:14px 0 6px">Limits and weights</h3><table class="data"><thead><tr><th>Statistic</th><th>Min</th><th>Max</th><th>Weight</th></tr></thead><tbody>
       ${vocab('stats').filter(s => s.scope === 'tsf').map(s => `<tr><td>${esc(s.name)}</td><td>${num('r-' + s.code + '-min', p + '/limits/' + s.code + '/min', e.limits[s.code].min)}</td>
         <td>${num('r-' + s.code + '-max', p + '/limits/' + s.code + '/max', e.limits[s.code].max)}</td><td><input type="number" step="0.05" id="r-${s.code}-w" data-bind="${p}/limits/${s.code}/weight" data-type="number" value="${e.limits[s.code].weight}"></td></tr>`).join('')}</tbody></table>
@@ -2576,6 +2591,7 @@ const ACTIONS = {
 /* Coerce form values in a rule set; returns an error message string if invalid. */
 function normaliseRules(rs) {
   rs.ratingEnabled = rs.ratingEnabled === true || rs.ratingEnabled === 'true';
+  rs.missileLoad = { mobility: Math.max(0, Math.min(20, Math.round(Number((rs.missileLoad || {}).mobility != null ? rs.missileLoad.mobility : 2) || 0))), handling: Math.max(0, Math.min(20, Math.round(Number((rs.missileLoad || {}).handling != null ? rs.missileLoad.handling : 2) || 0))) };
   const pc = rs.pilotCreation = Object.assign({}, pilotRules(), rs.pilotCreation || {});
   pc.initialVariantId = pc.initialVariantId || null; pc.startingRankId = pc.startingRankId || null;
   if (!(pc.attrMin >= 0 && pc.attrMax >= pc.attrMin)) return 'Pilot attributes: the minimum must not exceed the maximum.';
@@ -3946,6 +3962,8 @@ function breakdownHtml(cur) {
   const eff = TSFEngine.effectiveItems(cur.variant, cur.cfg.items);
   const rows = statDefs('tsf').map(s => {
     const parts = eff.map(it => { const e = get('equipment', it.eq); const m = e && (e.modifiers || []).find(x => x.stat === s.code); return m ? [e.name, m.value] : null; }).filter(Boolean);
+    const ld = cur.calc.load, lv = ld && (s.code === 'tsf.mobility' ? ld.mobility : s.code === 'tsf.handling' ? ld.handling : 0);
+    if (lv) parts.push([`Missile load (${ld.launchers} launchers)`, lv]);
     return parts.length ? `<tr><td>${esc(s.name)}</td><td class="num">${cur.calc.base[s.code]}</td><td>${parts.map(([n, v]) => `<span class="mod-chip ${v > 0 ? 'up' : 'down'}">${esc(n)} ${signed(v)}</span>`).join(' ')}</td><td class="num"><b>${cur.calc.final[s.code]}</b></td></tr>` : '';
   }).join('');
   return `<details class="breakdown" ${rows ? 'open' : ''}><summary>Modification breakdown</summary>${rows ? `<table class="data"><thead><tr><th>Attribute</th><th class="num">Base</th><th>Contributions</th><th class="num">Final</th></tr></thead><tbody>${rows}</tbody></table>
@@ -13431,6 +13449,27 @@ function conUnit(e) {
   return u;
 }
 const conName = e => { const p = get('pilots', e.pid) || {}; return p.callsign || p.fullName || 'Eishi'; };
+/* Missile launchers on a combat unit (anything fitted that is missile equipment). */
+const conLaunchers = u => (u.weapons || []).filter(w => { const eq = get('equipment', String(w.id).split('@')[0]); return eq && (eq.slots || []).indexOf('missile') !== -1; });
+/* Purged missiles (session-only, like damage): the launchers are gone, and so is everything they cost and gave:
+   their own modifiers and the missile load. Approved machines' frozen statistics are adjusted, never changed. */
+const _conUnitPurge = conUnit;
+conUnit = function (e) {
+  const u = _conUnitPurge(e);
+  if (!e.purged || u.noMachine) return u;
+  const ls = conLaunchers(u); if (!ls.length) return u;
+  const t = get('tsfs', e.tsfId), owner = t && get('pilots', t.ownerPilotId), ac = t && activeConfig(t), ld = ac && ac.calc && ac.calc.load, back = {};
+  ls.forEach(w => { const eq = TSFModel.levelled(get('equipment', String(w.id).split('@')[0]), owner) || {}; (eq.modifiers || []).forEach(m => { const k = String(m.stat).replace('tsf.', ''); if (k in u.stats) back[k] = (back[k] || 0) - m.value; }); });
+  if (ld) { back.mobility = (back.mobility || 0) - (ld.mobility || 0); back.handling = (back.handling || 0) - (ld.handling || 0); }
+  Object.keys(back).forEach(k => { if (back[k]) u.stats[k] = Math.max(1, Math.min(100, u.stats[k] + back[k])); });
+  u.weapons = u.weapons.filter(w => ls.indexOf(w) === -1);
+  u.purged = { n: ls.length, back };
+  return u;
+};
+const conLauncherCount = e => { if (!e.tsfId || !get('tsfs', e.tsfId)) return 0; try { return conLaunchers(_conUnitPurge(Object.assign({}, e, { purged: false }))).length; } catch (err) { return 0; } };
+const conPurgeText = u => u && u.purged ? Object.keys(u.purged.back).filter(k => u.purged.back[k]).map(k => `${k} ${conSigned(u.purged.back[k])}`).join(', ') : '';
+ACTIONS['con-purge'] = d => conRun(doc => { const e = doc.roster[Number(d.i)]; if (!e) return false; e.purged = !e.purged; },
+  null);
 const conMachine = e => { const t = e.tsfId && get('tsfs', e.tsfId); return t ? `${tsfLabel(t)} · ${t.serial}` : 'No machine'; };
 function conCondition(e) {
   const t = e.tsfId && get('tsfs', e.tsfId); if (!t) return null;
@@ -13896,7 +13935,9 @@ function conPage(doc) {
         return `<tr class="${e.on ? '' : 'off'} ${e.status === 'down' ? 'down' : ''}"><td><input type="checkbox" id="cr-on-${i}" data-act="con-on" data-i="${i}" ${e.on ? 'checked' : ''} aria-label="${esc(p.callsign || p.fullName)} rolls"></td>
           <td><span class="con-who">${avatarHtml(p, 28)}<span><b>${esc(p.callsign || p.fullName)}</b><br><span class="small muted">${esc(p.fullName)}</span></span></span></td>
           <td>${ms.length ? `<label><span class="sr-only">Machine for ${esc(p.callsign || p.fullName)}</span><select id="cr-t-${i}" data-change="con-tsf" data-i="${i}">${ms.map(t => `<option value="${t.id}" ${e.tsfId === t.id ? 'selected' : ''}>${esc(tsfLabel(t) + ' · ' + t.serial)}</option>`).join('')}<option value="" ${!e.tsfId ? 'selected' : ''}>On foot (no machine)</option></select></label>` : '<span class="small muted">No machine</span>'}</td>
-          <td>${e.status === 'down' ? `<span class="chip bad">${e.pilotOutcome === 'kia' ? 'KIA' : 'EJECTED'}</span>` : cond ? `<span class="small ${cond.worst.v < 40 ? 'bad-text' : cond.worst.v < 70 ? 'warn-text' : ''}">${cond.worst.v === 100 ? 'Undamaged' : `${esc(cond.worst.c.label)} ${cond.worst.v}%`}</span>` : '–'}</td>
+          <td>${e.status === 'down' ? `<span class="chip bad">${e.pilotOutcome === 'kia' ? 'KIA' : 'EJECTED'}</span>` : cond ? `<span class="small ${cond.worst.v < 40 ? 'bad-text' : cond.worst.v < 70 ? 'warn-text' : ''}">${cond.worst.v === 100 ? 'Undamaged' : `${esc(cond.worst.c.label)} ${cond.worst.v}%`}</span>` : '–'}${(() => { const nL = e.status === 'down' ? 0 : conLauncherCount(e); if (!nL) return '';
+            const pu = e.purged ? conUnit(e) : null;
+            return `<br><button class="btn ghost con-purge ${e.purged ? 'on' : ''}" data-act="con-purge" data-i="${i}" title="${e.purged ? `Missiles jettisoned: ${esc(conPurgeText(pu))}. Click to reload them.` : `Jettison ${nL === 1 ? 'the missile launcher' : `all ${nL} missile launchers`}: the weight comes off, the missiles are gone`}">${e.purged ? 'Missiles purged' : `Purge missiles (${nL})`}</button>`; })()}</td>
           ${mvR ? '' : `<td>${conMention(p) ? '<span class="small ok-text">Can ping</span>' : `<span class="small muted" title="Add their Discord user ID in Personnel Administration to ping them">${p.discord ? '@' + esc(String(p.discord).replace(/^@/, '')) : 'No ID'}</span>`}</td>`}
           <td><label><span class="sr-only">Modifier for ${esc(p.callsign || p.fullName)}</span><input type="number" class="con-mod" id="cr-m-${i}" data-change="con-mod" data-i="${i}" value="${e.mod || 0}" step="5"></label></td>
           ${(() => { const en = conEntry_(e); const nd = needs[e.pid]; return `<td class="con-entry-cell">${nd ? `<span class="con-need" title="${esc(nd.list.length ? nd.list.map(x => `${x.label}: ${x.roll}, ${x.dice}${x.need != null ? `, ${x.need} or higher` : x.add ? ' ' + x.add : ''}`).join('\n') : nd.short)}">${esc(nd.short)}</span>` : ''}<label><span class="sr-only">Own rolls for ${esc(p.callsign || p.fullName)}</span><input type="text" inputmode="numeric" class="con-own ${en.rolls ? 'has' : ''}" id="cr-o-${i}" data-change="con-entry" data-k="rolls" data-i="${i}" value="${esc(en.rolls)}" placeholder="${esc(ownHint)}" maxlength="80" autocomplete="off"></label>
@@ -14028,8 +14069,8 @@ CHANGES['con-add'] = (v, d) => { if (!v) return; conRun(doc => {
   fresh.forEach(([pid, tsfId]) => doc.roster.push(conEntry(pid, tsfId)));
 }, null); };
 ACTIONS['con-reset'] = () => askConfirm('Restore every machine to its real condition and bring back anyone shot down?', 'Reset', () => conRun(doc => {
-  doc.roster.forEach(e => { const t = e.tsfId && get('tsfs', e.tsfId); e.comps = t ? clone(t.components || {}) : {}; e.status = 'active'; e.pilotOutcome = null; });
-}, 'Damage reset.'));
+  doc.roster.forEach(e => { const t = e.tsfId && get('tsfs', e.tsfId); e.comps = t ? clone(t.components || {}) : {}; e.status = 'active'; e.pilotOutcome = null; delete e.purged; });
+}, 'Damage reset, missiles reloaded.'));
 ACTIONS['con-roll'] = () => {
   const doc = clone(conDoc(S.ui.conId)), f = conForm(); if (!doc) return;
   if (f.type === 'dice' && !CON_DICE.test(String(f.dice || ''))) { toast('Write the dice like 2d6, 1d20+2 or 3d10-1.', true); return; }
@@ -14573,7 +14614,7 @@ const ammoDefault = c => /^(120|127|140|155)mm$/.test(c) ? 'HE-FRAG' : c === 'sc
 /* Type order, display name and the plain-words matchup (from the balancing doc). */
 const AMMO_TYPES = {
   AP: ['AP', 'Armour-piercing', 'Destroyer, Fort', 'Soldier, Tank'], HE: ['HE', 'High-explosive', 'Soldier, Tank, Laser', 'Destroyer, Fort'],
-  HEP: ['HEP', 'High-explosive plastic', 'Forts, and softens armour for the flight', 'Soldier, Tank'], Tracer: ['Tracer', 'Tracer', 'Night, fog, smoke', 'Nothing much: BETA see the firer'],
+  HEP: ['HEP', 'High-explosive plastic', 'Forts, and softens armour for the flight', 'Soldier, Tank'], Tracer: ['Tracer', 'Tracer', 'Dusk, night, smoke', 'Nothing much: BETA see the firer'],
   APFSDS: ['APFSDS', 'Armour-piercing sabot', 'Fort, Heavy Laser', 'Soldier, Tank'], HEAT: ['HEAT', 'Shaped charge', 'Fort, at any range', 'Soldier, Tank'],
   Canister: ['Canister', 'Canister shot', 'Soldier, Tank at close range', 'Destroyer, Fort, anything beyond close'], Smoke: ['Smoke', 'Smoke', 'Laser and Heavy Laser groups', 'Costs the attack'],
   AT: ['AT tandem', 'Tandem anti-armour', 'Destroyer, Fort', 'Soldier, Tank'], Cluster: ['Cluster', 'Cluster', 'Soldier, Tank, Laser', 'Destroyer, Fort'],
@@ -14582,8 +14623,8 @@ const AMMO_TYPES = {
   Frag: ['Frag', 'Fragmentation', 'Soldier, Tank', 'Destroyer, Fort'], Penetrator: ['Penetrator', 'Penetrator', 'Fort, Destroyer', 'Swarms']
 };
 const AMMO_TYPE_ORDER = Object.keys(AMMO_TYPES);
-const AMMO_SPECIALS = [['', 'None'], ['strip', 'Squash head: ignores armour and strips 2 armour per hit from the group'], ['tracer', 'Tracer: BETA get +5 to hit the firer while it is loaded'],
-  ['close', 'Close range only: −40 to hit beyond close'], ['guided', 'Guided: halves the target’s evasion'], ['smoke', 'Smoke: no damage; visibility becomes Smoke for 2 turns'],
+const AMMO_SPECIALS = [['', 'None'], ['strip', 'Squash head: ignores armour and strips 2 armour per hit from the group'], ['tracer', 'Tracer: cancels the dusk, night and smoke penalty to hit; BETA get +5 to hit the firer while it is loaded'],
+  ['close', 'Close range only: −40 to hit beyond close'], ['guided', 'Guided: halves the target’s evasion and ignores weather and visibility'], ['smoke', 'Smoke: no damage; visibility becomes Smoke for 2 turns'],
   ['al', 'Anti-laser: no damage; lasers fire at the salvo this turn, then laser fire −30 for 2 turns'], ['thermobaric', 'Thermobaric: full blast inside a hive (blast 100% there)']];
 /* What a weapon fires: the GM's list on the item, else read from its name and description. The first calibre is the main
    gun, the one a loaded round goes into; the others (an under-barrel 120 mm, say) are listed for reference. */
@@ -14634,13 +14675,13 @@ function roundLine(p) {
   const out = [];
   if (p.dmg !== 1) out.push(`damage ×${p.dmg}`);
   if (p.squash) out.push('ignores armour, strips 2 per hit');
-  else if (p.pierce) out.push(`pierce ${signed(p.pierce)}`);
+  else if (p.pierce) out.push(p.pierce < 0 ? `pierce ${signed(p.pierce)} (armoured BETA only)` : `pierce ${signed(p.pierce)}`);
   if (p.acc) out.push(`accuracy ${signed(p.acc)}`);
   if (p.carry < 1) out.push(`${Math.round(p.carry * 100)}% of overkill carries`);
   if (p.blast) out.push(`blast ${Math.round(p.blast * 100)}%${p.hiveBlast != null ? ` (${Math.round(p.hiveBlast * 100)}% in a hive)` : ''}`);
-  if (p.tracer) out.push('BETA +5 to hit the firer');
+  if (p.tracer) out.push('cancels the dusk, night and smoke penalty to hit · BETA +5 to hit the firer');
   if (p.close) out.push('close range only');
-  if (p.evadeMult != null) out.push('halves target evasion');
+  if (p.evadeMult != null) out.push('halves target evasion · ignores weather and visibility');
   return out.join(' · ') || 'same as the factory load';
 }
 const ammoAvTag = a => ARM_TIER_LABEL[a.availability] ? `<span class="arm-tag tier-${ARM_TIER[a.availability]}">${ARM_TIER_LABEL[a.availability]}</span>` : '';
@@ -15756,7 +15797,8 @@ const TM_TACTICS = [
   { id: 'guard', label: 'Guarded', short: 'Guarded', group: 'stance', kinds: ['attack', 'wild', 'hold'], hit: -10, vs: -10, desc: 'Keep something back: harder to land, harder to hit' },
   { id: 'suppress', label: 'Suppressing fire', short: 'Suppress', group: 'role', kinds: ['attack'], ranged: true, hit: 10, sup: -15, noDamage: true, desc: 'No damage, but any hit keeps the group’s head down: its attacks are worse this BETA phase' },
   { id: 'cover', label: 'Cover a wingman', short: 'Cover', group: 'role', kinds: ['attack', 'hold'], hit: -10, cov: -10, desc: 'Split your attention: your own attack is harder, BETA attacks on the wingman you cover are harder too' },
-  { id: 'bait', label: 'Draw its attention', short: 'Bait', group: 'role', kinds: ['attack', 'hold', 'evade'], hit: -5, vs: -10, desc: 'The target group comes for you and nobody else; you’re ready for it' }
+  { id: 'bait', label: 'Draw its attention', short: 'Bait', group: 'role', kinds: ['attack', 'hold', 'evade'], hit: -5, vs: -10, desc: 'The target group comes for you and nobody else; you’re ready for it' },
+  { id: 'purge', label: 'Purge missiles', short: 'Purge', group: 'load', kinds: ['hold', 'evade', 'attack', 'break', 'wild'], fixed: true, desc: 'Jettison every missile launcher before acting: mobility and handling come back at once, but the launchers and their firepower are gone for the rest of the fight' }
 ];
 const TM_COORD = { coord2: 5, coord3: 10, pincer: 5 };
 const tmTactics = () => { const o = conLibrary().tactics || {}; return TM_TACTICS.map(t => Object.assign({}, t, o[t.id] || {})); };
@@ -15766,7 +15808,7 @@ function tmOpts(order, w) {
   const all = tmTactics(); if (!order) return [];
   return (order.opts || []).map(id => all.find(t => t.id === id)).filter(t => t && t.kinds.indexOf(order.kind || 'hold') !== -1 && !(w && t.ranged && w.range === 'melee') && !(w && t.melee && w.range !== 'melee'));
 }
-const tmTacText = t => [t.hit ? `${conSigned(t.hit)} to hit` : '', t.mul && t.mul !== 1 ? `shots ×${t.mul}` : '', t.vs ? `BETA ${conSigned(t.vs)} to hit you` : '', t.cov ? `BETA ${conSigned(t.cov)} to hit your wingman` : '',
+const tmTacText = t => t.fixed ? t.desc : [t.hit ? `${conSigned(t.hit)} to hit` : '', t.mul && t.mul !== 1 ? `shots ×${t.mul}` : '', t.vs ? `BETA ${conSigned(t.vs)} to hit you` : '', t.cov ? `BETA ${conSigned(t.cov)} to hit your wingman` : '',
   t.sup ? `the group’s attacks ${conSigned(t.sup)}` : '', t.pierce ? 'ignores armour' : '', t.noDamage ? 'no damage' : '', t.ranged ? 'guns only' : '', t.melee ? 'blades only' : ''].filter(Boolean).join(', ');
 const tmAngDiff = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
 /* which BETA group an eishi is assigned to (one at a time) */
@@ -15815,7 +15857,7 @@ function tmCalc(doc, e, order) {
   const map = doc.map, R = combatRules(), c = doc.conditions || {}, me = tmFriendTok(map, e.pid);
   if (!me) return { na: 'Not on the map' };
   if (e.status === 'down') return { na: 'Machine lost' };
-  const u = conUnit(e), kind = order.kind || 'hold';
+  const purging = !e.purged && tmOpts(order).some(t => t.id === 'purge'), u = conUnit(purging ? Object.assign({}, e, { purged: true }) : e), kind = order.kind || 'hold';
   if (kind === 'hold') return { kind, none: 'Holds or moves only' };
   if (kind === 'evade') return { kind, none: 'Evading: +20 to avoid hits in the BETA phase' };
   if (u.noMachine && kind !== 'wild') return { na: 'No machine' };
@@ -16052,6 +16094,8 @@ ACTIONS['tm-resolve-eishi'] = () => {
   const map = doc.map, lines = [], rolling = tmRolling(doc);
   map.orders = map.orders || {};
   /* attacks go in roster order; a group destroyed by one eishi is gone for the next */
+  /* purges happen first: the weight comes off before anyone acts */
+  rolling.forEach(e => { const o = map.orders[e.pid]; if (!e.purged && o && tmOpts(o).some(t => t.id === 'purge') && conLauncherCount(e)) { e.purged = true; const pu = conUnit(e); lines.push(`${conName(e)} purges ${plural(pu.purged ? pu.purged.n : 0, 'missile launcher')}: ${conPurgeText(pu)}`); } });
   const results = rolling.map(e => tmWithRolls(e, () => tmAct(doc, e, Object.assign({ kind: 'hold' }, map.orders[e.pid]), lines)));
   results.forEach(r => { const e = doc.roster.find(x => x.pid === r.pid); if (e && e.status === 'down' && r.outcome !== 'na') r.outcome = 'down'; });
   (map.tokens || []).forEach(t => { delete t.exposed; });
@@ -16072,7 +16116,7 @@ ACTIONS['tm-resolve-beta'] = () => {
   (map.tokens || []).forEach(t => { if (t.side === 'b') { delete t.stun; delete t.suppressed; } });
   map.turn += 1; map.phase = 'orders'; map.plan = null;
   /* orders carry into the next turn except evading and wild cards, which are one-offs */
-  Object.keys(map.orders || {}).forEach(pid => { const o = map.orders[pid]; if (o.kind === 'evade' || o.kind === 'wild' || o.kind === 'break') map.orders[pid] = { kind: 'hold' }; else if (o.kind === 'attack' && !tmTok(map, o.target)) map.orders[pid] = { kind: 'hold' }; });
+  Object.keys(map.orders || {}).forEach(pid => { const o = map.orders[pid]; if (o.opts) o.opts = o.opts.filter(x => x !== 'purge'); if (o.kind === 'evade' || o.kind === 'wild' || o.kind === 'break') map.orders[pid] = { kind: 'hold' }; else if (o.kind === 'attack' && !tmTok(map, o.target)) map.orders[pid] = { kind: 'hold' }; });
   run(async () => { await conSave(doc); }, `BETA phase resolved. Turn ${map.turn} begins.`);
 };
 /* own rolls typed but not yet saved still count */
@@ -16450,7 +16494,7 @@ DRAWERS_REG('tm-tactics', function () {
   const n = (id, path, v, extra) => `<input type="number" id="${id}" data-bind="${path}" data-type="number" data-norender value="${v}" ${extra || 'step="5"'} ${gm ? '' : 'disabled'}>`;
   return `<header><div><p class="kicker">COMBAT CONSOLE · TACTICAL MAP</p><h2>Combat options</h2></div><button class="btn ghost" data-act="close-drawer" aria-label="Close">${icon('x')}</button></header>
   <div class="body"><p class="small muted" style="margin-top:0">Each eishi can add one option from each group to their order (one rate of fire, one aim, one stance, one role). Change the numbers to balance them; they apply to every session.</p>
-    ${TM_TACTICS.map(t => `<fieldset class="tm-grade"><legend><b>${esc(t.label)}</b> <span class="small muted">${esc(t.desc)}</span></legend>
+    ${TM_TACTICS.filter(t => !t.fixed).map(t => `<fieldset class="tm-grade"><legend><b>${esc(t.label)}</b> <span class="small muted">${esc(t.desc)}</span></legend>
       <label class="field">To hit${n('tt-h-' + t.id, `${P}/${t.id}/hit`, f[t.id].hit)}</label>
       ${t.vs != null ? `<label class="field">BETA to hit them${n('tt-v-' + t.id, `${P}/${t.id}/vs`, f[t.id].vs)}</label>` : ''}
       ${t.mul != null ? `<label class="field">Shots ×${n('tt-m-' + t.id, `${P}/${t.id}/mul`, f[t.id].mul, 'step="0.5" min="0.5" max="4"')}</label>` : ''}
@@ -16463,7 +16507,7 @@ DRAWERS_REG('tm-tactics', function () {
 });
 ACTIONS['tm-tactics-save'] = () => {
   const f = S.ui.form.tmtac; if (!f) return; const out = { coord: {} }, num = (v, lo, hi) => conClamp(Math.round(Number(v) * 2) / 2 || 0, lo, hi);
-  TM_TACTICS.forEach(t => { const x = f[t.id] || {}, o = { hit: num(x.hit, -50, 50) };
+  TM_TACTICS.filter(t => !t.fixed).forEach(t => { const x = f[t.id] || {}, o = { hit: num(x.hit, -50, 50) };
     if (t.vs != null) o.vs = num(x.vs, -50, 50); if (t.mul != null) o.mul = Math.max(0.5, Math.min(4, Number(x.mul) || 1)); if (t.sup != null) o.sup = num(x.sup, -50, 50); if (t.cov != null) o.cov = num(x.cov, -50, 50); out[t.id] = o; });
   Object.keys(TM_COORD).forEach(k => { out.coord[k] = num((f.coord || {})[k], -30, 30); });
   S.ui.drawer = null; S.ui.form.tmtac = null;
@@ -16605,7 +16649,7 @@ function tmOrdersHtml(doc) {
         return `<option value="${esc(t.id)}" ${o.target === t.id ? 'selected' : ''}>${esc(`${tmBetaLabel(t, R)} · ${tmM(map, me, t)} m ${TacMap.bandOf(map, me, t)}${s.clear ? '' : ' · no sight'} · ${TacMap.aspect(t, me)}`)}</option>`; }).join('')}</select>`
       : o.kind === 'wild' ? `<button class="btn ghost" data-act="tm-wild" data-pid="${esc(e.pid)}">${o.wild && o.wild.name ? esc(o.wild.name) : 'Build it'}</button>` : '<span class="small muted">–</span>';
     const wp = o.kind === 'attack' && u ? `<select id="tm-o-w-${esc(e.pid)}" data-change="tm-ord" data-k="weapon" data-pid="${esc(e.pid)}" ${gm ? '' : 'disabled'}><option value="best">Best for the range</option>${u.weapons.map(w => `<option value="${esc(w.id)}" ${o.weapon === w.id ? 'selected' : ''}>${esc(w.name)} (${esc(w.range)})</option>`).join('')}</select>` : '';
-    const eg = tmEngaged(map, e.pid), avail = tmTactics().filter(t => t.kinds.indexOf(o.kind) !== -1), chosen = o.opts || [];
+    const eg = tmEngaged(map, e.pid), canPurge = !e.purged && conLauncherCount(e) > 0, avail = tmTactics().filter(t => t.kinds.indexOf(o.kind) !== -1 && (t.id !== 'purge' || canPurge)), chosen = o.opts || [];
     const optCell = avail.length ? `<div class="tm-opts">${avail.map(t => { const on = chosen.indexOf(t.id) !== -1;
         return `<button class="tm-chip ${on ? 'on' : ''}" data-act="tm-opt" data-pid="${esc(e.pid)}" data-opt="${t.id}" aria-pressed="${on}" title="${esc(`${t.label}: ${t.desc}. ${tmTacText(t)}`)}" ${gm ? '' : 'disabled'}>${esc(t.short)}</button>`; }).join('')}</div>
       ${chosen.indexOf('cover') !== -1 && avail.some(t => t.id === 'cover') ? `<label class="tm-inline small">Covering<select id="tm-o-c-${esc(e.pid)}" data-change="tm-ord" data-k="cover" data-pid="${esc(e.pid)}" ${gm ? '' : 'disabled'}>${tmRolling(doc).filter(x => x.pid !== e.pid && tmFriendTok(map, x.pid)).map(x => `<option value="${esc(x.pid)}" ${o.cover === x.pid ? 'selected' : ''}>${esc(conName(x))}</option>`).join('')}</select></label>` : ''}
