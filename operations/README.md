@@ -142,7 +142,7 @@ A session can carry a `map`, so it opens with the ground already laid out. The e
 - **Squares** are counted from 0 in the top-left: `"x,y"`. In the app, x is the letter column and y is the row number minus one, so `"10,7"` is K8.
 - **Terrain:** `open` (leave it out), `rough` (rubble, slow), `cover` (−10 to be shot), `block` (walls: impassable, block sight), `tunnel` (no jumping; no sight in or out except at the mouth), `water` (slow).
 - **Size:** `w` 8–60 and `h` 6–40 squares; `cell` is 25, 50, 100 or 250 m.
-- **Tokens:** leave the list empty. Command Authority places everyone with a set-up or by hand. A pre-placed BETA group looks like `{ "id": "bt-1", "side": "b", "type": "grappler", "count": 1, "damage": 0, "x": 24, "y": 7, "face": 180, "label": "vs Ridge" }`. Add `"reserve": true` for a wave that waits until it's committed. `face` is in degrees: 0 east, 90 south, 180 west, 270 north.
+- **Tokens:** leave the list empty. Command Authority places everyone with a set-up or by hand. A pre-placed BETA group looks like `{ "id": "bt-1", "side": "b", "type": "grappler", "count": 1, "damage": 0, "x": 24, "y": 7, "face": 180, "label": "vs Ridge" }`. Add `"reserve": true` for a wave that waits until it's committed, and `"engaged": ["plt-…"]` to assign eishi to it from the start. `face` is in degrees: 0 east, 90 south, 180 west, 270 north.
 - **Ready-made maps** (`preset`): `blank`, `k12` (the Atsugi Logistics Yard), `urban` (random ruins) and `open` (open ground with scattered cover). The set-ups list for K-12 has the EMBER BLADE stages; other maps get *Line every eishi up on the west edge*.
 
 How the map plays (orders, the two phases, wild cards, BETA habits) is in the app under **How combat works**, and step by step in `ember-blade/GM pack.md`.

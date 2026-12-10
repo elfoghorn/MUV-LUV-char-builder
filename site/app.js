@@ -15580,8 +15580,10 @@ ACTIONS['tsf-unassign'] = d => {
 
   /* A suggested BETA phase. friends: [{ pid, tok, alt, down }]. Each group moves and attacks by its habits.
      Returns one plan line per group: { tokenId, type, from, to, face, attacks: [{ pid, n, kind }], text, skip } */
-  function planBeta(map, friends, rules) {
-    var lines = [], live = friends.filter(function (f) { return !f.down && f.tok; });
+  /* opt.baits: { groupId: pid } for an eishi drawing that group on purpose. A group with `engaged` eishi assigned to it
+     goes after those eishi only (a bait overrides that); it falls back on anyone in reach only if none of them is. */
+  function planBeta(map, friends, rules, opt) {
+    var lines = [], live = friends.filter(function (f) { return !f.down && f.tok; }), baits = (opt && opt.baits) || {};
     var groups = (map.tokens || []).filter(function (t) { return t.side === 'b' && t.count > 0 && !t.gone; });
     var ghost = { tokens: (map.tokens || []).map(function (t) { return { id: t.id, x: t.x, y: t.y, side: t.side, gone: t.gone }; }), tiles: map.tiles, w: map.w, h: map.h, cell: map.cell };
     var moveGhost = function (id, p) { ghost.tokens.forEach(function (t) { if (t.id === id) { t.x = p.x; t.y = p.y; } }); };
@@ -15593,26 +15595,32 @@ ACTIONS['tsf-unassign'] = d => {
       if (g.reserve) { line.skip = 'In reserve: commit it to bring it in'; lines.push(line); return; }
       if (g.stun) { line.skip = 'Stunned: loses this BETA phase'; lines.push(line); return; }
       if (!live.length) { line.skip = 'No targets'; lines.push(line); return; }
+      var eng = live.filter(function (f) { return (g.engaged || []).indexOf(f.pid) !== -1; }), bait = live.filter(function (f) { return f.pid === baits[g.id]; })[0];
+      var focus = bait ? [bait] : eng.length ? eng : live, why = bait ? 'Drawn by ' + bait.name + ': ' : eng.length ? '' : '';
+      line.focus = bait ? 'bait' : eng.length ? 'engaged' : '';
       /* a grappler holding a frame keeps hold of it and keeps striking */
       if (held.length) { line.attacks.push({ pid: held[0].pid, n: cap, kind: 'pinned' }); line.face = faceTo(from, held[0].tok); line.text = 'Keeps its grip on ' + held[0].name; lines.push(line); return; }
       if (B.ai === 'laser') {
-        var seen = live.filter(function (f) { return sight(ghost, from, f.tok).clear && !tile(map, f.tok.x, f.tok.y).tunnel; });
+        var canSee = function (f) { return sight(ghost, from, f.tok).clear && !tile(map, f.tok.x, f.tok.y).tunnel; }, seen = focus.filter(canSee);
+        if (!seen.length && !bait) seen = live.filter(canSee);
         var air = seen.filter(function (f) { return f.alt === 'air'; }), pool = air.length ? air : seen;
         if (!pool.length) {
-          var tgt = near(from, live)[0], w = walk(ghost, g, tgt.tok, B.speed, 0);
+          var tgt = near(from, focus)[0], w = walk(ghost, g, tgt.tok, B.speed, 0);
           line.to = w.to; moveGhost(g.id, w.to); line.face = faceTo(w.to, tgt.tok);
           line.text = 'No line of sight: edges ' + w.moved + ' m toward ' + tgt.name; lines.push(line); return;
         }
         pool = near(from, pool);
         for (var i = 0; i < cap; i++) { var f0 = pool[i % pool.length], a0 = line.attacks.filter(function (a) { return a.pid === f0.pid; })[0]; if (a0) a0.n += 1; else line.attacks.push({ pid: f0.pid, n: 1, kind: 'laser' }); }
         line.face = faceTo(from, pool[0].tok);
-        line.text = (air.length ? 'Locks on to frames in the air' : 'Fires on frames it can see') + ': ' + line.attacks.map(function (a) { return nameOf(friends, a.pid) + ' ×' + a.n; }).join(', ');
+        line.text = why + (air.length ? 'Locks on to frames in the air' : 'Fires on frames it can see') + ': ' + line.attacks.map(function (a) { return nameOf(friends, a.pid) + ' ×' + a.n; }).join(', ');
         lines.push(line); return;
       }
       /* everything else fights on the ground: a frame in the air is out of reach (tanks already latched on ride along) */
-      var ground = live.filter(function (f) { return f.alt !== 'air'; }), target = near(from, ground.length ? ground : live)[0];
+      var allGround = live.filter(function (f) { return f.alt !== 'air'; }), ground = focus.filter(function (f) { return f.alt !== 'air'; });
+      if (!ground.length && !bait && !eng.length) ground = allGround;
+      var target = near(from, ground.length ? ground : focus)[0];
       /* a Destroyer already on top of a frame tramples it rather than charging off elsewhere */
-      var adjacent = near(from, ground).filter(function (f) { return metres(map, from, f.tok) <= B.reach; });
+      var adjacent = near(from, bait ? ground : allGround).filter(function (f) { return metres(map, from, f.tok) <= B.reach; });
       if (B.ai === 'charge' && ground.length && !adjacent.length) {
         var lane = near(from, ground).filter(function (f) {
           var d = metres(map, from, f.tok); if (d > B.charge || d <= (map.cell || 50) * 1.5) return false;
@@ -15622,19 +15630,22 @@ ACTIONS['tsf-unassign'] = d => {
           var cells = cellsBetween(from, lane.tok), stop = cells[cells.length - 1] || from;
           line.to = stop; moveGhost(g.id, stop); line.face = faceTo(from, lane.tok); line.charge = true;
           line.attacks.push({ pid: lane.pid, n: cap, kind: 'charge' });
-          line.text = 'Charges ' + metres(map, from, stop) + ' m straight at ' + lane.name + '. Its rear is open until the eishi have acted';
+          line.text = why + 'Charges ' + metres(map, from, stop) + ' m straight at ' + lane.name + '. Its rear is open until the eishi have acted';
           lines.push(line); return;
         }
       }
       var wk = walk(ghost, g, target.tok, B.speed, B.reach);
       line.to = wk.to; moveGhost(g.id, wk.to); line.face = faceTo(wk.to, target.tok);
-      var reachable = near(wk.to, ground).filter(function (f) { return metres(map, wk.to, f.tok) <= B.reach && sight(ghost, wk.to, f.tok).clear; });
+      var inReach = function (f) { return metres(map, wk.to, f.tok) <= B.reach && sight(ghost, wk.to, f.tok).clear; };
+      var reachable = near(wk.to, ground).filter(inReach);
+      /* nothing it was sent after is in reach: it lashes out at whoever is (never past a bait) */
+      if (!reachable.length && !bait) reachable = near(wk.to, allGround).filter(inReach);
       if (reachable.length) {
         for (var j = 0; j < cap; j++) { var f1 = reachable[j % reachable.length], a1 = line.attacks.filter(function (a) { return a.pid === f1.pid; })[0]; if (a1) a1.n += 1; else line.attacks.push({ pid: f1.pid, n: 1, kind: 'strike' }); }
       }
-      var moved = wk.moved ? 'Closes ' + wk.moved + ' m on ' + target.name : 'Holds on ' + target.name;
+      var moved = why + (wk.moved ? 'Closes ' + wk.moved + ' m on ' + target.name : 'Holds on ' + target.name);
       line.text = moved + (line.attacks.length ? ' and attacks: ' + line.attacks.map(function (a) { return nameOf(friends, a.pid) + ' ×' + a.n; }).join(', ')
-        : ground.length ? ', still out of reach' : ': every frame is in the air, out of its reach');
+        : ground.length ? ', still out of reach' : bait || eng.length ? ': ' + (bait ? 'the bait is' : 'its eishi are') + ' in the air, out of its reach' : ': every frame is in the air, out of its reach');
       lines.push(line);
     });
     /* tanks latched on to a frame bite every BETA phase, wherever the frame is */
@@ -15735,6 +15746,36 @@ const TM_ATTR = [['mobility', 'Mobility'], ['tsf_handling', 'TSF handling'], ['m
 const TM_STAT = [['', 'No machine statistic'], ['mobility', 'TSF mobility'], ['handling', 'TSF handling'], ['accuracy', 'TSF accuracy'], ['firepower', 'TSF firepower'], ['defence', 'TSF defence'], ['durability', 'TSF durability']];
 const TM_ATTR_WEAR = { mobility: 'manoeuvre', tsf_handling: 'handling', close_combat: 'close', marksmanship: 'marksmanship', tactical_awareness: 'awareness', formation_combat: 'formation' };
 const TM_ORDERS = [['hold', 'Hold or move only'], ['evade', 'Evade (+20 to avoid hits)'], ['attack', 'Attack a BETA group'], ['break', 'Break free / shake off'], ['wild', 'Wild card (custom action)']];
+/* Combat options: ways of carrying out an order, each with its bonus and its cost. One per group (rate of fire,
+   aim, stance, role). Command Authority can change the numbers under Combat options. */
+const TM_TACTICS = [
+  { id: 'aimed', label: 'Aimed fire', short: 'Aimed', group: 'rate', kinds: ['attack'], ranged: true, hit: 10, mul: 0.5, desc: 'Half the shots, each one steadier' },
+  { id: 'burst', label: 'Full burst', short: 'Burst', group: 'rate', kinds: ['attack'], ranged: true, hit: -10, mul: 2, desc: 'Twice the shots, each one wilder' },
+  { id: 'weak', label: 'Go for the weak point', short: 'Weak point', group: 'aim', kinds: ['attack'], hit: -15, pierce: true, desc: 'Harder to land, but ignores the target’s armour' },
+  { id: 'charge', label: 'Charge in', short: 'Charge', group: 'stance', kinds: ['attack', 'wild'], melee: true, hit: 10, vs: 10, desc: 'Commit to the blade: easier to land, easier to hit back' },
+  { id: 'guard', label: 'Guarded', short: 'Guarded', group: 'stance', kinds: ['attack', 'wild', 'hold'], hit: -10, vs: -10, desc: 'Keep something back: harder to land, harder to hit' },
+  { id: 'suppress', label: 'Suppressing fire', short: 'Suppress', group: 'role', kinds: ['attack'], ranged: true, hit: 10, sup: -15, noDamage: true, desc: 'No damage, but any hit keeps the group’s head down: its attacks are worse this BETA phase' },
+  { id: 'cover', label: 'Cover a wingman', short: 'Cover', group: 'role', kinds: ['attack', 'hold'], hit: -10, cov: -10, desc: 'Split your attention: your own attack is harder, BETA attacks on the wingman you cover are harder too' },
+  { id: 'bait', label: 'Draw its attention', short: 'Bait', group: 'role', kinds: ['attack', 'hold', 'evade'], hit: -5, vs: -10, desc: 'The target group comes for you and nobody else; you’re ready for it' }
+];
+const TM_COORD = { coord2: 5, coord3: 10, pincer: 5 };
+const tmTactics = () => { const o = conLibrary().tactics || {}; return TM_TACTICS.map(t => Object.assign({}, t, o[t.id] || {})); };
+const tmCoord = () => Object.assign({}, TM_COORD, (conLibrary().tactics || {}).coord || {});
+/* the options on an order that apply to it (a blade can't fire a burst; a gun can't charge in) */
+function tmOpts(order, w) {
+  const all = tmTactics(); if (!order) return [];
+  return (order.opts || []).map(id => all.find(t => t.id === id)).filter(t => t && t.kinds.indexOf(order.kind || 'hold') !== -1 && !(w && t.ranged && w.range === 'melee') && !(w && t.melee && w.range !== 'melee'));
+}
+const tmTacText = t => [t.hit ? `${conSigned(t.hit)} to hit` : '', t.mul && t.mul !== 1 ? `shots ×${t.mul}` : '', t.vs ? `BETA ${conSigned(t.vs)} to hit you` : '', t.cov ? `BETA ${conSigned(t.cov)} to hit your wingman` : '',
+  t.sup ? `the group’s attacks ${conSigned(t.sup)}` : '', t.pierce ? 'ignores armour' : '', t.noDamage ? 'no damage' : '', t.ranged ? 'guns only' : '', t.melee ? 'blades only' : ''].filter(Boolean).join(', ');
+const tmAngDiff = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
+/* which BETA group an eishi is assigned to (one at a time) */
+const tmEngaged = (map, pid) => ((map && map.tokens) || []).find(t => t.side === 'b' && (t.engaged || []).indexOf(pid) !== -1) || null;
+function tmAssign(map, pid, gid) {
+  (map.tokens || []).forEach(t => { if (t.engaged) { t.engaged = t.engaged.filter(x => x !== pid); if (!t.engaged.length) delete t.engaged; } });
+  const g = gid && tmTok(map, gid); if (g && g.side === 'b') g.engaged = (g.engaged || []).concat([pid]);
+}
+const tmBaitGroup = (map, pid, o) => (o && o.kind === 'attack' ? o.target : (tmEngaged(map, pid) || {}).id) || null;
 const TM_GRADES = [['excellent', 'Excellent', '20 or more over, or 96–100'], ['success', 'Success', 'Meets it'], ['marginal', 'Marginal', 'Short by 10 or less'], ['fail', 'Fail', 'Short by more than 10. A fumble (1–5) doubles the cost']];
 
 /* ---------------------------------------------------------------- wild cards: custom actions built on the spot */
@@ -15797,16 +15838,17 @@ function tmCalc(doc, e, order) {
     const tg = w.target ? tmTok(map, w.target) : null;
     if (tg && tg.side === 'b') { const asp = TacMap.aspect(tg, me); if (asp === 'rear') parts.push(['From its rear', 10]); else if (asp === 'flank') parts.push(['From its flank', 5]); }
     if (w.mod) parts.push(['GM modifier', Number(w.mod)]);
+    tmOpts(order).forEach(t => { if (t.hit) parts.push([t.label, t.hit]); });
     parts.push(...tmCommon(e, me, map));
     const chance = conClamp(tmSum(parts), 5, 95);
     return { kind, u, me, tg, w, parts, chance, need: needOf(chance), shots: 1, label: w.name };
   }
   /* attack */
   const tg = tmTok(map, order.target);
-  if (!tg || tg.side !== 'b' || !(tg.count > 0)) return { na: 'Choose a BETA group to attack' };
+  if (!tg || tg.side !== 'b' || !(tg.count > 0)) return { na: order.target ? 'Its target is already destroyed' : 'Choose a BETA group to attack' };
   const m = tmM(map, me, tg), bnd = TacMap.band(m), see = TacMap.sight(map, me, tg), asp = TacMap.aspect(tg, me);
-  const soft = tg.type === 'destroyer' && (asp === 'rear' || (tg.exposed && asp === 'flank'));
-  const Rx = soft ? Object.assign({}, R, { beta: Object.assign({}, R.beta, { destroyer: Object.assign({}, R.beta.destroyer, { armour: 0 }) }) }) : R;
+  const soft = tg.type === 'destroyer' && (asp === 'rear' || (tg.exposed && asp === 'flank')), weak = tmOpts(order).some(t => t.pierce);
+  const Rx = soft || weak ? Object.assign({}, R, { beta: Object.assign({}, R.beta, { [tg.type]: Object.assign({}, R.beta[tg.type], { armour: 0 }) }) }) : R;
   const mods = CombatEngine.conditionMods(R, c), g = { key: tg.id, type: tg.type, count: tg.count, damage: tg.damage || 0, strip: tg.strip || 0 };
   const usable = u.weapons.filter(w => !(w.hp && u.components[w.hp] === 0) && (w.range === 'melee' ? CombatEngine.RANGES.indexOf(bnd) <= 1 : see.clear));
   const wanted = order.weapon && order.weapon !== 'best' ? u.weapons.find(w => w.id === order.weapon) : null;
@@ -15818,9 +15860,20 @@ function tmCalc(doc, e, order) {
   if (asp === 'rear') parts.push([soft ? 'Destroyer’s soft rear' : 'From its rear', 15]); else if (asp === 'flank') parts.push([soft ? 'Destroyer’s open flank as it turns' : 'From its flank', 5]);
   if (w.range !== 'melee' && see.cover) parts.push(['Target in cover', -10]);
   if (w.range !== 'melee' && me.alt === 'air') parts.push(['Firing from the air', 5]);
+  const opts = tmOpts(order, w);
+  opts.forEach(t => { if (t.hit) parts.push([t.label, t.hit]); });
+  /* fighting as a team: everyone else attacking the same group this phase */
+  const mates = tmRolling(doc).filter(x => x.pid !== e.pid).map(x => ({ x, o: (map.orders || {})[x.pid], t: tmFriendTok(map, x.pid) }))
+    .filter(z => z.t && z.o && z.o.kind === 'attack' && z.o.target === tg.id), C = tmCoord();
+  if (mates.length) {
+    parts.push([`Coordinated attack with ${mates.map(z => conName(z.x)).join(', ')}`, mates.length >= 2 ? C.coord3 : C.coord2]);
+    const a0 = TacMap.angle(tg, me); if (mates.some(z => tmAngDiff(a0, TacMap.angle(tg, z.t)) >= 120)) parts.push(['Pincer from opposite sides', C.pincer]);
+  }
   parts.push(...tmCommon(e, me, map));
-  const chance = conClamp(tmSum(parts), 5, 95), shots = w.range === 'melee' ? 1 : (w.fireRate || 1);
-  return { kind, u, me, tg, w, g, Rx, mods, m, bnd, asp, soft, parts, chance, need: needOf(chance), shots, per: CombatEngine.damagePerHit(u, w, g.type, Rx, g), blast: CombatEngine.blastPerHit(u, w, g.type, Rx, mods, g), label: w.name };
+  const mul = w.range === 'melee' ? 1 : opts.reduce((x, t) => x * (Number(t.mul) || 1), 1);
+  const chance = conClamp(tmSum(parts), 5, 95), shots = w.range === 'melee' ? 1 : Math.max(1, Math.round((w.fireRate || 1) * mul));
+  const dropped = tmOpts(order).filter(t => !opts.some(x => x.id === t.id)).map(t => t.label);
+  return { kind, u, me, tg, w, g, Rx, mods, m, bnd, asp, soft: soft || weak, opts, dropped, suppress: opts.some(t => t.noDamage), parts, chance, need: needOf(chance), shots, per: CombatEngine.damagePerHit(u, w, g.type, Rx, g), blast: CombatEngine.blastPerHit(u, w, g.type, Rx, mods, g), label: w.name };
 }
 const tmNeedText = k => k.na ? k.na : k.none ? k.none : `${k.shots > 1 ? k.shots + ' × ' : ''}d100 ${k.need}+ (${k.chance}%)`;
 
@@ -15841,13 +15894,21 @@ function tmAct(doc, e, order, lines) {
   if (k.kind === 'attack') {
     k.tg.damage = k.tg.damage || 0;
     const rolls = Array.from({ length: k.shots }, () => conPlayer(100)), hits = rolls.filter(r => r >= k.need).length;
+    const optNote = (k.opts.length ? ` (${k.opts.map(t => t.label.toLowerCase()).join(', ')})` : '') + (k.dropped.length ? ` ${k.dropped.join(', ')} doesn’t apply with ${k.w.name}.` : '');
+    if (k.suppress) {
+      const sup = (k.opts.find(t => t.noDamage) || {}).sup || -15;
+      if (hits) { k.tg.suppressed = true; lines.push(`${conName(e)} pins ${tmBetaName(k.tg, R)} down: its attacks ${conSigned(sup)} this BETA phase`); }
+      why.push(`${rolls.length} shot${rolls.length === 1 ? '' : 's'}: ${rolls.join(', ')}. ${hits ? 'Suppressed' : 'No effect'}: suppressing fire does no damage.`);
+      return { roll: `${rolls.join(', ')} vs ${k.need}+`, chance: k.chance, need: k.need, outcome: hits ? 'hit' : 'miss', value: 0, why, parts: k.parts,
+        note: `${k.w.name} → ${tmBetaName(k.tg, R)}: ${hits ? `suppressed (its attacks ${conSigned(sup)} this BETA phase)` : 'no effect'}${optNote}` };
+    }
     const before = k.tg.count, kills = hits ? CombatEngine.applyHits(k.tg, hits, k.per, k.w, k.Rx, { blast: k.blast }) : 0, dmg = hits * (k.per + k.blast);
     const where = `${tmBetaName(k.tg, R)} at ${k.m} m${k.asp !== 'front' ? `, ${k.asp}` : ''}`;
     if (kills) lines.push(`${conName(e)} kills ${kills} ${tmBetaName(k.tg, R)}${before > kills ? `, ${k.tg.count} left` : ''}`);
     tmKill(map, k.tg, lines, R);
     why.push(`${rolls.length} shot${rolls.length === 1 ? '' : 's'}: ${rolls.join(', ')}. ${hits} hit${hits === 1 ? '' : 's'} × ${k.per}${k.blast ? ` + ${k.blast} blast` : ''} damage${k.soft ? ' (no armour: soft rear)' : ''}.`);
     return { roll: `${rolls.join(', ')} vs ${k.need}+`, chance: k.chance, need: k.need, outcome: hits ? 'hit' : 'miss', value: dmg, why, parts: k.parts,
-      note: hits ? `${k.w.name} → ${where}: ${hits}/${k.shots} for ${dmg} damage${kills ? `, ${kills} killed${k.tg.count > 0 ? '' : ' (group destroyed)'}` : ''}` : `${k.w.name} → ${where}: 0/${k.shots}` };
+      note: (hits ? `${k.w.name} → ${where}: ${hits}/${k.shots} for ${dmg} damage${kills ? `, ${kills} killed${k.tg.count > 0 ? '' : ' (group destroyed)'}` : ''}` : `${k.w.name} → ${where}: 0/${k.shots}`) + optNote };
   }
   const roll = conPlayer(100), margin = roll - k.need;
   if (k.kind === 'break') {
@@ -15871,7 +15932,7 @@ function tmAct(doc, e, order, lines) {
   if (self > 0 && k.w.part && k.w.part !== 'none') { const h = conHurt(e, k.u, k.w.part, self, self, 1); if (h) bits.push(`Cost: ${h.text}.`); }
   why.push(`Rolled ${roll}: ${g === 'crit' ? 'critical (96–100), counts as Excellent' : g === 'fumble' ? 'fumble (1–5), counts as Fail with double the cost' : g}.`);
   return { roll: `${roll} vs ${k.need}+`, chance: k.chance, need: k.need, outcome: { crit: 'crit', excellent: 'excellent', success: 'pass', marginal: 'partial', fail: 'fail', fumble: 'fumble' }[g],
-    note: `${k.w.name}: ${bits.join(' ') || 'no effect'}`, why, parts: k.parts, value: margin, down: e.status === 'down' };
+    note: `${k.w.name}${tmOpts(order).length ? ` (${tmOpts(order).map(t => t.label.toLowerCase()).join(', ')})` : ''}: ${bits.join(' ') || 'no effect'}`, why, parts: k.parts, value: margin, down: e.status === 'down' };
 }
 /* runs fn with the eishi's own rolls queued, and tags the result the way the console does */
 function tmWithRolls(e, fn) {
@@ -15890,7 +15951,9 @@ function tmWithRolls(e, fn) {
 /* ---------------------------------------------------------------- BETA phase */
 function tmPlan(doc) {
   const R = combatRules(), friends = tmFriends(doc).filter(f => !f.down);
-  return { turn: doc.map.turn, lines: TacMap.planBeta(doc.map, friends, R).map((l, i) => Object.assign({ i, off: false }, l)) };
+  const baits = {};
+  tmRolling(doc).forEach(e => { const o = (doc.map.orders || {})[e.pid]; if (o && tmOpts(o).some(t => t.id === 'bait')) { const gid = tmBaitGroup(doc.map, e.pid, o); if (gid) baits[gid] = e.pid; } });
+  return { turn: doc.map.turn, lines: TacMap.planBeta(doc.map, friends, R, { baits }).map((l, i) => Object.assign({ i, off: false }, l)) };
 }
 /* the chance of one BETA attack landing on an eishi, with its parts (the eishi rolls this or higher to evade) */
 function tmBetaCalc(doc, e, me, line, att, gPos) {
@@ -15908,6 +15971,13 @@ function tmBetaCalc(doc, e, me, line, att, gPos) {
   if (att.kind === 'pinned' || (me.pinnedBy && tmTok(map, me.pinnedBy))) parts.push(['Pinned', 15]);
   if (laser && me.alt === 'air') parts.push(['In the air: laser lock', 20]);
   if (gPos && att.kind !== 'latched' && TacMap.aspect(me, gPos) === 'rear') parts.push(['From behind', 10]);
+  const mine = tmOpts(order);
+  mine.forEach(t => { if (t.vs && t.id !== 'bait') parts.push([t.label, t.vs]); });
+  const bt = mine.find(t => t.id === 'bait'); if (bt && bt.vs && line.tokenId && tmBaitGroup(map, e.pid, order) === line.tokenId) parts.push(['Drawing it on purpose', bt.vs]);
+  tmRolling(doc).forEach(x => { if (x.pid === e.pid || x.status === 'down') return; const o = (map.orders || {})[x.pid], cv = tmOpts(o).find(t => t.id === 'cover');
+    if (cv && o.cover === e.pid && tmFriendTok(map, x.pid)) parts.push([`Covered by ${conName(x)}`, cv.cov || 0]); });
+  const gTok = line.tokenId ? tmTok(map, line.tokenId) : null;
+  if (gTok && gTok.suppressed) parts.push(['Suppressed', (tmTactics().find(t => t.id === 'suppress') || {}).sup || -15]);
   if (e.mod) parts.push(['Eishi modifier', -e.mod]);
   if (e.rp) parts.push(['RP bonus', -e.rp]);
   const chance = conClamp(tmSum(parts), 5, 95);
@@ -15965,7 +16035,7 @@ const tmSnap = (doc) => {
   return { w: map.w, h: map.h, cell: map.cell, turn: map.turn, tokens: (map.tokens || []).map(t => {
     const e = t.side === 'f' ? doc.roster.find(x => x.pid === t.pid) : null;
     return { id: t.id, side: t.side, pid: t.pid, x: t.x, y: t.y, face: t.face, type: t.type, count: t.count, alt: t.alt, label: t.label, reserve: t.reserve, stun: t.stun, exposed: t.exposed,
-      pinnedBy: t.pinnedBy, latched: t.latched, nm: t.side === 'f' ? (e ? conName(e) : 'Eishi') : t.side === 'm' ? (t.label || '') : '', down: !!(e && e.status === 'down') };
+      pinnedBy: t.pinnedBy, latched: t.latched, engaged: t.engaged, suppressed: t.suppressed, nm: t.side === 'f' ? (e ? conName(e) : 'Eishi') : t.side === 'm' ? (t.label || '') : '', down: !!(e && e.status === 'down') };
   }) };
 };
 /* the session's conditions without the range: on the map, range comes from distance */
@@ -15999,7 +16069,7 @@ ACTIONS['tm-resolve-beta'] = () => {
   const out = tmResolveBeta(doc, plan);
   tmPushRound(doc, `Turn ${map.turn} · BETA phase`, `Turn ${map.turn}: BETA phase`, out.results, out.lines);
   tmRolling(doc).forEach(e => { delete e.entry; });
-  (map.tokens || []).forEach(t => { if (t.side === 'b') delete t.stun; });
+  (map.tokens || []).forEach(t => { if (t.side === 'b') { delete t.stun; delete t.suppressed; } });
   map.turn += 1; map.phase = 'orders'; map.plan = null;
   /* orders carry into the next turn except evading and wild cards, which are one-offs */
   Object.keys(map.orders || {}).forEach(pid => { const o = map.orders[pid]; if (o.kind === 'evade' || o.kind === 'wild' || o.kind === 'break') map.orders[pid] = { kind: 'hold' }; else if (o.kind === 'attack' && !tmTok(map, o.target)) map.orders[pid] = { kind: 'hold' }; });
@@ -16039,7 +16109,7 @@ function tmCallText(doc, withMentions) {
     out.push(`**${doc.name} · Turn ${map.turn}: eishi actions**`, '-# Roll a d100 per shot or action: the number shown or higher passes (meets it, beats it). 96–100 is the best result, 1–5 the worst.');
     tmRolling(doc).forEach(e => {
       const o = Object.assign({ kind: 'hold' }, (map.orders || {})[e.pid]); e.rp = Number(conEntry_(e).rp) || 0; const k = tmCalc(doc, e, o); delete e.rp;
-      const what = o.kind === 'attack' && !k.na ? `${k.w.name} → ${tmBetaName(k.tg, R)} at ${k.m} m` : o.kind === 'wild' && !k.na ? `Wild card: ${k.w.name}` : o.kind === 'break' && !k.na && !k.none ? 'Break free' : '';
+      const ol = tmOpts(o, k.w).map(t => t.short), what = (o.kind === 'attack' && !k.na ? `${k.w.name} → ${tmBetaName(k.tg, R)} at ${k.m} m` : o.kind === 'wild' && !k.na ? `Wild card: ${k.w.name}` : o.kind === 'break' && !k.na && !k.none ? 'Break free' : '') + (ol.length && !k.na ? ` [${ol.join(', ')}]` : '');
       out.push(`${at(e)}**${conName(e)}** · ${what ? what + ': ' : ''}${k.na || k.none ? (k.na || k.none) : `${k.shots > 1 ? k.shots + ' × ' : ''}d100 **${k.need}+**`}`);
     });
   }
@@ -16053,7 +16123,7 @@ function tmTokenSvg(t, opt, map) {
   const px = TM_PX, cx = t.x * px + px / 2, cy = t.y * px + px / 2, r = px * 0.42, sel = opt.sel === t.id;
   const face = t.face == null ? '' : (() => { const a = t.face * Math.PI / 180; return `<line x1="${cx}" y1="${cy}" x2="${(cx + Math.cos(a) * px * 0.62).toFixed(1)}" y2="${(cy + Math.sin(a) * px * 0.62).toFixed(1)}" stroke="${TM_COL.text}" stroke-width="2" stroke-linecap="round" opacity=".8"/>`; })();
   const ring = sel ? `<circle cx="${cx}" cy="${cy}" r="${r + 5}" fill="none" stroke="${TM_COL.sel}" stroke-width="2.5"/>` : '';
-  const title = `<title>${esc(t.side === 'f' ? `${t.nm} · ${TacMap.cellName(t)}${t.alt === 'air' ? ' · jumping' : ''}${t.pinnedBy ? ' · PINNED' : ''}${t.latched ? ` · ${t.latched} Tank class latched on` : ''}` : t.side === 'b' ? `${tmBetaLabel(t)} · ${TacMap.cellName(t)}${t.reserve ? ' · in reserve' : ''}${t.stun ? ' · stunned' : ''}${t.exposed ? ' · rear open' : ''}` : `${t.label || 'Marker'} · ${TacMap.cellName(t)}`)}</title>`;
+  const title = `<title>${esc(t.side === 'f' ? `${t.nm} · ${TacMap.cellName(t)}${t.alt === 'air' ? ' · jumping' : ''}${t.pinnedBy ? ' · PINNED' : ''}${t.latched ? ` · ${t.latched} Tank class latched on` : ''}` : t.side === 'b' ? `${tmBetaLabel(t)} · ${TacMap.cellName(t)}${t.reserve ? ' · in reserve' : ''}${t.stun ? ' · stunned' : ''}${t.suppressed ? ' · suppressed' : ''}${t.exposed ? ' · rear open' : ''}${(t.engaged || []).length ? ` · ${plural(t.engaged.length, 'eishi')} assigned` : ''}` : `${t.label || 'Marker'} · ${TacMap.cellName(t)}`)}</title>`;
   if (t.side === 'f') {
     const fill = t.down ? TM_COL.down : t.alt === 'air' ? TM_COL.fAir : TM_COL.f;
     return `<g class="tm-tok" data-tok="${esc(t.id)}">${title}${ring}${face}${t.alt === 'air' ? `<circle cx="${cx}" cy="${cy}" r="${r + 3}" fill="none" stroke="${TM_COL.fAir}" stroke-dasharray="3 3"/>` : ''}
@@ -16097,6 +16167,9 @@ function tmSvg(doc, map, tokens, opt) {
     if (a.x !== b.x || a.y !== b.y) over += `<line x1="${a.x * px + px / 2}" y1="${a.y * px + px / 2}" x2="${b.x * px + px / 2}" y2="${b.y * px + px / 2}" stroke="#ef7a6a" stroke-width="2.5" stroke-dasharray="6 4" marker-end="url(#tm-arrow)"/>`;
     l.attacks.forEach(at => { const f = tmFriendTok(doc.map, at.pid); if (f) over += `<line x1="${b.x * px + px / 2}" y1="${b.y * px + px / 2}" x2="${f.x * px + px / 2}" y2="${f.y * px + px / 2}" stroke="rgba(239,122,106,.75)" stroke-width="1.2"/>`; });
   });
+  /* who is assigned to which group */
+  tokens.filter(t => t.side === 'b' && (t.engaged || []).length).forEach(g => (g.engaged || []).forEach(pid => { const f = tokens.find(t => t.side === 'f' && t.pid === pid); if (!f) return;
+    over += `<line x1="${f.x * px + px / 2}" y1="${f.y * px + px / 2}" x2="${g.x * px + px / 2}" y2="${g.y * px + px / 2}" stroke="rgba(127,180,222,.55)" stroke-width="1.5" stroke-dasharray="2 4"/>`; }));
   const toks = tokens.map(t => tmTokenSvg(t, opt, map)).join('');
   return `<svg class="tacmap-svg${opt.live ? ' live mode-' + esc(opt.mode || 'select') : ''}" viewBox="${-TM_M} ${-TM_M} ${W + TM_M * 2} ${H + TM_M * 2}" role="img" aria-label="${esc(opt.label || 'Tactical map')}" preserveAspectRatio="xMidYMid meet">
     <defs><marker id="tm-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#ef7a6a"/></marker></defs>
@@ -16117,6 +16190,10 @@ function tmDraw(x, doc, snap, ox, oy, px) {
   x.fillStyle = '#93a4b3'; x.font = `500 ${Math.max(8, Math.round(px * 0.34))}px "IBM Plex Mono", Consolas, monospace`; x.textAlign = 'center';
   for (let i = 0; i < snap.w; i++) if (snap.w <= 30 || i % 2 === 0) x.fillText(TacMap.col(i), ox + i * px + px / 2, oy - 4);
   x.textAlign = 'right'; for (let j = 0; j < snap.h; j++) x.fillText(String(j + 1), ox - 4, oy + j * px + px / 2 + 3);
+  x.save(); x.strokeStyle = 'rgba(127,180,222,.55)'; x.lineWidth = 1.5; x.setLineDash([2, 4]);
+  snap.tokens.filter(t => t.side === 'b' && (t.engaged || []).length).forEach(g => (g.engaged || []).forEach(pid => { const f = snap.tokens.find(t => t.side === 'f' && t.pid === pid); if (!f) return;
+    x.beginPath(); x.moveTo(ox + f.x * px + px / 2, oy + f.y * px + px / 2); x.lineTo(ox + g.x * px + px / 2, oy + g.y * px + px / 2); x.stroke(); }));
+  x.restore();
   snap.tokens.forEach(t => {
     const cx = ox + t.x * px + px / 2, cy = oy + t.y * px + px / 2, r = px * 0.42;
     x.globalAlpha = t.reserve ? 0.45 : 1;
@@ -16224,7 +16301,7 @@ function tmPlace(map, pid, x, y, face) {
   if (!t) { t = { id: 'f-' + pid, side: 'f', pid }; map.tokens.push(t); }
   Object.assign(t, p, { face: face == null ? 0 : face, alt: 'ground' }); delete t.pinnedBy; delete t.latched;
 }
-const tmBeta = (map, type, count, x, y, face, extra) => { const p = TacMap.freeNear(map, x, y); map.tokens.push(Object.assign({ id: newId('bt'), side: 'b', type, count, damage: 0, x: p.x, y: p.y, face: face == null ? 180 : face }, extra || {})); };
+const tmBeta = (map, type, count, x, y, face, extra) => { const p = TacMap.freeNear(map, x, y), t = Object.assign({ id: newId('bt'), side: 'b', type, count, damage: 0, x: p.x, y: p.y, face: face == null ? 180 : face }, extra || {}); map.tokens.push(t); return t; };
 function tmScenario(doc, id) {
   const map = doc.map, flyers = doc.roster.filter(e => e.on && e.status !== 'down' && get('pilots', e.pid)), n = flyers.length;
   map.tokens = map.tokens.filter(t => t.side === 'f'); map.turn = 1; map.phase = 'orders'; map.orders = {}; map.plan = null;
@@ -16237,14 +16314,17 @@ function tmScenario(doc, id) {
   }
   if (id === 'eb-2') {
     [[10, 7], [10, 8], [11, 7], [11, 8], [9, 7], [9, 8], [12, 7], [12, 8]].slice(0, n).forEach((p, i) => tmPlace(map, flyers[i].pid, p[0], p[1], 0));
-    tmBeta(map, 'soldier', 24, 17, 7, 180); tmBeta(map, 'tank', 8, 17, 8, 180);
+    const all = flyers.map(e => e.pid); tmBeta(map, 'soldier', 24, 17, 7, 180, { engaged: all.slice(0, Math.ceil(n / 2)) }); tmBeta(map, 'tank', 8, 17, 8, 180, { engaged: all.slice(Math.ceil(n / 2)) });
     tmBeta(map, 'soldier', 16, 7, 7, 0, { reserve: true, label: 'second wave' }); tmBeta(map, 'tank', 6, 7, 8, 0, { reserve: true, label: 'second wave' });
     return;
   }
-  if (id === 'eb-3') { const ys = rows(n); flyers.forEach((e, i) => { tmPlace(map, e.pid, 20, ys[i], 0); tmBeta(map, 'grappler', 1, 24, ys[i], 180, { label: 'vs ' + conName(e) }); }); return; }
+  if (id === 'eb-3') { const ys = rows(n); flyers.forEach((e, i) => { tmPlace(map, e.pid, 20, ys[i], 0); const g = tmBeta(map, 'grappler', 1, 24, ys[i], 180, { label: 'vs ' + conName(e), engaged: [e.pid] }); map.orders[e.pid] = { kind: 'attack', target: g.id, weapon: 'best' }; }); return; }
   if (id === 'eb-4') {
     const els = conElements(flyers.filter(e => e.tsfId && get('tsfs', e.tsfId))), ks = Object.keys(els), ys = rows(ks.length);
-    ks.forEach((k, i) => { const y = Math.min(map.h - 2, ks.length === 1 ? 7 : ys[i]); els[k].forEach((e, j) => tmPlace(map, e.pid, 20, y + j, 0)); tmBeta(map, 'destroyer', 1, 26, y, 180, { label: 'element ' + k }); });
+    ks.forEach((k, i) => { const y = Math.min(map.h - 2, ks.length === 1 ? 7 : ys[i]); els[k].forEach((e, j) => tmPlace(map, e.pid, 20, y + j, 0));
+      const g = tmBeta(map, 'destroyer', 1, 26, y, 180, { label: 'element ' + k, engaged: els[k].map(e => e.pid) });
+      /* the first of each pair baits, the second waits to strike */
+      els[k].forEach((e, j) => { map.orders[e.pid] = j === 0 ? { kind: 'evade', opts: ['bait'] } : { kind: 'hold' }; }); });
   }
 }
 ACTIONS['tm-create'] = () => {
@@ -16330,10 +16410,66 @@ ACTIONS['tm-flag'] = d => tmTokRun(d.id, t => { t[d.k] = !t[d.k]; if (!t[d.k]) d
 ACTIONS['tm-del'] = d => tmTokRun(d.id, (t, doc) => { doc.map.tokens = doc.map.tokens.filter(x => x.id !== t.id); (doc.map.tokens || []).forEach(x => { if (x.pinnedBy === t.id) delete x.pinnedBy; }); tmUi().sel = null; });
 CHANGES['tm-tok'] = (v, d) => tmTokRun(d.id, t => { if (d.k === 'count') { t.count = Math.max(0, Math.round(Number(v) || 0)); } else if (d.k === 'type') t.type = v; else if (d.k === 'label') t.label = String(v || '').slice(0, 40); else if (d.k === 'latched') t.latched = conClamp(Math.round(Number(v) || 0), 0, 3); });
 CHANGES['tm-ord'] = (v, d) => conRun(doc => { if (!doc.map) return false; doc.map.orders = doc.map.orders || {}; const o = Object.assign({ kind: 'hold' }, doc.map.orders[d.pid]); o[d.k] = v;
-  if (d.k === 'kind' && v === 'attack' && !o.target) { const me = tmFriendTok(doc.map, d.pid), bs = doc.map.tokens.filter(t => t.side === 'b' && t.count > 0 && !t.reserve); if (me && bs.length) o.target = bs.sort((a, b) => tmM(doc.map, me, a) - tmM(doc.map, me, b))[0].id; }
+  if (d.k === 'kind' && v === 'attack' && !tmTok(doc.map, o.target)) { const eg = tmEngaged(doc.map, d.pid), me = tmFriendTok(doc.map, d.pid), bs = doc.map.tokens.filter(t => t.side === 'b' && t.count > 0 && !t.reserve);
+    if (eg) o.target = eg.id; else if (me && bs.length) o.target = bs.sort((a, b) => tmM(doc.map, me, a) - tmM(doc.map, me, b))[0].id; }
+  if ((d.k === 'kind' && v === 'attack') || d.k === 'target') { if (o.target) tmAssign(doc.map, d.pid, o.target); }
+  if (d.k === 'kind') o.opts = (o.opts || []).filter(id => { const t = TM_TACTICS.find(x => x.id === id); return t && t.kinds.indexOf(v) !== -1; });
   if (d.k === 'kind' && v === 'wild' && !(o.wild && o.wild.name)) setTimeout(() => ACTIONS['tm-wild']({ pid: d.pid }), 0);
   doc.map.orders[d.pid] = o; });
 CHANGES['tm-ui'] = (v, d) => { tmUi()[d.k] = v; render(); };
+/* assigning eishi to a group: from the group's panel (tick several), the eishi's panel, or an attack order's target */
+function tmEngageRun(doc, pid, gid) {
+  tmAssign(doc.map, pid, gid);
+  doc.map.orders = doc.map.orders || {}; const o = Object.assign({ kind: 'hold' }, doc.map.orders[pid]);
+  if (gid && (o.kind === 'hold' || o.kind === 'attack')) { o.kind = 'attack'; o.target = gid; o.weapon = o.weapon || 'best'; }
+  if (!gid && o.kind === 'attack') o.kind = 'hold';
+  doc.map.orders[pid] = o;
+}
+ACTIONS['tm-engage'] = (d, el) => conRun(doc => { if (!doc.map) return false; tmEngageRun(doc, d.pid, el.checked ? d.id : null); });
+CHANGES['tm-assign'] = (v, d) => conRun(doc => { if (!doc.map) return false; tmEngageRun(doc, d.pid, v || null); });
+ACTIONS['tm-engage-all'] = d => conRun(doc => { if (!doc.map) return false; tmRolling(doc).filter(e => tmFriendTok(doc.map, e.pid)).forEach(e => tmEngageRun(doc, e.pid, d.id)); }, 'Everyone rolling is assigned to this group.');
+ACTIONS['tm-engage-none'] = d => conRun(doc => { const g = doc.map && tmTok(doc.map, d.id); if (!g) return false; (g.engaged || []).slice().forEach(pid => tmEngageRun(doc, pid, null)); });
+ACTIONS['tm-opt'] = d => conRun(doc => {
+  if (!doc.map) return false; doc.map.orders = doc.map.orders || {};
+  const o = Object.assign({ kind: 'hold' }, doc.map.orders[d.pid]), t = TM_TACTICS.find(x => x.id === d.opt); if (!t) return false;
+  let opts = (o.opts || []).slice();
+  if (opts.indexOf(t.id) !== -1) opts = opts.filter(x => x !== t.id);
+  else { opts = opts.filter(x => { const y = TM_TACTICS.find(z => z.id === x); return y && y.group !== t.group; }).concat([t.id]); }
+  o.opts = opts;
+  if (t.id === 'cover' && opts.indexOf('cover') !== -1 && !o.cover) { const me = tmFriendTok(doc.map, d.pid), others = tmRolling(doc).filter(x => x.pid !== d.pid && tmFriendTok(doc.map, x.pid));
+    if (me && others.length) o.cover = others.sort((a, b) => tmM(doc.map, me, tmFriendTok(doc.map, a.pid)) - tmM(doc.map, me, tmFriendTok(doc.map, b.pid)))[0].pid; }
+  doc.map.orders[d.pid] = o;
+});
+/* Combat options: Command Authority sets the numbers */
+ACTIONS['tm-tactics'] = () => {
+  const f = {}; tmTactics().forEach(t => { f[t.id] = { hit: t.hit || 0, vs: t.vs || 0, mul: t.mul || 1, sup: t.sup || 0, cov: t.cov || 0 }; });
+  f.coord = tmCoord(); S.ui.form.tmtac = f; openDrawer('tm-tactics');
+};
+DRAWERS_REG('tm-tactics', function () {
+  const f = S.ui.form.tmtac; if (!f) return ''; const P = 'ui/form/tmtac', gm = S.isGm && !S.readOnly;
+  const n = (id, path, v, extra) => `<input type="number" id="${id}" data-bind="${path}" data-type="number" data-norender value="${v}" ${extra || 'step="5"'} ${gm ? '' : 'disabled'}>`;
+  return `<header><div><p class="kicker">COMBAT CONSOLE · TACTICAL MAP</p><h2>Combat options</h2></div><button class="btn ghost" data-act="close-drawer" aria-label="Close">${icon('x')}</button></header>
+  <div class="body"><p class="small muted" style="margin-top:0">Each eishi can add one option from each group to their order (one rate of fire, one aim, one stance, one role). Change the numbers to balance them; they apply to every session.</p>
+    ${TM_TACTICS.map(t => `<fieldset class="tm-grade"><legend><b>${esc(t.label)}</b> <span class="small muted">${esc(t.desc)}</span></legend>
+      <label class="field">To hit${n('tt-h-' + t.id, `${P}/${t.id}/hit`, f[t.id].hit)}</label>
+      ${t.vs != null ? `<label class="field">BETA to hit them${n('tt-v-' + t.id, `${P}/${t.id}/vs`, f[t.id].vs)}</label>` : ''}
+      ${t.mul != null ? `<label class="field">Shots ×${n('tt-m-' + t.id, `${P}/${t.id}/mul`, f[t.id].mul, 'step="0.5" min="0.5" max="4"')}</label>` : ''}
+      ${t.sup != null ? `<label class="field">The group’s attacks${n('tt-s-' + t.id, `${P}/${t.id}/sup`, f[t.id].sup)}</label>` : ''}
+      ${t.cov != null ? `<label class="field">BETA to hit the covered wingman${n('tt-c-' + t.id, `${P}/${t.id}/cov`, f[t.id].cov)}</label>` : ''}</fieldset>`).join('')}
+    <fieldset class="tm-grade"><legend><b>Fighting as a team</b> <span class="small muted">Automatic, when several eishi attack the same group in one phase</span></legend>
+      <label class="field">Two attacking it${n('tt-c2', `${P}/coord/coord2`, f.coord.coord2)}</label><label class="field">Three or more${n('tt-c3', `${P}/coord/coord3`, f.coord.coord3)}</label>
+      <label class="field">Pincer from opposite sides${n('tt-pc', `${P}/coord/pincer`, f.coord.pincer)}</label></fieldset></div>
+  <footer>${gm ? '<button class="btn primary" data-act="tm-tactics-save">Save</button><button class="btn ghost" data-act="tm-tactics-reset">Back to the defaults</button>' : ''}</footer>`;
+});
+ACTIONS['tm-tactics-save'] = () => {
+  const f = S.ui.form.tmtac; if (!f) return; const out = { coord: {} }, num = (v, lo, hi) => conClamp(Math.round(Number(v) * 2) / 2 || 0, lo, hi);
+  TM_TACTICS.forEach(t => { const x = f[t.id] || {}, o = { hit: num(x.hit, -50, 50) };
+    if (t.vs != null) o.vs = num(x.vs, -50, 50); if (t.mul != null) o.mul = Math.max(0.5, Math.min(4, Number(x.mul) || 1)); if (t.sup != null) o.sup = num(x.sup, -50, 50); if (t.cov != null) o.cov = num(x.cov, -50, 50); out[t.id] = o; });
+  Object.keys(TM_COORD).forEach(k => { out.coord[k] = num((f.coord || {})[k], -30, 30); });
+  S.ui.drawer = null; S.ui.form.tmtac = null;
+  run(async () => { await conLibSave(lib => { lib.tactics = out; }); }, 'Combat options saved.');
+};
+ACTIONS['tm-tactics-reset'] = () => askConfirm('Put every combat option back to its default numbers?', 'Reset', () => { S.ui.drawer = null; S.ui.form.tmtac = null; run(async () => { await conLibSave(lib => { delete lib.tactics; }); }, 'Back to the defaults.'); });
 
 /* ---------------------------------------------------------------- the wild card builder */
 ACTIONS['tm-wild'] = d => {
@@ -16420,6 +16556,8 @@ function tmHowHtml() {
     <p><b>Read off the map:</b> range from distance (blade reach up to 75 m, close 250 m, medium 700 m, long 1.8 km). Guns need a line of sight: walls block it, and the tunnel only opens at its mouth. Cover −10 to hit with guns and lasers. From a flank +5, from the rear +15. A Destroyer’s rear has no armour, and after it charges its flank is open too until the eishi have acted. Firing from the air +5.</p>
     <p><b>Jumping</b> takes a frame out of reach of every BETA on the ground, but Laser class lock on to anything in the air (+20 to hit it). No jumping in the tunnel.</p>
     <p><b>BETA habits:</b> ${Object.keys(TacMap.BETA).map(k => `<span class="tm-habit"><b>${esc((R.beta[k] || {}).label || k)}</b> ${esc(TacMap.BETA[k].note)}, ${TacMap.BETA[k].speed} m a phase${TacMap.BETA[k].charge ? ` (charge ${TacMap.BETA[k].charge} m, +15 to hit, 1.5× damage)` : ''}.</span>`).join(' ')}</p>
+    <p><b>Assigning eishi to a group</b> (tick them in the group’s panel, or pick it as an attack target): the group goes after those eishi only, and attacks only someone else if none of them is in reach. Attacking one group together: two eishi ${conSigned(tmCoord().coord2)} each, three or more ${conSigned(tmCoord().coord3)}, plus ${conSigned(tmCoord().pincer)} for a pincer from opposite sides.</p>
+    <p><b>Combat options</b> (one from each group on an order): ${tmTactics().map(t => `<span class="tm-habit"><b>${esc(t.label)}</b>: ${esc(tmTacText(t))}.</span>`).join(' ')}</p>
     <p><b>Pinned</b> (a Grappler beats the eishi’s evasion by 20 or more): can’t move, −20 to everything, BETA +15 to hit them, until they break free or the Grappler dies. <b>Latched</b> (each Tank class hit): −5 per Tank class, which bite every BETA phase at +20, even in the air, until shaken off.</p>
   </div>`;
 }
@@ -16434,13 +16572,19 @@ function tmPanelHtml(doc) {
       <p class="small" style="margin:0 0 6px">${t.alt === 'air' ? '<b>Jumping</b>: out of reach of ground BETA, exposed to lasers' : '<b>On the ground</b>'} · moves about ${TacMap.allowance(u, t.alt)} m a turn${cond ? ` · ${cond.worst.v === 100 ? 'undamaged' : `${esc(cond.worst.c.label)} ${cond.worst.v}%`}` : ''}</p>
       ${t.pinnedBy && tmTok(map, t.pinnedBy) ? '<p class="small bad-text" style="margin:0 0 6px"><b>Pinned</b> by a Grappler: −20 to everything until they break free.</p>' : ''}
       ${t.latched ? `<p class="small warn-text" style="margin:0 0 6px"><b>${plural(t.latched, 'Tank class')}</b> latched on: −${5 * t.latched}, and they bite every BETA phase.</p>` : ''}
-      ${gm ? `${turn}<button class="btn" data-act="tm-alt" data-id="${esc(t.id)}">${t.alt === 'air' ? 'Land' : 'Jump'}</button>${t.pinnedBy || t.latched ? `<button class="btn ghost" data-act="tm-free" data-id="${esc(t.id)}">Free them</button>` : ''}</div>
+      ${gm ? `<label class="field">Assigned to<select id="tm-as-${esc(t.pid)}" data-change="tm-assign" data-pid="${esc(t.pid)}"><option value="">No group</option>${map.tokens.filter(b => b.side === 'b' && b.count > 0).map(b => `<option value="${esc(b.id)}" ${(b.engaged || []).indexOf(t.pid) !== -1 ? 'selected' : ''}>${esc(`${tmBetaLabel(b, R)} · ${TacMap.cellName(b)} · ${tmM(map, t, b)} m`)}</option>`).join('')}</select></label>
+        ${turn}<button class="btn" data-act="tm-alt" data-id="${esc(t.id)}">${t.alt === 'air' ? 'Land' : 'Jump'}</button>${t.pinnedBy || t.latched ? `<button class="btn ghost" data-act="tm-free" data-id="${esc(t.id)}">Free them</button>` : ''}</div>
         <label class="field" style="margin-top:8px">Latched Tank class<input type="number" id="tm-lat" min="0" max="3" value="${t.latched || 0}" data-change="tm-tok" data-k="latched" data-id="${esc(t.id)}"></label>` : ''}`;
   }
   if (t.side === 'b') {
     const B = TacMap.BETA[t.type] || {}, T = R.beta[t.type] || {};
     return `<h3 style="margin:0">${esc(tmBetaLabel(t, R))}</h3><p class="small muted" style="margin:2px 0 8px">${TacMap.cellName(t)} · ${esc(B.note || '')}. ${T.hp} HP each, armour ${T.armour}, up to ${T.cap} attacks a phase.</p>
       ${t.exposed ? '<p class="small warn-text" style="margin:0 0 6px"><b>Rear open</b> after its charge: flank and rear attacks ignore its armour this turn.</p>' : ''}
+      ${t.suppressed ? '<p class="small warn-text" style="margin:0 0 6px"><b>Suppressed</b>: its attacks are worse this BETA phase.</p>' : ''}
+      <fieldset class="tm-engage"><legend>Eishi assigned to it</legend>${doc.roster.filter(e => get('pilots', e.pid) && tmFriendTok(map, e.pid) && e.status !== 'down').map(e => { const f = tmFriendTok(map, e.pid), on = (t.engaged || []).indexOf(e.pid) !== -1, other = !on && tmEngaged(map, e.pid);
+        return `<label><input type="checkbox" id="tm-en-${esc(t.id)}-${esc(e.pid)}" data-act="tm-engage" data-id="${esc(t.id)}" data-pid="${esc(e.pid)}" ${on ? 'checked' : ''} ${gm ? '' : 'disabled'}><span><b>${esc(conName(e))}</b> <span class="small muted">${tmM(map, f, t)} m${other ? ` · now on ${esc(tmBetaName(other, R))}` : ''}</span></span></label>`; }).join('') || '<span class="small muted">No eishi on the map.</span>'}
+        ${gm ? `<div class="btn-row"><button class="btn ghost" data-act="tm-engage-all" data-id="${esc(t.id)}">Everyone</button>${(t.engaged || []).length ? `<button class="btn ghost" data-act="tm-engage-none" data-id="${esc(t.id)}">Nobody</button>` : ''}</div>` : ''}
+        <p class="small muted" style="margin:4px 0 0">It goes after these eishi only, and their attack orders aim at it. Two attacking it together get ${conSigned(tmCoord().coord2)} each, three or more ${conSigned(tmCoord().coord3)}, and a pincer from opposite sides ${conSigned(tmCoord().pincer)} more.</p></fieldset>
       ${gm ? `<div class="form-grid"><label class="field">Type<select id="tm-bt" data-change="tm-tok" data-k="type" data-id="${esc(t.id)}">${Object.keys(R.beta).map(k => `<option value="${k}" ${t.type === k ? 'selected' : ''}>${esc(R.beta[k].label)}</option>`).join('')}</select></label>
         <label class="field">How many<input type="number" id="tm-bc" min="0" value="${t.count}" data-change="tm-tok" data-k="count" data-id="${esc(t.id)}"></label>
         <label class="field wide">Label<input type="text" id="tm-bl" value="${esc(t.label || '')}" data-change="tm-tok" data-k="label" data-id="${esc(t.id)}" placeholder="e.g. second wave"></label></div>
@@ -16453,21 +16597,26 @@ function tmOrdersHtml(doc) {
   const map = doc.map, R = combatRules(), gm = S.isGm && !S.readOnly, bs = map.tokens.filter(t => t.side === 'b' && t.count > 0 && !t.reserve);
   const rows = doc.roster.filter(e => get('pilots', e.pid)).map(e => {
     const me = tmFriendTok(map, e.pid), o = Object.assign({ kind: 'hold', weapon: 'best' }, (map.orders || {})[e.pid]), who = conName(e);
-    if (!me) return `<tr><td><b>${esc(who)}</b></td><td colspan="5"><span class="small muted">Not on the map.</span> ${gm ? `<button class="btn ghost" data-act="tm-place" data-pid="${esc(e.pid)}">Place</button>` : ''}</td></tr>`;
-    if (!e.on || e.status === 'down') return `<tr class="off"><td><b>${esc(who)}</b><br><span class="small muted">${TacMap.cellName(me)}</span></td><td colspan="5"><span class="small muted">${e.status === 'down' ? (e.pilotOutcome === 'kia' ? 'Killed in action' : 'Machine lost, ejected') : 'Not rolling (ticked off in the roster)'}</span></td></tr>`;
+    if (!me) return `<tr><td><b>${esc(who)}</b></td><td colspan="6"><span class="small muted">Not on the map.</span> ${gm ? `<button class="btn ghost" data-act="tm-place" data-pid="${esc(e.pid)}">Place</button>` : ''}</td></tr>`;
+    if (!e.on || e.status === 'down') return `<tr class="off"><td><b>${esc(who)}</b><br><span class="small muted">${TacMap.cellName(me)}</span></td><td colspan="6"><span class="small muted">${e.status === 'down' ? (e.pilotOutcome === 'kia' ? 'Killed in action' : 'Machine lost, ejected') : 'Not rolling (ticked off in the roster)'}</span></td></tr>`;
     const en = conEntry_(e); e.rp = Number(en.rp) || 0; const k = tmCalc(doc, e, o); delete e.rp;
     let u = null; try { u = conUnit(e); } catch (err) { u = null; }
     const tg = o.kind === 'attack' ? `<select id="tm-o-t-${esc(e.pid)}" data-change="tm-ord" data-k="target" data-pid="${esc(e.pid)}" ${gm ? '' : 'disabled'}><option value="">Choose</option>${bs.map(t => { const s = TacMap.sight(map, me, t);
         return `<option value="${esc(t.id)}" ${o.target === t.id ? 'selected' : ''}>${esc(`${tmBetaLabel(t, R)} · ${tmM(map, me, t)} m ${TacMap.bandOf(map, me, t)}${s.clear ? '' : ' · no sight'} · ${TacMap.aspect(t, me)}`)}</option>`; }).join('')}</select>`
       : o.kind === 'wild' ? `<button class="btn ghost" data-act="tm-wild" data-pid="${esc(e.pid)}">${o.wild && o.wild.name ? esc(o.wild.name) : 'Build it'}</button>` : '<span class="small muted">–</span>';
     const wp = o.kind === 'attack' && u ? `<select id="tm-o-w-${esc(e.pid)}" data-change="tm-ord" data-k="weapon" data-pid="${esc(e.pid)}" ${gm ? '' : 'disabled'}><option value="best">Best for the range</option>${u.weapons.map(w => `<option value="${esc(w.id)}" ${o.weapon === w.id ? 'selected' : ''}>${esc(w.name)} (${esc(w.range)})</option>`).join('')}</select>` : '';
-    return `<tr data-pid="${esc(e.pid)}"><td><button class="btn ghost tm-who" data-act="tm-sel" data-id="${esc(me.id)}"><b>${esc(who)}</b></button><br><span class="small muted">${TacMap.cellName(me)}${me.alt === 'air' ? ' · jumping' : ''}${me.pinnedBy ? ' · pinned' : ''}${me.latched ? ` · ${me.latched} latched` : ''}</span></td>
+    const eg = tmEngaged(map, e.pid), avail = tmTactics().filter(t => t.kinds.indexOf(o.kind) !== -1), chosen = o.opts || [];
+    const optCell = avail.length ? `<div class="tm-opts">${avail.map(t => { const on = chosen.indexOf(t.id) !== -1;
+        return `<button class="tm-chip ${on ? 'on' : ''}" data-act="tm-opt" data-pid="${esc(e.pid)}" data-opt="${t.id}" aria-pressed="${on}" title="${esc(`${t.label}: ${t.desc}. ${tmTacText(t)}`)}" ${gm ? '' : 'disabled'}>${esc(t.short)}</button>`; }).join('')}</div>
+      ${chosen.indexOf('cover') !== -1 && avail.some(t => t.id === 'cover') ? `<label class="tm-inline small">Covering<select id="tm-o-c-${esc(e.pid)}" data-change="tm-ord" data-k="cover" data-pid="${esc(e.pid)}" ${gm ? '' : 'disabled'}>${tmRolling(doc).filter(x => x.pid !== e.pid && tmFriendTok(map, x.pid)).map(x => `<option value="${esc(x.pid)}" ${o.cover === x.pid ? 'selected' : ''}>${esc(conName(x))}</option>`).join('')}</select></label>` : ''}
+      ${chosen.indexOf('bait') !== -1 && avail.some(t => t.id === 'bait') && !tmBaitGroup(map, e.pid, o) ? '<span class="small warn-text">Assign them to a group to bait it.</span>' : ''}` : '<span class="small muted">–</span>';
+    return `<tr data-pid="${esc(e.pid)}"><td><button class="btn ghost tm-who" data-act="tm-sel" data-id="${esc(me.id)}"><b>${esc(who)}</b></button><br><span class="small muted">${TacMap.cellName(me)}${me.alt === 'air' ? ' · jumping' : ''}${me.pinnedBy ? ' · pinned' : ''}${me.latched ? ` · ${me.latched} latched` : ''}${eg ? ` · on ${esc(tmBetaName(eg, R))}${eg.label ? ` (${esc(eg.label)})` : ''}` : ''}</span></td>
       <td><select id="tm-o-k-${esc(e.pid)}" data-change="tm-ord" data-k="kind" data-pid="${esc(e.pid)}" ${gm ? '' : 'disabled'}>${TM_ORDERS.map(([v, l]) => `<option value="${v}" ${o.kind === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></td>
-      <td>${tg}</td><td>${wp}</td>
+      <td>${tg}</td><td>${wp}</td><td>${optCell}</td>
       <td class="tm-need ${k.na ? 'bad-text' : ''}">${esc(tmNeedText(k))}${k.parts ? `<details><summary>Why</summary><span class="small muted">${esc(partsText(k.parts))}${k.kind === 'attack' ? `. ${k.per}${k.blast ? ` + ${k.blast} blast` : ''} damage a hit${k.soft ? ', no armour' : ''}.` : ''}</span></details>` : ''}</td></tr>`;
   }).join('');
-  return `<div class="scroll-x"><table class="data tm-orders"><thead><tr><th>Eishi</th><th>Order</th><th>Target</th><th>Weapon</th><th>Needs</th></tr></thead><tbody>${rows}</tbody></table></div>
-    <p class="small muted" style="margin:6px 0 0">Own rolls and RP bonuses typed in the roster count here too: shots in order, then anything else.</p>`;
+  return `<div class="scroll-x"><table class="data tm-orders"><thead><tr><th>Eishi</th><th>Order</th><th>Target</th><th>Weapon</th><th>Options</th><th>Needs</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="small muted" style="margin:6px 0 0">Options: one from each group, hover for what it does (change the numbers under <b>Combat options</b>). Eishi attacking the same group together get a team bonus automatically. Own rolls and RP bonuses typed in the roster count here too: shots in order, then anything else.</p>`;
 }
 function tmPlanHtml(doc) {
   const map = doc.map, plan = map.plan, R = combatRules(), gm = S.isGm && !S.readOnly, friends = tmFriends(doc).filter(f => !f.down && f.tok);
@@ -16507,7 +16656,7 @@ function tmSectionHtml(doc) {
       : `<button class="btn ghost" data-act="tm-back-orders" ${gm ? '' : 'disabled'}>Back to orders</button><button class="btn ghost" data-act="tm-plan" ${gm && !closed ? '' : 'disabled'}>Suggest again</button><button class="btn ghost" data-act="tm-call">${icon('dice', 14)} Copy turn call</button><button class="btn primary" data-act="tm-resolve-beta" ${gm && !closed ? '' : 'disabled'}>${icon('dice', 14)} Roll BETA phase</button>`}</div></div>`;
   const scen = gm ? `<div class="tm-scen"><label class="field">Set-up for this map<select id="tm-scen" data-change="tm-ui" data-k="scen"><option value="">Choose a set-up</option>${Object.keys(TM_SCEN).filter(k => !TM_SCEN[k].map || TM_SCEN[k].map === map.preset).map(k => `<option value="${k}" ${ui.scen === k ? 'selected' : ''}>${esc(TM_SCEN[k].label)}</option>`).join('')}</select></label><button class="btn ghost" data-act="tm-scenario">Apply</button></div>` : '';
   return `<section class="plate tm" id="tm"><div class="record-head"><div><h2>Tactical map</h2><p class="small muted" style="margin:2px 0 0">${esc(map.name)} · ${map.w} × ${map.h} squares of ${map.cell} m${map.note ? ` · ${esc(map.note)}` : ''}</p></div>
-      <div class="btn-row"><button class="btn ghost" data-act="tm-how" aria-expanded="${!!ui.how}">${ui.how ? 'Hide how it works' : 'How combat works'}</button><label class="small tm-inline"><input type="checkbox" data-act="toggle-bool" data-path="ui/tm/reach" ${ui.reach ? 'checked' : ''}> Show BETA reach</label>
+      <div class="btn-row"><button class="btn ghost" data-act="tm-how" aria-expanded="${!!ui.how}">${ui.how ? 'Hide how it works' : 'How combat works'}</button><button class="btn ghost" data-act="tm-tactics">Combat options</button><label class="small tm-inline"><input type="checkbox" data-act="toggle-bool" data-path="ui/tm/reach" ${ui.reach ? 'checked' : ''}> Show BETA reach</label>
         <button class="btn" data-act="tm-map-copy">${icon('image', 14)} Copy map</button><button class="btn ghost" data-act="tm-map-dl">${icon('download', 14)} PNG</button>${gm ? '<button class="btn ghost" data-act="tm-remove">Remove map</button>' : ''}</div></div>
     ${ui.how ? tmHowHtml() : ''}${bar}${tools}
     <div class="tm-grid"><div class="tm-board">${tmSvg(doc, map, tmLiveTokens(doc), { live: true, sel: ui.sel, mode: ui.mode, reach: ui.reach, plan: phase === 'beta' ? map.plan : null })}</div>

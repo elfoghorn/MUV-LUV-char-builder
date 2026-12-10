@@ -1557,6 +1557,12 @@ h3.dd-sh { display: flex; align-items: baseline; gap: 8px; margin: 14px 0 8px; p
 .tm-preview { border: 1px solid var(--status-warning); background: var(--warn-soft); border-radius: 6px; padding: 8px 10px; margin: 10px 0 6px; }
 .tm-grades { display: grid; gap: 8px; } .tm-grade { border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px 10px; margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 10px; align-items: end; }
 .tm-grade legend { padding: 0 4px; } .tm-grade .tm-g-text { grid-column: 1 / -1; } .tm-grade .tm-g-stun { grid-column: 1 / -1; margin: 0; }
+.tm-opts { display: flex; flex-wrap: wrap; gap: 4px; max-width: 260px; }
+.tm-chip { font: 600 11px/1 var(--font-cond); letter-spacing: .02em; padding: 5px 8px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; }
+.tm-chip:hover { border-color: var(--accent); color: var(--text); } .tm-chip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.tm-chip:disabled { cursor: default; opacity: .6; }
+.tm-engage { border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px 8px; margin: 4px 0 8px; display: grid; gap: 4px; } .tm-engage legend { font-weight: 600; padding: 0 4px; }
+.tm-engage label { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px; align-items: start; } .tm-engage label > span { overflow-wrap: normal; word-break: normal; } .tm-engage b { font-weight: 600; }
 .tm-round-extra { margin: 4px 0 8px; } .tm-lines { margin: 0 0 6px; padding-left: 18px; font-size: 13px; } .tm-lines li { margin: 2px 0; }
 .tm-round-extra summary { cursor: pointer; color: var(--muted); font-size: 13px; } .tm-thumb { max-width: 640px; margin-top: 6px; border: 1px solid var(--line); border-radius: 6px; padding: 4px; background: #0b141c; }
 @media (max-width: 600px) { .con-stage-row { grid-template-columns: 22px minmax(0, 1fr) minmax(0, 1fr); padding-bottom: 10px; border-bottom: 1px solid var(--line); }
@@ -1569,10 +1575,10 @@ h3.dd-sh { display: flex; align-items: baseline; gap: 8px; margin: 14px 0 8px; p
 <body>
 <div id="auth-root"><div class="boot"><div class="plate boot-card"><h1>UNTSF-COMM</h1><p>Loading…</p></div></div></div>
 <div id="app"></div>
-<script>window.UNTSF_BUILD = '5fcbb8336e';</script>
+<script>window.UNTSF_BUILD = '6e76a3c681';</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js"></script>
-<script src="config.js?v=5fcbb8336e"></script>
-<script src="bridge.js?v=5fcbb8336e"></script>
+<script src="config.js?v=6e76a3c681"></script>
+<script src="bridge.js?v=6e76a3c681"></script>
 <noscript>UNTSF-COMM needs JavaScript switched on.</noscript>
 </body>
 </html>

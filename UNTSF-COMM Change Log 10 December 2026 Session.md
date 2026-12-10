@@ -4,7 +4,7 @@ Dec 10, 2026
 
 ## Overview
 
-This session added a **tactical map** to the Combat Console, plus fuller BETA attacks and a wild card builder for custom actions. The build number is now `5fcbb8336e`. No database migration is needed: the map is stored inside each console session.
+This session added a **tactical map** to the Combat Console, plus fuller BETA attacks and a wild card builder for custom actions. The build number is now `6e76a3c681`. No database migration is needed: the map is stored inside each console session.
 
 **To deploy:**
 
@@ -30,3 +30,9 @@ This session added a **tactical map** to the Combat Console, plus fuller BETA at
 | 11 | EMBER BLADE set-ups | One-click set-ups on the K-12 map for each EMBER BLADE stage: blade lanes with twelve targets; the tunnel with a second wave in reserve; a Grappler duel for each eishi; and a Destroyer for each element. | `site/app.js` |
 | 12 | EMBER BLADE files | The session carries the K-12 map. The briefing's roll line now says roll the number or higher, matching the console. The GM pack has map steps for every stage, a players' explainer post, and an updated quick reference. | `operations/ember-blade/*` |
 | 13 | Operations README | How to put a map in a future operation's session. | `operations/README.md` |
+| 14 | Assigning eishi to a BETA group | Tick any number of eishi onto a group from its panel (or **Everyone**), choose a group from an eishi's panel, or pick it as an attack target. An assigned group goes after its eishi only (anyone else only if none of them is in reach), and dotted lines on the map and in shared images show who's on what. Each eishi is on one group at a time. | `site/app.js`, `site/index.html` |
+| 15 | Fighting as a team | Eishi who attack the same group in one phase get +5 each for two, +10 each for three or more, and +5 more for a pincer from opposite sides. | `site/app.js` |
+| 16 | Combat options | Each order can carry one option from each group: **Aimed fire** (+10, half the shots) or **Full burst** (−10, twice the shots); **Go for the weak point** (−15, ignores armour); **Charge in** (blade +10, BETA +10 to hit you) or **Guarded** (−10, BETA −10); **Suppressing fire** (no damage; a hit gives the group −15 this BETA phase), **Cover a wingman** (−10; BETA −10 to hit them) or **Draw its attention** (the group comes for you only; BETA −10). They're chips in the Orders table, are listed in the turn call and the results, and are explained under **How combat works**. | `site/app.js`, `site/index.html` |
+| 17 | Combat options editor | **Combat options** on the map lets Command Authority change every number above, including the team bonuses, and reset them to the defaults. Saved with the manoeuvre library. | `site/app.js` |
+| 18 | EMBER BLADE set-ups use them | Stage 2 splits the eishi between the two groups. Stage 3 assigns each Grappler to its eishi with an attack order. Stage 4 assigns each Destroyer to its element, with the first eishi evading as bait. | `site/app.js`, `operations/ember-blade/GM pack.md` |
+
