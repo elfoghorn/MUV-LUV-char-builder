@@ -16764,6 +16764,345 @@ conPage = function (doc) {
 };
 
 ;
+/* =====================================================================
+   UNTSF-COMM — Date and weather.
+   Shows everyone what day and time it is in the campaign, where the unit
+   is, and what it's like outside. Command Authority writes one card per
+   point in time; one card is "current", and that's the one players see
+   on the Date and Weather page, in the top bar and on their dashboard.
+   Earlier current cards make the log. Cards can be prepared ahead and
+   made current when the clock gets there.
+
+   Each card can be posted to Discord through the site's relay (the same
+   webhooks as everything else) as an embed. Posting again updates the
+   same message in place; "Post as a new message" starts a fresh one,
+   for a new day. Cards live in the `weather` collection, which only
+   Command Authority can change (…_date_and_weather.sql).
+   ===================================================================== */
+'use strict';
+if (COLLECTIONS.indexOf('weather') === -1) COLLECTIONS.push('weather');
+if (APPLICANT_ROUTES.indexOf('weather') === -1) APPLICANT_ROUTES.push('weather');
+/* Backups: the cards go with missions and reports. */
+{ const b = EXPORT_BUNDLES.find(x => x[0] === 'ops'); if (b && b[3].indexOf('weather') === -1) b[3].push('weather'); }
+Object.assign(ICON_PATHS, { cloud: 'M7 18h10.5a4 4 0 0 0 .4-7.98A6 6 0 0 0 6.3 9.1 4.5 4.5 0 0 0 7 18z' });
+
+/* ---------------------------------------------------------------- vocabulary */
+const WX_SKY = [
+  ['clear', '☀️', 'Clear', 0xe0b43c], ['fair', '🌤️', 'Fair', 0xd9b04a], ['partly', '⛅', 'Partly cloudy', 0x9fb3c2], ['cloudy', '☁️', 'Cloudy', 0x8a99a6],
+  ['showers', '🌦️', 'Showers', 0x6f93b0], ['rain', '🌧️', 'Rain', 0x4d7ea8], ['storm', '⛈️', 'Thunderstorm', 0x5a4f8c], ['snow', '🌨️', 'Snow or sleet', 0xc7d6e2],
+  ['mist', '🌫️', 'Mist or fog', 0x9aa5ad], ['gale', '🌬️', 'Gale', 0x5f7f8f], ['smoke', '🌁', 'Smoke or haze', 0x8c7a6b]];
+const WX_MOON = [['new', '🌑', 'New moon'], ['waxing-crescent', '🌒', 'Waxing crescent'], ['first-quarter', '🌓', 'First quarter'], ['waxing-gibbous', '🌔', 'Waxing gibbous'],
+  ['full', '🌕', 'Full moon'], ['waning-gibbous', '🌖', 'Waning gibbous'], ['last-quarter', '🌗', 'Last quarter'], ['waning-crescent', '🌘', 'Waning crescent']];
+const WX_DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW', 'Calm', 'Variable'];
+const wxSky = k => WX_SKY.find(x => x[0] === k) || WX_SKY[3];
+const wxMoon = k => WX_MOON.find(x => x[0] === k) || null;
+const WX_TZ = 9; /* the campaign keeps Japan Standard Time */
+
+/* ---------------------------------------------------------------- sun and moon from the date and place */
+function wxSun(iso, lat, lon) {
+  if (!iso || lat == null || lon == null || lat === '' || lon === '') return null;
+  const rad = Math.PI / 180, d = new Date(iso + 'T00:00:00Z'), N = Math.floor((d - Date.UTC(d.getUTCFullYear(), 0, 0)) / 864e5), lngHour = lon / 15;
+  const at = rising => {
+    const t = N + ((rising ? 6 : 18) - lngHour) / 24, M = 0.9856 * t - 3.289;
+    const L = ((M + 1.916 * Math.sin(M * rad) + 0.020 * Math.sin(2 * M * rad) + 282.634) % 360 + 360) % 360;
+    let RA = ((Math.atan(0.91764 * Math.tan(L * rad)) / rad) % 360 + 360) % 360;
+    RA = (RA + Math.floor(L / 90) * 90 - Math.floor(RA / 90) * 90) / 15;
+    const sinDec = 0.39782 * Math.sin(L * rad), cosDec = Math.cos(Math.asin(sinDec));
+    const cosH = (Math.cos(90.833 * rad) - sinDec * Math.sin(lat * rad)) / (cosDec * Math.cos(lat * rad));
+    if (cosH > 1 || cosH < -1) return null;
+    const H = (rising ? 360 - Math.acos(cosH) / rad : Math.acos(cosH) / rad) / 15;
+    const local = (((H + RA - 0.06571 * t - 6.622 - lngHour + WX_TZ) % 24) + 24) % 24, mins = Math.round(local * 60) % 1440;
+    return String(Math.floor(mins / 60)).padStart(2, '0') + ':' + String(mins % 60).padStart(2, '0');
+  };
+  return { rise: at(true), set: at(false) };
+}
+/* Moon phase at the card's local time: age in days since the reference new moon of 6 January 2000, 18:14 UTC. */
+function wxMoonPhase(iso, time) {
+  if (!iso) return null;
+  const [h, m] = String(time || '12:00').split(':').map(Number), ms = Date.parse(iso + 'T00:00:00Z') + ((h || 0) - WX_TZ) * 36e5 + (m || 0) * 6e4;
+  const syn = 29.530588853, age = (((ms - Date.UTC(2000, 0, 6, 18, 14)) / 864e5) % syn + syn) % syn;
+  return { key: WX_MOON[Math.round(age / syn * 8) % 8][0], age: Math.round(age * 10) / 10, lit: Math.round((1 - Math.cos(2 * Math.PI * age / syn)) / 2 * 100) };
+}
+
+/* ---------------------------------------------------------------- cards */
+const wxSettings = () => Object.assign({ currentId: null, channel: '', autoUpdate: true }, get('settings', 'weather') || {});
+const wxOrder = c => (c.date || '') + 'T' + (c.time || '00:00');
+const wxCards = () => list('weather').sort((a, b) => wxOrder(b).localeCompare(wxOrder(a)) || String(b.at || '').localeCompare(String(a.at || '')));
+function wxCurrent() {
+  const s = wxSettings(), c = s.currentId && get('weather', s.currentId);
+  if (c) return c;
+  return wxCards().find(x => x.shownAt) || null;
+}
+/* Players see the current card and every card that has been current. Prepared cards stay with Command Authority. */
+const wxVisible = c => S.isGm && !S.ui.previewAs ? true : !!c.shownAt || (wxCurrent() || {}).id === c.id;
+const WX_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], WX_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const wxDateLong = iso => { if (!iso) return 'Date not set'; const d = new Date(iso + 'T00:00:00Z'); return `${WX_DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${WX_MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
+const wxDateShort = iso => { if (!iso) return ''; const d = new Date(iso + 'T00:00:00Z'); return `${WX_DAYS[d.getUTCDay()].slice(0, 3)} ${d.getUTCDate()} ${WX_MONTHS[d.getUTCMonth()].slice(0, 3)} ${d.getUTCFullYear()}`; };
+const wxNum = v => v === null || v === undefined || v === '' || isNaN(Number(v)) ? null : Number(v);
+const wxTemp = v => wxNum(v) == null ? '' : `${Number(v)}°C`;
+function wxWind(c) {
+  if (c.windDir === 'Calm') return 'Calm';
+  const sp = wxNum(c.wind), gu = wxNum(c.gust);
+  return [c.windDir && c.windDir !== 'Variable' ? c.windDir : c.windDir === 'Variable' ? 'Variable' : '', sp != null ? `${sp} km/h` : ''].filter(Boolean).join(' ') + (gu != null ? `, gusting ${gu}` : '');
+}
+function wxTempLine(c) {
+  const bits = [];
+  if (wxNum(c.temp) != null) bits.push(`${wxTemp(c.temp)} now`);
+  if (wxNum(c.high) != null) bits.push(`high ${wxTemp(c.high)}`);
+  if (wxNum(c.low) != null) bits.push(`low ${wxTemp(c.low)}`);
+  if (wxNum(c.feels) != null) bits.push(`feels like ${wxTemp(c.feels)}`);
+  return bits.join(' · ');
+}
+const wxSunLine = c => [c.sunrise ? `Sunrise ${c.sunrise}` : '', c.sunset ? `Sunset ${c.sunset}` : ''].filter(Boolean).join(' · ');
+const wxMoonLine = c => { const m = wxMoon(c.moon); return m ? `${m[1]} ${m[2]}${c.moonNote ? `, ${c.moonNote}` : ''}` : (c.moonNote || ''); };
+/* Has the card changed since it was last posted? */
+const wxSig = c => JSON.stringify(['date', 'time', 'place', 'doing', 'sky', 'conditions', 'temp', 'high', 'low', 'feels', 'windDir', 'wind', 'gust', 'cloud', 'vis', 'sea', 'sunrise', 'sunset', 'moon', 'moonNote', 'outside'].map(k => c[k] == null ? '' : c[k]));
+
+/* ---------------------------------------------------------------- Discord text and embed */
+function wxDiscordText(c) {
+  const sky = wxSky(c.sky), L = [];
+  L.push(`# 📅 ${wxDateLong(c.date).toUpperCase()}`);
+  if (c.place) L.push(`-# Campaign clock · ${c.place}`);
+  L.push('');
+  if (c.time || c.doing) L.push(`🕐 ${c.time ? `**${c.time} JST**` : ''}${c.time && c.doing ? ' · ' : ''}${c.doing || ''}`, '');
+  L.push(`${sky[1]} **${c.conditions || sky[2]}**`);
+  const t = wxTempLine(c); if (t) L.push(`🌡️ ${t}`);
+  const w = wxWind(c); if (w) L.push(`💨 **Wind** ${w}`);
+  if (c.cloud) L.push(`☁️ **Cloud** ${c.cloud}`);
+  if (c.sea) L.push(`🌊 **Sea** ${c.sea}`);
+  if (c.vis) L.push(`👁️ **Visibility** ${c.vis}`);
+  const s = wxSunLine(c); if (s) L.push(`🌅 ${s}`);
+  const m = wxMoonLine(c); if (m) L.push(m);
+  if (c.outside) L.push('', `**Outside:** ${c.outside}`);
+  return L.join('\n').slice(0, 2000);
+}
+function wxEmbed(c) {
+  const sky = wxSky(c.sky), fields = [];
+  const f = (name, value, inline) => { if (value) fields.push({ name, value: String(value).slice(0, 1024), inline: inline !== false }); };
+  f('🌡️ Temperature', wxTempLine(c)); f('💨 Wind', wxWind(c)); f('👁️ Visibility', c.vis); f('☁️ Cloud', c.cloud); f('🌊 Sea', c.sea);
+  f('🌅 Sun', wxSunLine(c)); f('Moon', wxMoonLine(c));
+  if (c.outside) f('Outside', c.outside, false);
+  const desc = [(c.time || c.doing) ? `🕐 ${c.time ? `**${c.time} JST**` : ''}${c.time && c.doing ? ' · ' : ''}${c.doing || ''}` : '', `${sky[1]} **${c.conditions || sky[2]}**`].filter(Boolean).join('\n\n');
+  return { title: `📅 ${wxDateLong(c.date).toUpperCase()}`.slice(0, 256), description: desc.slice(0, 4000), color: sky[3], fields: fields.slice(0, 25),
+    footer: { text: `${BRAND.code} · Campaign clock${c.place ? ' · ' + c.place : ''}`.slice(0, 2048) } };
+}
+
+/* ---------------------------------------------------------------- shared pieces of the page */
+function wxCardHtml(c, big) {
+  const sky = wxSky(c.sky), stat = (ic, label, value) => value ? `<div class="wx-stat"><span class="wx-stat-l">${ic} ${esc(label)}</span><b>${esc(value)}</b></div>` : '';
+  return `<article class="plate wx-card ${big ? 'big' : ''}" style="--wx:#${sky[3].toString(16).padStart(6, '0')}">
+    <div class="wx-top"><div class="wx-when"><p class="kicker">CAMPAIGN CLOCK${c.place ? ' · ' + esc(c.place.toUpperCase()) : ''}</p>
+      <h2 class="wx-date">${esc(wxDateLong(c.date))}</h2>
+      ${c.time || c.doing ? `<p class="wx-doing">${c.time ? `<b class="wx-time">${esc(c.time)} JST</b>` : ''}${c.time && c.doing ? ' · ' : ''}${esc(c.doing || '')}</p>` : ''}</div>
+      <div class="wx-sky" aria-label="${esc(sky[2])}"><span class="wx-emoji" aria-hidden="true">${sky[1]}</span>${wxNum(c.temp) != null ? `<b class="wx-temp">${esc(wxTemp(c.temp))}</b>` : ''}</div></div>
+    <p class="wx-cond">${esc(c.conditions || sky[2])}</p>
+    <div class="wx-stats">${stat('🌡️', 'Temperature', wxTempLine(c))}${stat('💨', 'Wind', wxWind(c))}${stat('👁️', 'Visibility', c.vis)}${stat('☁️', 'Cloud', c.cloud)}
+      ${stat('🌊', 'Sea', c.sea)}${stat('🌅', 'Sun', wxSunLine(c))}${stat(wxMoon(c.moon) ? wxMoon(c.moon)[1] : '🌙', 'Moon', wxMoon(c.moon) ? wxMoon(c.moon)[2] + (c.moonNote ? ', ' + c.moonNote : '') : c.moonNote)}</div>
+    ${c.outside ? `<p class="wx-outside"><b>Outside:</b> ${esc(c.outside)}</p>` : ''}</article>`;
+}
+function wxChipHtml() {
+  const c = wxCurrent(); if (!c) return '';
+  return `<button class="wx-chip" data-act="nav" data-route="weather" title="Date and weather: ${esc(wxDateLong(c.date))}${c.time ? ', ' + esc(c.time) : ''}, ${esc(c.conditions || wxSky(c.sky)[2])}">
+    <span aria-hidden="true">${wxSky(c.sky)[1]}</span><b>${esc(wxDateShort(c.date).toUpperCase())}</b>${c.time ? `<span class="wx-chip-x">${esc(c.time)}</span>` : ''}${wxNum(c.temp) != null ? `<span class="wx-chip-x">${esc(wxTemp(c.temp))}</span>` : ''}</button>`;
+}
+function wxStripHtml() {
+  const c = wxCurrent(); if (!c) return '';
+  return `<button class="wx-strip" data-act="nav" data-route="weather"><span class="wx-strip-sky" aria-hidden="true">${wxSky(c.sky)[1]}</span>
+    <span><b>${esc(wxDateLong(c.date))}</b>${c.time ? ` · ${esc(c.time)} JST` : ''}${c.place ? ` · ${esc(c.place)}` : ''}<br>
+    <span class="small muted">${esc(c.conditions || wxSky(c.sky)[2])}${wxNum(c.temp) != null ? ' · ' + esc(wxTemp(c.temp)) : ''}${wxWind(c) ? ' · wind ' + esc(wxWind(c)) : ''}</span></span>
+    <span class="wx-strip-go small">Date and weather ${icon('chevron', 12)}</span></button>`;
+}
+
+/* ---------------------------------------------------------------- the page */
+ROUTE_DEPT.weather = 'CMD';
+route('weather', 'Date and Weather', function () {
+  ensureDiscord();
+  const gm = S.isGm && !S.ui.previewAs, cur = wxCurrent(), s = wxSettings(), all = wxCards().filter(wxVisible);
+  const head = `<div class="page-head"><div><p class="kicker">COMMAND · CAMPAIGN CLOCK</p><h1>Date and Weather</h1>
+      <p>What day and time it is in the campaign, where the unit is, and what it’s like outside.</p></div>
+      ${gm ? `<div class="btn-row"><button class="btn primary" data-act="wx-new">${icon('plus', 16)} New card</button>${cur ? `<button class="btn" data-act="wx-next" data-id="${cur.id}">Next card from this one</button>` : ''}</div>` : ''}</div>`;
+  if (!cur && !all.length) return head + `<div class="plate wx-empty"><p>${gm ? 'No date and weather cards yet. Use <b>New card</b> to write the first one, or load the starter cards with System Administration → Restore from backup.' : 'Command Authority hasn’t posted the date and weather yet.'}</p></div>`;
+  let gmTools = '';
+  if (gm && cur) {
+    const cd = campaignDate(), diff = cur.date ? Math.round((Date.parse(cur.date) - Date.parse(cd)) / 864e5) : 0, ds = S.discordState || {}, dc = cur.discord || {};
+    const stale = dc.messageId && dc.sig !== wxSig(cur), busy = S.ui.wxBusy;
+    const chans = ds.status === 'ready' ? ds.channels : [], ch = wxChannel(chans);
+    const discordRow = ds.status === 'ready'
+      ? `<div class="wx-discord"><label class="field">Discord channel<select id="wx-ch" data-change="wx-channel">${chans.map(c => `<option value="${esc(c)}" ${c === ch ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+          <div class="btn-row">${dc.messageId ? `<button class="btn primary" data-act="wx-post" data-id="${cur.id}" ${busy ? 'disabled' : ''}>${busy === 'edit' ? 'Updating…' : 'Update on Discord'}</button><button class="btn" data-act="wx-post" data-id="${cur.id}" data-fresh="1" ${busy ? 'disabled' : ''}>${busy === 'new' ? 'Posting…' : 'Post as a new message'}</button>`
+            : `<button class="btn primary" data-act="wx-post" data-id="${cur.id}" ${busy ? 'disabled' : ''}>${busy ? 'Posting…' : 'Post to Discord'}</button>`}
+            <label class="small"><input type="checkbox" data-act="wx-auto" ${s.autoUpdate ? 'checked' : ''}> Update the Discord post when I save this card</label></div>
+          <p class="small muted" style="margin:6px 0 0">${dc.messageId ? `${stale ? '<span class="warn-text">Changed since it was posted · </span>' : ''}Posted to ${esc(dc.channel)} · last ${dc.edited ? 'updated' : 'posted'} ${esc(fmtDT(dc.at))}. <b>Update on Discord</b> edits that same message; <b>Post as a new message</b> starts a fresh one (for a new day).` : 'Not posted yet. Once it’s posted, changes can update the same message.'}</p></div>`
+      : `<p class="small muted wx-discord">${ds.status === 'loading' ? 'Checking Discord…' : esc(ds.error || 'Discord isn’t set up.')} You can still copy the text or download the image.</p>`;
+    gmTools = `<section class="plate wx-tools"><h2>Command Authority <span class="sub">Only you see this panel.</span></h2>
+      ${cur.date && diff > 0 ? `<div class="notice"><b>The campaign date is ${esc(fmtCampaign(cd))}</b>, ${plural(diff, 'day')} behind this card. Advancing it runs supply, research, training and production for those days.
+          <div class="btn-row" style="margin-top:8px"><button class="btn" data-act="wx-advance" data-days="${diff}">Advance the campaign ${plural(diff, 'day')}</button></div></div>`
+        : cur.date && diff < 0 ? `<p class="small muted">This card is set before the campaign date (${esc(fmtCampaign(cd))}), as for a lead-up or a flashback. The campaign date is left alone.</p>` : ''}
+      <div class="btn-row"><button class="btn" data-act="wx-edit" data-id="${cur.id}">Edit this card</button><button class="btn ghost" data-act="wx-copy" data-id="${cur.id}">Copy text for Discord</button><button class="btn ghost" data-act="wx-dl" data-id="${cur.id}">${icon('download', 14)} Download image</button></div>
+      ${discordRow}</section>`;
+  }
+  const rows = all.filter(c => !cur || c.id !== cur.id);
+  const log = rows.length ? `<section class="plate"><h2>${gm ? 'All cards' : 'Earlier days'} <span class="sub">${gm ? 'Prepared cards stay hidden from players until you make them current.' : 'Most recent first.'}</span></h2>
+    <div class="scroll-x"><table class="data wx-log"><thead><tr><th>Date</th><th>Time</th><th>Place</th><th>Weather</th><th>Temp</th>${gm ? '<th>Status</th><th>Discord</th><th></th>' : ''}</tr></thead><tbody>
+    ${rows.map(c => { const sky = wxSky(c.sky), dc = c.discord || {};
+      return `<tr><td>${esc(wxDateShort(c.date))}</td><td>${esc(c.time || '–')}</td><td>${esc(c.place || '–')}</td><td>${sky[1]} ${esc(c.conditions || sky[2])}</td><td>${esc(wxTemp(c.temp) || '–')}</td>
+        ${gm ? `<td>${c.shownAt ? '<span class="chip">Shown</span>' : '<span class="chip warn">Prepared</span>'}</td><td class="small">${dc.messageId ? esc(dc.channel) : '<span class="muted">Not posted</span>'}</td>
+          <td><div class="btn-row"><button class="btn" data-act="wx-current" data-id="${c.id}">Make current</button><button class="btn ghost" data-act="wx-edit" data-id="${c.id}">Edit</button><button class="btn ghost" data-act="wx-delete" data-id="${c.id}">Delete</button></div></td>` : ''}</tr>`; }).join('')}
+    </tbody></table></div></section>` : '';
+  return head + `<div class="wx-page">${cur ? wxCardHtml(cur, true) : ''}${gmTools}${log}</div>`;
+}, { shared: true });
+
+/* ---------------------------------------------------------------- the editor */
+const WX_BLANK = () => ({ date: campaignDate(), time: '08:00', place: '', zoneId: '', lat: null, lon: null, doing: '', sky: 'cloudy', conditions: '', temp: null, high: null, low: null, feels: null,
+  windDir: 'N', wind: null, gust: null, cloud: '', vis: '', sea: '', sunrise: '', sunset: '', moon: '', moonNote: '', outside: '' });
+function wxOpen(card, isNew) { S.ui.wx = { isNew, c: Object.assign(WX_BLANK(), clone(card || {})) }; if (isNew) delete S.ui.wx.c.discord; openDrawer('wx-edit'); }
+ACTIONS['wx-new'] = () => { const cur = wxCurrent(), c = WX_BLANK(); if (cur) Object.assign(c, { place: cur.place, zoneId: cur.zoneId, lat: cur.lat, lon: cur.lon }); wxFillSky(c, true); wxOpen(c, true); };
+ACTIONS['wx-next'] = d => { const from = get('weather', d.id); if (!from) return;
+  const c = Object.assign(clone(from), { id: undefined, shownAt: null, discord: null, date: addDays(from.date || campaignDate(), 1) }); delete c.id; wxFillSky(c, true); wxOpen(c, true); };
+ACTIONS['wx-edit'] = d => { const c = get('weather', d.id); if (c) wxOpen(Object.assign({}, c), false); };
+/* Sunrise, sunset and the moon for the card's date, time and place. */
+function wxFillSky(c, quiet) {
+  const z = c.zoneId ? get('zones', c.zoneId) : null, lat = wxNum(c.lat) != null ? wxNum(c.lat) : z ? Number(z.lat) : null, lon = wxNum(c.lon) != null ? wxNum(c.lon) : z ? Number(z.lon) : null;
+  const sun = wxSun(c.date, lat, lon), moon = wxMoonPhase(c.date, c.time);
+  if (sun) { c.sunrise = sun.rise || ''; c.sunset = sun.set || ''; }
+  if (moon) c.moon = moon.key;
+  if (!quiet && !sun) toast('Choose a zone or enter a latitude and longitude to work out sunrise and sunset.', true);
+  return { sun, moon };
+}
+ACTIONS['wx-sky-fill'] = () => { const r = wxFillSky(S.ui.wx.c); if (r.sun) toast(`Sunrise ${r.sun.rise}, sunset ${r.sun.set}; moon ${wxMoon(r.moon.key)[2].toLowerCase()} (${r.moon.lit}% lit).`); render(); };
+CHANGES['wx-zone'] = v => { const c = S.ui.wx.c, z = v ? get('zones', v) : null; c.zoneId = v; if (z) { c.lat = Number(z.lat); c.lon = Number(z.lon); if (!c.place) c.place = z.name; } render(); };
+ACTIONS['wx-pick-sky'] = d => { S.ui.wx.c.sky = d.k; render(); };
+ACTIONS['wx-pick-moon'] = d => { S.ui.wx.c.moon = S.ui.wx.c.moon === d.k ? '' : d.k; render(); };
+DRAWERS_REG('wx-edit', function () {
+  const W = S.ui.wx, c = W.c, P = 'ui/wx/c', zones = list('zones').filter(z => z.status !== 'archived').sort((a, b) => a.name.localeCompare(b.name));
+  const picks = (arr, cur, act) => `<div class="wx-picks">${arr.map(x => `<button type="button" class="wx-pick ${cur === x[0] ? 'on' : ''}" data-act="${act}" data-k="${x[0]}" aria-pressed="${cur === x[0]}" title="${esc(x[2])}"><span aria-hidden="true">${x[1]}</span><span class="small">${esc(x[2])}</span></button>`).join('')}</div>`;
+  const dnum = (id, path, value, step) => `<input type="number" id="${id}" data-bind="${path}" data-type="number" value="${value == null ? '' : value}" ${step ? `step="${step}"` : ''}>`;
+  return `<div class="wide-drawer"></div><header><div><p class="kicker">COMMAND · CAMPAIGN CLOCK</p><h2>${W.isNew ? 'New date and weather card' : 'Edit date and weather'}</h2>
+      <p>${esc(wxDateLong(c.date))}${c.time ? ' · ' + esc(c.time) + ' JST' : ''}</p></div><button class="btn ghost" data-act="close-drawer" aria-label="Close">${icon('x')}</button></header>
+    <div class="body">
+      <h3>When and where</h3><div class="form-grid">
+        <label class="field">Date<input type="date" id="wx-date" data-bind="${P}/date" value="${esc(c.date || '')}"></label>
+        <label class="field">Time (JST)<input type="time" id="wx-time" data-bind="${P}/time" value="${esc(c.time || '')}"></label>
+        <label class="field wide">Place<input type="text" id="wx-place" data-bind="${P}/place" value="${esc(c.place || '')}" placeholder="e.g. UN Yokohama Base, Kanagawa"></label>
+        <label class="field wide">What the unit is doing<input type="text" id="wx-doing" data-bind="${P}/doing" value="${esc(c.doing || '')}" placeholder="e.g. Exercise FIRST LIGHT under way in JIVES Simulator Bay 3"></label>
+</div><div class="form-grid wx-four"><label class="field wx-span2">Zone (for sunrise and sunset)<select id="wx-zone" data-change="wx-zone"><option value="">None</option>${zones.map(z => `<option value="${esc(z.id)}" ${c.zoneId === z.id ? 'selected' : ''}>${esc(z.name)}</option>`).join('')}</select></label>
+        <label class="field">Latitude${dnum('wx-lat', P + '/lat', c.lat, '0.01')}</label><label class="field">Longitude${dnum('wx-lon', P + '/lon', c.lon, '0.01')}</label></div>
+      <h3 style="margin-top:14px">Sky</h3>${picks(WX_SKY, c.sky, 'wx-pick-sky')}
+      <div class="form-grid"><label class="field wide">Conditions<input type="text" id="wx-cond" data-bind="${P}/conditions" value="${esc(c.conditions || '')}" placeholder="e.g. Rain, light to moderate, easing by late afternoon"></label></div>
+      <h3 style="margin-top:14px">Temperature (°C)</h3><div class="form-grid wx-four">
+        <label class="field">Now${dnum('wx-t', P + '/temp', c.temp)}</label><label class="field">High${dnum('wx-hi', P + '/high', c.high)}</label>
+        <label class="field">Low${dnum('wx-lo', P + '/low', c.low)}</label><label class="field">Feels like${dnum('wx-fl', P + '/feels', c.feels)}</label></div>
+      <h3 style="margin-top:14px">Wind, cloud and visibility</h3><div class="form-grid wx-four">
+        <label class="field">Wind from${sel('wx-wd', P + '/windDir', c.windDir || 'N', WX_DIRS.map(x => [x, x]))}</label><label class="field">Speed (km/h)${dnum('wx-ws', P + '/wind', c.wind)}</label>
+        <label class="field">Gusts (km/h)${dnum('wx-wg', P + '/gust', c.gust)}</label><label class="field">Visibility<input type="text" id="wx-vis" data-bind="${P}/vis" value="${esc(c.vis || '')}" placeholder="e.g. 5 km in rain"></label>
+        <label class="field wide">Cloud<input type="text" id="wx-cloud" data-bind="${P}/cloud" value="${esc(c.cloud || '')}" placeholder="e.g. Low and unbroken"></label>
+        <label class="field wide">Sea (coastal places)<input type="text" id="wx-sea" data-bind="${P}/sea" value="${esc(c.sea || '')}" placeholder="e.g. Moderate, 2 m swell"></label></div>
+      <h3 style="margin-top:14px">Sun and moon <button class="btn ghost" data-act="wx-sky-fill">Work out from the date and place</button></h3>
+      <div class="form-grid wx-four"><label class="field">Sunrise<input type="time" id="wx-sr" data-bind="${P}/sunrise" value="${esc(c.sunrise || '')}"></label>
+        <label class="field">Sunset<input type="time" id="wx-ss" data-bind="${P}/sunset" value="${esc(c.sunset || '')}"></label>
+        <label class="field wide">Moon note<input type="text" id="wx-mn" data-bind="${P}/moonNote" value="${esc(c.moonNote || '')}" placeholder="e.g. full on the 8th"></label></div>
+      ${picks(WX_MOON, c.moon, 'wx-pick-moon')}
+      <h3 style="margin-top:14px">Outside</h3><label class="field wide"><span class="sr-only">Outside</span><textarea id="wx-out" data-bind="${P}/outside" rows="3" placeholder="Two or three lines on what it looks, sounds and feels like where they are">${esc(c.outside || '')}</textarea></label>
+    </div>
+    <footer><button class="btn primary" data-act="wx-save">Save</button><button class="btn" data-act="wx-save" data-current="1">Save and make current</button>${!W.isNew ? '<button class="btn ghost" data-act="wx-delete-open">Delete</button>' : ''}</footer>`;
+});
+function wxClean(c) {
+  const out = {};
+  Object.keys(WX_BLANK()).forEach(k => { out[k] = c[k] == null ? (['temp', 'high', 'low', 'feels', 'wind', 'gust', 'lat', 'lon'].indexOf(k) !== -1 ? null : '') : c[k]; });
+  ['temp', 'high', 'low', 'feels', 'wind', 'gust', 'lat', 'lon'].forEach(k => { out[k] = wxNum(out[k]); });
+  ['place', 'doing', 'conditions', 'cloud', 'vis', 'sea', 'moonNote', 'outside'].forEach(k => { out[k] = String(out[k] || '').trim(); });
+  return out;
+}
+ACTIONS['wx-save'] = d => {
+  const W = S.ui.wx, c = W.c;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(c.date || '')) { toast('Give the card a date.', true); return; }
+  const id = W.isNew || !c.id ? newId('wx') : c.id, prev = get('weather', id) || {}, makeCur = !!d.current;
+  const next = Object.assign({}, prev, wxClean(c), { at: nowIso() }); delete next.id;
+  if (makeCur && !next.shownAt) next.shownAt = nowIso();
+  run(async () => {
+    await Data.put('weather', id, next);
+    if (makeCur) await wxSetCurrent(id);
+    await Data.audit('weather.save', 'weather', id, `Date and weather ${W.isNew ? 'written' : 'changed'}: ${wxDateLong(next.date)}${next.time ? ' ' + next.time : ''}${makeCur ? ' (made current)' : ''}`).catch(() => {});
+    S.ui.drawer = null;
+  }, makeCur ? 'Saved. Players now see this card.' : 'Card saved.').then(ok => { if (ok) wxAutoUpdate(id); });
+};
+async function wxSetCurrent(id) {
+  const s = wxSettings(), c = get('weather', id); delete s.id; s.currentId = id;
+  if (c && !c.shownAt) { const n = Object.assign({}, c, { shownAt: nowIso() }); delete n.id; await Data.put('weather', id, n); }
+  await Data.put('settings', 'weather', s);
+}
+ACTIONS['wx-current'] = d => { const c = get('weather', d.id); if (!c) return;
+  askConfirm(`Make ${wxDateLong(c.date)}${c.time ? ', ' + c.time : ''} the current card? Players will see it straight away.`, 'Make current',
+    () => run(async () => { await wxSetCurrent(d.id); await Data.audit('weather.current', 'weather', d.id, `Current date and weather: ${wxDateLong(c.date)}${c.time ? ' ' + c.time : ''}`).catch(() => {}); }, 'Players now see this card.'), false); };
+ACTIONS['wx-delete'] = d => { const c = get('weather', d.id); if (!c) return;
+  askConfirm(`Delete the card for ${wxDateLong(c.date)}${c.time ? ', ' + c.time : ''}? A Discord post it made stays on Discord.`, 'Delete card',
+    () => run(async () => { await Data.remove('weather', d.id); if (wxSettings().currentId === d.id) { const s = wxSettings(); delete s.id; s.currentId = null; await Data.put('settings', 'weather', s); } S.ui.drawer = null; }, 'Card deleted.'), true); };
+ACTIONS['wx-delete-open'] = () => { const c = S.ui.wx && S.ui.wx.c; if (c && c.id) ACTIONS['wx-delete']({ id: c.id }); };
+ACTIONS['wx-advance'] = d => { const days = Math.round(Number(d.days) || 0);
+  if (days < 1 || days > 90) { toast('The campaign can be advanced 1 to 90 days at a time. Use Global Situation for longer jumps.', true); return; }
+  askConfirm(`Advance the campaign ${plural(days, 'day')} to ${fmtCampaign(addDays(campaignDate(), days))}? Supply lines deliver, threatened convoys may be interdicted, and research, training and production move on.`, 'Advance campaign',
+    () => run(async () => { await advanceCampaign(days); }, 'Campaign advanced.'), false); };
+
+/* ---------------------------------------------------------------- Discord, copy and image */
+function wxChannel(chans) {
+  const want = wxSettings().channel; if (want && chans.indexOf(want) !== -1) return want;
+  return chans.find(c => /weather|date|clock|calendar/.test(c)) || chans.find(c => /campaign|lore|announce|news/.test(c)) || chans.find(c => c === 'default') || chans[0] || 'default';
+}
+CHANGES['wx-channel'] = v => { const s = wxSettings(); delete s.id; s.channel = v; Data.put('settings', 'weather', s).then(() => render()).catch(e => toast((e && e.message) || 'Couldn’t save the channel.', true)); };
+ACTIONS['wx-auto'] = (d, el) => { const s = wxSettings(); delete s.id; s.autoUpdate = !!el.checked; Data.put('settings', 'weather', s).then(() => render()); };
+async function wxPost(id, fresh) {
+  const c = get('weather', id); if (!c) throw new Error('That card is gone.');
+  const api = S.discordApi || await window.claude.use('discord'), chans = (S.discordState && S.discordState.channels) || await api.channels(), ch = wxChannel(chans), dc = c.discord || {};
+  const payload = { username: BRAND.code, content: '', embeds: [wxEmbed(c)] };
+  let r = null, edited = false;
+  if (!fresh && dc.messageId && dc.channel === ch) { try { r = await api.post({ channel: ch, payload, edit: dc.messageId }); edited = true; } catch (e) { if (!e || e.code !== 'gone') throw e; } }
+  if (!r) r = await api.post({ channel: ch, payload });
+  const latest = get('weather', id) || c, next = Object.assign({}, latest, { discord: { channel: ch, messageId: (r && r.messageId) || dc.messageId || null, at: nowIso(), edited, sig: wxSig(latest) } }); delete next.id;
+  await Data.put('weather', id, next);
+  await Data.audit('discord.weather', 'weather', id, `Date and weather ${edited ? 'updated' : 'posted'} on Discord (${ch}): ${wxDateLong(c.date)}`).catch(() => {});
+  return { ch, edited };
+}
+ACTIONS['wx-post'] = d => { if (!S.isGm) return;
+  S.ui.wxBusy = d.fresh ? 'new' : ((get('weather', d.id) || {}).discord || {}).messageId ? 'edit' : 'new'; render();
+  wxPost(d.id, !!d.fresh).then(x => toast(`Date and weather ${x.edited ? 'updated' : 'posted'} on Discord (${x.ch}).`)).catch(e => toast((e && e.message) || 'Discord didn’t take the post.', true))
+    .finally(() => { S.ui.wxBusy = null; render(); }); };
+/* After a save: a card already on Discord updates its message, if that's switched on. */
+function wxAutoUpdate(id) {
+  const c = get('weather', id), s = wxSettings();
+  if (!c || !s.autoUpdate || !(c.discord || {}).messageId || c.discord.sig === wxSig(c) || !S.discordState || S.discordState.status !== 'ready') return;
+  S.ui.wxBusy = 'edit'; render();
+  wxPost(id, false).then(x => toast(`Saved, and the Discord post ${x.edited ? 'updated' : 'was posted again'} (${x.ch}).`)).catch(e => toast(`Saved, but the Discord post didn’t update: ${(e && e.message) || e}`, true))
+    .finally(() => { S.ui.wxBusy = null; render(); });
+}
+ACTIONS['wx-copy'] = d => { const c = get('weather', d.id); if (c) conCopyText(wxDiscordText(c), 'Copied. Paste it into Discord.'); };
+function wxImageBlob(c) {
+  const body = `<div class="wx-page wx-image">${wxCardHtml(c, true)}</div>`;
+  return htmlToBlob(briefFrame('Command · Campaign clock', 'WX-' + String(c.date || '').replace(/-/g, ''), 'Date and weather', esc(`${wxDateLong(c.date)}${c.time ? ' · ' + c.time + ' JST' : ''}`), body, 1100), 1100);
+}
+ACTIONS['wx-dl'] = d => { const c = get('weather', d.id); if (!c) return;
+  const name = `date-and-weather-${c.date || 'card'}${c.time ? '-' + c.time.replace(':', '') : ''}.png`;
+  toast('Drawing the image…');
+  wxImageBlob(c).then(blob => S.downloads ? S.downloads.save({ filename: name, data: blob }) : (() => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); })())
+    .then(() => toast(`${name} saved.`), e => { if (!e || e.code !== 'declined') toast('The image couldn’t be made.', true); }); };
+
+/* ---------------------------------------------------------------- where players see it: menu, top bar, dashboard */
+const _navHtmlWx = navHtml;
+navHtml = function () {
+  const h = _navHtmlWx.apply(this, arguments);
+  if (!routeAllowed('weather') || h.indexOf('data-route="weather"') !== -1) return h;
+  const btn = `<button class="nav-item" data-act="nav" data-route="weather" ${S.route === 'weather' ? 'aria-current="page"' : ''} title="Date and Weather">${icon('cloud')}<span class="nav-label">Date and Weather</span></button>`;
+  const m = h.match(/<button class="nav-item" data-act="nav" data-route="notices"[\s\S]*?<\/button>/);
+  return m ? h.slice(0, m.index + m[0].length) + btn + h.slice(m.index + m[0].length) : h.replace('<button class="nav-item nav-collapse"', btn + '<button class="nav-item nav-collapse"');
+};
+const _topbarWx = topbarHtml;
+topbarHtml = function () {
+  const h = _topbarWx.apply(this, arguments), chip = S.phase === 'ready' ? wxChipHtml() : '';
+  return chip ? h.replace('<div class="spacer"></div>', '<div class="spacer"></div>' + chip) : h;
+};
+const _dashWx = ROUTES.dashboard.view;
+ROUTES.dashboard.view = function () { const h = _dashWx.apply(this, arguments); return (wxStripHtml() || '') + h; };
+
+;
 /* start-up: every module has registered its routes, drawers and actions */
 'use strict';
 markGmRoutes();

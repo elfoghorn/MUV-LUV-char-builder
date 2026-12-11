@@ -1571,15 +1571,56 @@ h3.dd-sh { display: flex; align-items: baseline; gap: 8px; margin: 14px 0 8px; p
   .con-stage-row > :nth-child(3) { grid-column: 2; grid-row: 2; } .con-stage-row > :nth-child(4) { grid-column: 3; grid-row: 2; } .con-stage-row > :nth-child(5) { grid-column: 2 / -1; grid-row: 3; justify-content: flex-start; } }
 /* phones: the bottom bar steps aside while a drawer is open, so footer buttons (Save, Post, Start) can be tapped */
 @media (max-width: 767px) { body:has(.drawer) .shell.has-bottomnav .bottomnav { display: none; } }
+
+/* ---------------------------------------------------------------- date and weather */
+.wx-chip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel-2); color: var(--text); font: 600 13px/1 var(--font-cond); letter-spacing: .06em; cursor: pointer; white-space: nowrap; }
+.wx-chip:hover { border-color: var(--line-strong); }
+.wx-chip > span[aria-hidden] { font-size: 16px; }
+.wx-chip .wx-chip-x { font: 500 12px/1 var(--font-mono); color: var(--muted); letter-spacing: 0; }
+.wx-strip { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; margin: 0 0 14px; padding: 10px 14px; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: var(--radius-card); color: var(--text); font: inherit; cursor: pointer; }
+.wx-strip:hover { border-color: var(--line-strong); }
+.wx-strip-sky { font-size: 28px; line-height: 1; }
+.wx-strip-go { margin-left: auto; color: var(--muted); display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.wx-strip-go svg { transform: rotate(180deg); }
+.wx-four .wx-span2 { grid-column: span 2; }
+.wx-four input[type=number] { width: 100%; }
+.wx-page { display: grid; gap: 16px; max-width: 980px; }
+.wx-card { border-top: 4px solid var(--wx, var(--accent)); }
+.wx-top { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
+.wx-card .wx-date { margin: 2px 0 4px; font: 700 30px/1.1 var(--font-cond); letter-spacing: .03em; text-transform: uppercase; display: block; }
+.wx-card.big .wx-date { font-size: 36px; }
+.wx-doing { margin: 0; color: var(--muted); }
+.wx-time { color: var(--text); font-family: var(--font-mono); }
+.wx-sky { display: flex; align-items: center; gap: 10px; flex: none; }
+.wx-emoji { font-size: 54px; line-height: 1; }
+.wx-temp { font: 700 40px/1 var(--font-cond); }
+.wx-cond { margin: 10px 0 12px; font: 600 18px/1.35 var(--font-body); }
+.wx-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+.wx-stat { background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius-control); padding: 8px 10px; }
+.wx-stat-l { display: block; font: 500 11px/1.4 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.wx-stat b { font-weight: 600; }
+.wx-outside { margin: 12px 0 0; line-height: 1.55; }
+.wx-image { max-width: none; }
+.wx-tools .btn-row { flex-wrap: wrap; }
+.wx-discord { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.wx-discord .field { max-width: 320px; }
+.wx-picks { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+.wx-pick { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; min-width: 84px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel-2); color: var(--text); cursor: pointer; font: inherit; }
+.wx-pick > span[aria-hidden] { font-size: 22px; line-height: 1.1; }
+.wx-pick.on { border-color: var(--accent-strong); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-strong); }
+.wx-four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.wx-empty p { margin: 0; }
+@media (max-width: 900px) { .wx-chip .wx-chip-x { display: none; } .wx-four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .wx-chip b { display: none; } .wx-chip { padding: 6px 8px; } .wx-top { flex-direction: column-reverse; } .wx-card.big .wx-date { font-size: 28px; } .wx-strip-go { display: none; } }
 </style>
 </head>
 <body>
 <div id="auth-root"><div class="boot"><div class="plate boot-card"><h1>UNTSF-COMM</h1><p>Loading…</p></div></div></div>
 <div id="app"></div>
-<script>window.UNTSF_BUILD = '8d752c286f';</script>
+<script>window.UNTSF_BUILD = 'a7c31e2f04';</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js"></script>
-<script src="config.js?v=8d752c286f"></script>
-<script src="bridge.js?v=8d752c286f"></script>
+<script src="config.js?v=a7c31e2f04"></script>
+<script src="bridge.js?v=a7c31e2f04"></script>
 <noscript>UNTSF-COMM needs JavaScript switched on.</noscript>
 </body>
 </html>

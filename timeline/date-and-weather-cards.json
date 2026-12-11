@@ -1,0 +1,32 @@
+{
+  "system": "UNTSF-COMM",
+  "importMode": "merge",
+  "note": "Date and weather: the first two cards. 5 March 2012 (Exercise FIRST LIGHT, Yokohama) is made current; 14 March 2012, 01:52 (the campaign opener on the San'in line) is prepared and stays hidden from players until you make it current. Needs the Date and Weather update. Load with System Administration → Restore from backup, keeping \"Update only the fields in this file\".",
+  "collections": {
+    "weather": {
+      "wx-20120305-0800": {
+        "date": "2012-03-05", "time": "08:00", "place": "UN Yokohama Base, Kanagawa", "zoneId": "zone-yokohama", "lat": 35.44, "lon": 139.64,
+        "doing": "Exercise FIRST LIGHT under way in JIVES Simulator Bay 3",
+        "sky": "rain", "conditions": "Rain, light to moderate, easing by late afternoon",
+        "temp": 6, "high": 9, "low": 3, "feels": null,
+        "windDir": "NE", "wind": 20, "gust": 35, "cloud": "Low and unbroken", "vis": "5 km in rain", "sea": "",
+        "sunrise": "06:06", "sunset": "17:41", "moon": "waxing-gibbous", "moonNote": "full on the 8th",
+        "outside": "Rain on the hangar roofs and standing water on the apron. The cranes on the reclamation site across the bay have stopped for the wind. The JIVES pods are running today's real conditions, so it's raining in the simulator too.",
+        "shownAt": "2026-12-11T12:00:00Z", "at": "2026-12-11T12:00:00Z"
+      },
+      "wx-20120314-0152": {
+        "date": "2012-03-14", "time": "01:52", "place": "Lantern Train, San'in line km 252, west of Yonago", "zoneId": "", "lat": 35.45, "lon": 133.2,
+        "doing": "Train halted. Readiness one",
+        "sky": "mist", "conditions": "Overcast, drizzle on and off, mist in the cuttings",
+        "temp": 3, "high": null, "low": null, "feels": -2,
+        "windDir": "NW", "wind": 25, "gust": 40, "cloud": "Low and unbroken", "vis": "4 km, under 1 km in the mist", "sea": "Moderate, 2 m swell",
+        "sunrise": "06:19", "sunset": "18:14", "moon": "last-quarter", "moonNote": "low in the south-east behind the cloud",
+        "outside": "Cold, wet and dark. Mount Daisen is lost in the cloud inland. Out to sea there's only the swell and the odd break of white water. The convoy cars tick as they cool on the track.",
+        "shownAt": null, "at": "2026-12-11T12:00:00Z"
+      }
+    },
+    "settings": {
+      "weather": { "currentId": "wx-20120305-0800", "channel": "", "autoUpdate": true }
+    }
+  }
+}

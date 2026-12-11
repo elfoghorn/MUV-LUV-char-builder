@@ -200,6 +200,8 @@ Each operation's files are in the repository's `operations/` folder: the operati
 
 **Operation updates.** Make a webhook for your operations channel and add it as `DISCORD_WEBHOOK_OPERATIONS`. On the **Campaign Map**, frame the map, write in the **Operation update** box under it and click **Post and share the map**: the update is saved as a situation report and the app offers to send it to Discord with the map as you framed it (untick **Share on Discord with the map** to keep it in the app). Map posts, including **Map image** on the map's toolbar, go to a channel named *operations* (or *ops*/*sitrep*/*map*) by themselves; pick another once and the app remembers it. Reports above Open clearance carry a warning, because everyone in the Discord channel will see them.
 
+**Date and weather.** On **Date and Weather**, Command Authority can post the current card to Discord as an embed. Make a webhook for the channel where players should see the date (for example a *date-and-weather* channel, pinned) and add it as `DISCORD_WEBHOOK_DATE_AND_WEATHER`: the page picks a channel with *weather*, *date*, *clock* or *calendar* in its name by itself, or choose another and it's remembered. **Update on Discord** edits the same message (if it was deleted, a new one is posted); **Post as a new message** starts a fresh one, for a new day. With **Update the Discord post when I save this card** ticked, saving a card that's already on Discord updates the message straight away.
+
 Treat the webhook URL like a password: anyone who has it can post to that channel. If it leaks, delete the webhook in Discord and make a new one. Every post is recorded in Audit Records.
 
 ## Phones
