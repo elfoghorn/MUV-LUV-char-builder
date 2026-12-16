@@ -13280,6 +13280,198 @@ ROUTES.operations.view = function () {
     return `${a}<td>${m && (m.status === 'complete' || m.status === 'aborted') && !(m.discordPost && m.discordPost.messageId) ? '' : briefDiscordBtn(m, true)}</td>${c}`; });
 };
 
+/* ---------------------------------------------------------------- live combat for players
+   Console sessions stay Command Authority's own (`consoles`). Whenever one changes, the console writes a player-safe
+   copy to `combatfeed` (same id): the map without BETA held in reserve, the turn and phase, what each eishi rolls next,
+   everyone's machine condition, actions and action points, the turn order and the latest rounds. No GM notes, no
+   library, no plans that haven't been called. Players follow it on the Live Combat page (#battle/<id>), which updates
+   by itself. A session can be hidden from players on the console; hiding it removes the copy.
+   The same session can keep one Discord battle board, edited in place each turn like the squadron position boards. */
+if (COLLECTIONS.indexOf('combatfeed') === -1) COLLECTIONS.push('combatfeed');
+const battleUrl = id => location.origin + location.pathname + '#battle/' + encodeURIComponent(id);
+const FEED_ROUNDS = 6;
+function conFeed(doc) {
+  const R = combatRules(), c = doc.conditions || {}, AP = conApRules();
+  const roster = (doc.roster || []).filter(e => (e.on || e.status === 'down') && get('pilots', e.pid)).map(e => {
+    const cond = conCondition(e), t = e.tsfId && get('tsfs', e.tsfId), pair = conActPair(e);
+    let comps = []; try { comps = t ? componentsOf(t).map(cc => ({ l: cc.label, v: e.comps && e.comps[cc.code] != null ? e.comps[cc.code] : condOf(t, cc.code) })) : []; } catch (err) { comps = []; }
+    let ap = 0; try { ap = conApUsed(e, false); } catch (err) { ap = 0; }
+    return { pid: e.pid, name: conName(e), machine: conMachine(e), on: !!e.on, status: e.status === 'down' ? 'down' : 'active', out: e.pilotOutcome || null,
+      worst: cond ? { l: cond.worst.c.label, v: cond.worst.v } : null, comps, attack: pair.hold ? 'Hold fire' : pair.attack ? pair.attack.label : 'Standard attack',
+      move: pair.move ? pair.move.label : 'Standard movement', ap, purged: !!e.purged };
+  });
+  const rounds = (doc.rounds || []).slice(-FEED_ROUNDS).map(rd => ({ id: rd.id, n: rd.n, at: rd.at, cdate: rd.cdate || null, type: rd.type, title: rd.title, situation: rd.situation || '',
+    results: (rd.results || []).map(r => ({ rank: r.rank || null, pid: r.pid || null, name: r.name, machine: r.machine || '', act: r.act || '', roll: r.roll || '', outcome: r.outcome, total: r.total != null ? r.total : null, note: r.note || '', why: (r.why || []).slice(0, 12) })) }));
+  const ini = (doc.rounds || []).slice().reverse().find(rd => rd.type === 'initiative');
+  const order = ini ? (ini.results || []).filter(r => r.rank).sort((a, b) => a.rank - b.rank).map(r => r.name) : [];
+  let map = null, call = null;
+  if (doc.map) {
+    try { const s = tmSnap(doc); map = { name: doc.map.name || '', w: s.w, h: s.h, cell: s.cell, turn: doc.map.turn, phase: doc.map.phase || 'orders', tiles: doc.map.tiles || {},
+      tokens: s.tokens.filter(t => !(t.side === 'b' && t.reserve)) }; } catch (err) { map = null; }
+    try { call = { text: tmCallText(doc, false), at: nowIso() }; } catch (err) { call = null; }
+  }
+  if (!call && doc.call && doc.call.text) call = doc.call;
+  return { name: doc.name, kind: doc.kind || 'training', missionId: doc.missionId || null, status: doc.status || 'open', updatedAt: nowIso(), cdate: campaignDate(),
+    situation: conSituation(doc), enemy: ((R.beta[c.enemy || 'soldier'] || {}).label) || '', ap: AP.budget, roster, order, rounds, map, call };
+}
+let feedTimer = {};
+function feedPublish(id) {
+  clearTimeout(feedTimer[id]);
+  feedTimer[id] = setTimeout(() => {
+    const doc = S.store.consoles && S.store.consoles[id]; if (!S.isGm || S.readOnly) return;
+    if (!doc || !conIsSession(doc)) { if (S.store.combatfeed && S.store.combatfeed[id]) Data.remove('combatfeed', id).catch(() => {}); return; }
+    if (doc.hideFromPlayers) { if (S.store.combatfeed && S.store.combatfeed[id]) Data.remove('combatfeed', id).catch(() => {}); return; }
+    let feed; try { feed = conFeed(Object.assign({ id }, clone(doc))); } catch (err) { console.warn('combat feed', err); return; }
+    Data.put('combatfeed', id, feed).catch(e => console.warn('combat feed not saved', e));
+    battleBoardChanged(id);
+  }, 700);
+}
+const _dataPutFeed = Data.put;
+Data.put = function (col, id, data) { const r = _dataPutFeed.apply(this, arguments); if (col === 'consoles' && data && !data.library && !data.pack) feedPublish(id); return r; };
+const _dataRemoveFeed = Data.remove;
+Data.remove = function (col, id) { const r = _dataRemoveFeed.apply(this, arguments); if (col === 'consoles') feedPublish(id); return r; };
+/* A copied roll call is also what players see (sessions without a map). */
+const _conRollcallFeed = ACTIONS['con-rollcall'];
+ACTIONS['con-rollcall'] = d => { _conRollcallFeed(d); const doc = conDoc(S.ui.conId); if (!doc || doc.map) return;
+  const text = conRollCallText(doc, conForm(), false); conRun(x => { x.call = { text, at: nowIso() }; }, null); };
+ACTIONS['con-players'] = () => conRun(doc => { doc.hideFromPlayers = !doc.hideFromPlayers; }, null);
+
+/* ---------- the page */
+ACCESS_SCREENS.push(['battle', 'Live Combat']); ALL_ON.battle = true;
+const battleHashId = () => { const x = (location.hash || '').slice(1).match(/^battle\/(.+)$/); return x ? decodeURIComponent(x[1]) : null; };
+const _afterReadyBattle = afterReady;
+afterReady = function () { _afterReadyBattle(); const id = battleHashId(); if (id) { S.ui.feedId = id; S.route = 'battle'; } };
+window.addEventListener('hashchange', () => { const id = battleHashId(); if (id && (S.route !== 'battle' || S.ui.feedId !== id)) { S.ui.feedId = id; S.route = 'battle'; S.ui.drawer = null; render(); } });
+ACTIONS['battle-pick'] = d => { S.ui.feedId = d.id; if (S.route !== 'battle') go('battle'); else render(); };
+const feedsOpen = () => list('combatfeed').filter(f => f.status !== 'closed');
+const feedMine = f => !!S.pilotId && (f.roster || []).some(r => r.pid === S.pilotId);
+function battleCallHtml(text, me) {
+  return String(text || '').split('\n').map(l => { const small = /^-#\s/.test(l), body = esc(l.replace(/^-#\s/, '')).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+    const mine = me && l.indexOf(`**${me}**`) !== -1; return `<div class="bt-call-line${small ? ' small muted' : ''}${mine ? ' mine' : ''}">${body}</div>`; }).join('');
+}
+function battleCondBar(v) { const n = Math.max(0, Math.min(100, Number(v) || 0)), tone = n < 40 ? 'var(--bad)' : n < 70 ? 'var(--warn)' : 'var(--ok, #6cc58a)';
+  return `<span class="bt-bar" aria-hidden="true"><i style="width:${n}%;background:${tone}"></i></span>`; }
+function battleRosterCard(r, f) {
+  const p = get('pilots', r.pid), mine = r.pid === S.pilotId, down = r.status === 'down';
+  const pips = Array.from({ length: f.ap || 2 }, (_, k) => `<i class="${k < r.ap ? 'on' : ''}"></i>`).join('');
+  return `<article class="plate bt-eishi${mine ? ' mine' : ''}${down ? ' down' : ''}">
+    <div class="bt-eishi-head">${p ? avatarHtml(p, 34) : ''}<div><b>${esc(r.name)}</b>${mine ? ' <span class="chip acc">YOU</span>' : ''}<br><span class="small muted">${esc(r.machine)}</span></div>
+      ${down ? `<span class="chip bad">${r.out === 'kia' ? 'KIA' : 'EJECTED'}</span>` : ''}</div>
+    ${down ? '' : `<div class="bt-line">${r.worst ? `${battleCondBar(r.worst.v)}<span class="small">${r.worst.v === 100 ? 'Undamaged' : `${esc(r.worst.l)} ${r.worst.v}%`}</span>` : '<span class="small muted">On foot</span>'}</div>
+      <div class="bt-line small"><span class="con-ap ${r.ap > f.ap ? 'over' : r.ap === f.ap ? 'full' : ''}">${pips} ${r.ap}/${f.ap} AP</span> <span>${esc(r.attack)} · ${esc(r.move)}</span></div>
+      ${r.purged ? '<div class="small warn-text">Missiles jettisoned</div>' : ''}
+      ${mine && r.comps.length ? `<details class="small"><summary>Your machine, part by part</summary><table class="data"><tbody>${r.comps.map(c => `<tr><td>${esc(c.l)}</td><td>${battleCondBar(c.v)} ${c.v}%</td></tr>`).join('')}</tbody></table></details>` : ''}`}</article>`;
+}
+function battleRoundHtml(rd) {
+  return `<article class="con-round"><div class="con-round-head"><div><b>Round ${rd.n}: ${esc(rd.title)}</b><br><span class="small muted">${rd.cdate ? esc(fmtCampaign(rd.cdate)) + ' · ' : ''}${esc(rd.situation)}</span></div></div>
+    <div class="scroll-x"><table class="data con-results"><tbody>${(rd.results || []).length ? rd.results.map(r => { const [word, tone] = CON_OUT[r.outcome] || ['', 'muted'];
+      return `<tr class="${r.pid && r.pid === S.pilotId ? 'mine' : ''}"><td><b>${r.rank ? r.rank + '. ' : ''}${esc(r.name)}</b><br><span class="small muted">${esc(r.machine)}</span>${r.act ? `<br><span class="con-act-tag">${esc(r.act)}</span>` : ''}</td><td class="mono">${esc(r.roll)}</td>
+        <td><span class="chip ${tone === 'accent' ? '' : tone}">${esc(r.outcome === 'rank' || r.outcome === 'total' ? String(r.total) : word)}</span></td><td class="small">${esc(r.note)}${r.why.length ? `<details><summary>Why</summary>${r.why.map(esc).join('<br>')}</details>` : ''}</td></tr>`; }).join('')
+      : '<tr><td class="small muted">Nobody was able to roll.</td></tr>'}</tbody></table></div></article>`;
+}
+route('battle', 'Live Combat', function () {
+  const all = list('combatfeed').sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+  let id = S.ui.feedId;
+  if (!id || !all.some(f => f.id === id)) id = (all.find(f => f.status !== 'closed' && feedMine(f)) || all.find(f => f.status !== 'closed') || all[0] || {}).id;
+  if (id && (location.hash || '') !== '#battle/' + encodeURIComponent(id)) { try { history.replaceState(null, '', '#battle/' + encodeURIComponent(id)); } catch (e) { /* ignore */ } }
+  const head = `<div class="page-head"><div><p class="kicker">OPERATIONS DIVISION · LIVE COMBAT</p><h1>Live Combat</h1><p>The fight as Command Post sees it: the map, the turn, what you roll next and how everyone’s machine is holding up. It updates by itself.</p></div></div>`;
+  if (!all.length) return head + '<div class="empty">No combat under way. When Command Authority runs a session, it appears here.</div>';
+  const f = all.find(x => x.id === id), me = (f.roster || []).find(r => r.pid === S.pilotId);
+  const picker = all.length > 1 ? `<div class="tabs" role="tablist" style="margin-bottom:12px">${all.slice(0, 8).map(x => `<button role="tab" aria-selected="${x.id === f.id}" data-act="battle-pick" data-id="${esc(x.id)}">${esc(x.name)}${x.status === 'closed' ? ' (closed)' : feedMine(x) ? ' ★' : ''}</button>`).join('')}</div>` : '';
+  const m = f.map, turn = m ? `Turn ${m.turn} · ${m.phase === 'beta' ? 'BETA phase' : 'Eishi actions'}` : '';
+  const mapHtml_ = m ? `<section class="plate"><h2>${esc(m.name || 'Tactical map')} <span class="sub">${esc(turn)} · one square ${m.cell || 50} m</span></h2>
+      <div class="bt-map">${tmSvg({ map: { tiles: m.tiles } }, m, m.tokens, { label: `Tactical map, ${turn}` })}</div>
+      <p class="small muted" style="margin:6px 0 0"><span class="bt-key" style="background:${TM_COL.f}"></span> Eishi <span class="bt-key" style="background:${TM_COL.fAir}"></span> Jumping <span class="bt-key diamond" style="background:${TM_COL.b}"></span> BETA <span class="bt-key diamond" style="background:${TM_COL.laser}"></span> Laser class. Hover a marker for its name.</p></section>` : '';
+  const callHtml = f.call && f.call.text ? `<section class="plate bt-call"><h2>What to roll${me ? '' : ' (everyone)'}</h2>${battleCallHtml(f.call.text, me && me.name)}</section>` : '';
+  const youHtml = me ? `<div class="notice">${me.status === 'down' ? `<b>${esc(me.name)}</b> is out of the fight (${me.out === 'kia' ? 'killed in action' : 'ejected'}).`
+      : `You’re in this fight as <b>${esc(me.name)}</b>: ${esc(me.attack)} · ${esc(me.move)} (${me.ap}/${f.ap} AP). Post your turn on Discord; Command Post sets your actions here.`}</div>` : '';
+  const orderHtml = (f.order || []).length ? `<section class="plate"><h2>Turn order</h2><ol class="bt-order">${f.order.map(n => `<li${me && n === me.name ? ' class="mine"' : ''}>${esc(n)}</li>`).join('')}</ol></section>` : '';
+  const rounds = (f.rounds || []).slice().reverse();
+  return head + picker + `<div class="page-head" style="margin-top:0"><div><h2 style="margin:0">${esc(f.name)}</h2><p class="small muted" style="margin:4px 0 0">${f.kind === 'operation' ? 'Operation' : 'Training'}${turn ? ' · ' + esc(turn) : ''} · ${esc(f.situation)}${f.enemy ? ' · against ' + esc(f.enemy) : ''} · updated ${esc(fmtDT(f.updatedAt))}${f.status === 'closed' ? ' · <b>closed</b>' : ''}</p></div>
+      <button class="btn ghost" data-act="battle-copy" data-id="${esc(f.id)}">Copy link</button></div>
+    ${youHtml}
+    <div class="bt-grid"><div class="bt-main">${mapHtml_}${callHtml}</div>
+      <div class="bt-side">${orderHtml}<section class="plate"><h2>The flight <span class="sub">${(f.roster || []).filter(r => r.status !== 'down').length} flying</span></h2><div class="bt-roster">${(f.roster || []).map(r => battleRosterCard(r, f)).join('') || '<p class="small muted">Nobody yet.</p>'}</div></section></div></div>
+    <section class="plate" style="margin-top:16px"><h2>Latest rounds</h2>${rounds.length ? rounds.map(battleRoundHtml).join('') : '<p class="small muted">No rolls yet.</p>'}</section>`;
+}, { shared: true, dept: 'OPS' });
+ACTIONS['battle-copy'] = d => { const url = battleUrl(d.id); (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('Link copied.'), () => toast('Copy this link: ' + url)); };
+/* In the menu, under Missions, with a count of open fights you're in. */
+const _navBattle = navHtml;
+navHtml = function () {
+  const html = _navBattle.apply(this, arguments); if (!moduleOn('operations') || !routeAllowed('battle') || html.indexOf('data-route="battle"') !== -1) return html;
+  const n = feedsOpen().filter(feedMine).length, live = feedsOpen().length;
+  const btn = `<button class="nav-item" data-act="nav" data-route="battle" ${S.route === 'battle' ? 'aria-current="page"' : ''} title="Live Combat">${icon('crosshair')}<span class="nav-label">Live Combat</span>${n ? `<span class="count">${n}</span>` : live ? '<span class="count" style="opacity:.6">•</span>' : ''}</button>`;
+  const at = html.search(/<button class="nav-item" data-act="nav" data-route="missions"[\s\S]*?<\/button>/);
+  if (at === -1) return html;
+  const end = html.indexOf('</button>', at) + 9; return html.slice(0, end) + btn + html.slice(end);
+};
+/* Players' mission cards point to the fight. */
+const _missionCardBattle = missionCard;
+missionCard = function (m, full) { const html = _missionCardBattle(m, full), f = feedsOpen().find(x => x.missionId === m.id);
+  return f ? html.replace(/<\/article>$/, `<button class="btn primary" data-act="battle-pick" data-id="${esc(f.id)}">${icon('crosshair', 14)} Follow the fight</button></article>`) : html; };
+
+/* ---------- Discord battle board: one message per session, edited in place */
+function battleBoardSig(doc) {
+  const f = conFeed(doc); delete f.updatedAt; delete f.cdate; if (f.call) delete f.call.at;
+  return JSON.stringify([f.status, f.map && f.map.turn, f.map && f.map.phase, f.map && f.map.tokens.map(t => [t.id, t.x, t.y, t.down, t.count]),
+    f.roster.map(r => [r.pid, r.status, r.worst && r.worst.v, r.ap, r.attack, r.move]), f.order, f.rounds.map(r => r.id)]);
+}
+async function battleBoardPost(id, force) {
+  const doc0 = conDoc(id); if (!doc0) throw new Error('No such session.');
+  const doc = Object.assign({ id }, clone(doc0)), api = S.discordApi || await window.claude.use('discord'), chans = (S.discordState && S.discordState.channels) || await api.channels();
+  if (!chans.length) throw new Error('No Discord webhook is set up.');
+  const b = doc.board || {}, ch = chans.indexOf(b.channel) !== -1 ? b.channel : (S.ui.conChannel && chans.indexOf(S.ui.conChannel) !== -1 ? S.ui.conChannel : discordSettings().consoleChannel && chans.indexOf(discordSettings().consoleChannel) !== -1 ? discordSettings().consoleChannel : chans[0]);
+  const f = conFeed(doc), last = f.rounds[f.rounds.length - 1];
+  const lines = f.roster.map(r => r.status === 'down' ? `~~**${r.name}**~~ · ${r.out === 'kia' ? 'KIA' : 'ejected'}`
+    : `**${r.name}** · ${r.worst ? (r.worst.v === 100 ? 'undamaged' : `${r.worst.l} ${r.worst.v}%`) : 'on foot'} · ${r.ap}/${f.ap} AP · ${r.attack} + ${r.move}`);
+  const desc = [`-# ${f.situation}${f.enemy ? ' · against ' + f.enemy : ''}`, '', ...lines,
+    f.order.length ? `\n**Turn order:** ${f.order.join(' → ')}` : '',
+    last ? `\n**Round ${last.n}: ${last.title}**\n${last.results.slice(0, 12).map(r => `${r.name}: ${(CON_OUT[r.outcome] || [''])[0] || r.total || ''}${r.note ? ` (${r.note})` : ''}`).join('\n')}` : '',
+    `\n🔗 **[Follow it live](${battleUrl(id)})**`].filter(x => x !== '').join('\n').slice(0, 3900);
+  const name = `${slugOf(doc.name)}-battle.png`, file = doc.map ? { blob: await tmMapImage(doc), name } : null;
+  const embed = { title: `${doc.name}${doc.map ? ` · Turn ${doc.map.turn} · ${doc.map.phase === 'beta' ? 'BETA phase' : 'eishi actions'}` : ''}`, url: battleUrl(id), description: desc,
+    color: colourInt(rootVar('--accent', '#3e6684')), footer: { text: `${BRAND.code} · Battle board · updated` }, timestamp: new Date().toISOString() };
+  if (file) embed.image = { url: 'attachment://' + name };
+  const payload = { username: BRAND.code, content: `**${doc.name}** · battle board`, embeds: [embed] };
+  let r = null, edited = false;
+  if (b.messageId && b.channel === ch) { try { r = await api.post(Object.assign({ channel: ch, payload, edit: b.messageId }, file ? { file } : {})) || {}; edited = true; } catch (e) { if (!e || e.code !== 'gone') throw e; } }
+  if (!r) r = await api.post(Object.assign({ channel: ch, payload }, file ? { file } : {}));
+  const fresh = clone(conDoc(id)); fresh.board = Object.assign({}, b, { channel: ch, messageId: (r && r.messageId) || b.messageId || null, at: nowIso(), sig: battleBoardSig(doc), auto: b.auto !== false });
+  delete fresh.id; await Data.put('consoles', id, fresh);
+  await Data.audit('discord.battle', 'console', id, `${doc.name}: battle board ${edited ? 'updated' : 'posted'} (${ch})`).catch(() => {});
+  return { ch, edited };
+}
+let battleTimers = {};
+function battleBoardChanged(id) {
+  const doc = S.store.consoles && S.store.consoles[id]; if (!doc || !doc.board || !doc.board.messageId || doc.board.auto === false || !S.isGm || S.readOnly) return;
+  clearTimeout(battleTimers[id]);
+  battleTimers[id] = setTimeout(async () => {
+    const d = conDoc(id); if (!d || !d.board || !S.discordState || S.discordState.status !== 'ready') return;
+    let sig; try { sig = battleBoardSig(Object.assign({ id }, clone(d))); } catch (e) { return; }
+    if (sig === d.board.sig) return;
+    try { await battleBoardPost(id); toast(`${d.name}: Discord battle board updated.`); } catch (e) { toast(`${d.name}: the battle board didn’t update (${(e && e.message) || e}).`, true); }
+  }, 4000);
+}
+ACTIONS['battle-board'] = () => { const id = S.ui.conId; if (!id || S.ui.battleBusy) return; S.ui.battleBusy = true; render();
+  battleBoardPost(id, true).then(x => toast(`Battle board ${x.edited ? 'updated' : 'posted'} on Discord (${x.ch}).`)).catch(e => toast((e && e.message) || 'Discord didn’t take the board.', true)).finally(() => { S.ui.battleBusy = false; render(); }); };
+ACTIONS['battle-board-auto'] = (d, el) => conRun(doc => { doc.board = Object.assign({}, doc.board, { auto: !!el.checked }); }, null);
+CHANGES['battle-board-ch'] = v => conRun(doc => { doc.board = Object.assign({}, doc.board, { channel: v }); }, null);
+/* On the console: who can follow it, and the board. */
+const _conPageBattle = conPage;
+conPage = function (doc) {
+  const html = _conPageBattle(doc), ds = S.discordState || {}, b = doc.board || {}, shown = !doc.hideFromPlayers;
+  const chans = ds.status === 'ready' ? ds.channels : [], ch = chans.indexOf(b.channel) !== -1 ? b.channel : (S.ui.conChannel || discordSettings().consoleChannel || chans[0] || '');
+  const panel = `<section class="plate bt-panel"><div class="record-head"><h2>Players’ view</h2>
+      <div class="btn-row"><label class="small"><input type="checkbox" data-act="con-players" ${shown ? 'checked' : ''}> Players can follow this session on Live Combat</label>
+        ${shown ? `<button class="btn ghost" data-act="battle-pick" data-id="${esc(doc.id)}">${icon('eye', 14)} Open their view</button>` : ''}</div></div>
+    <p class="small muted" style="margin:0 0 8px">${shown ? 'They see the map (not BETA held in reserve), the turn, what each eishi rolls, everyone’s condition and actions, the turn order and the last few rounds. It updates as you work.' : 'Hidden: players can’t see this session.'}</p>
+    ${ds.status === 'ready' ? `<div class="row-edit" style="flex-wrap:wrap">${chans.length > 1 ? `<label class="small">Board channel <select id="bt-ch" data-change="battle-board-ch">${chans.map(c => `<option value="${esc(c)}" ${c === ch ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>` : ''}
+        <button class="btn ${b.messageId ? '' : 'primary'}" data-act="battle-board" ${S.ui.battleBusy ? 'disabled' : ''}>${icon('radio', 14)} ${S.ui.battleBusy ? 'Posting…' : b.messageId ? 'Update the battle board' : 'Post a battle board to Discord'}</button>
+        ${b.messageId ? `<label class="small"><input type="checkbox" data-act="battle-board-auto" ${b.auto !== false ? 'checked' : ''}> Update it by itself as the fight changes</label><span class="small muted">Posted ${esc(fmtDT(b.at))} in ${esc(b.channel)}</span>` : '<span class="small muted">One message with the map, everyone’s state and the last round, edited in place each turn.</span>'}</div>`
+      : `<p class="small muted" style="margin:0">${ds.status === 'loading' ? 'Checking Discord…' : 'Set up a Discord webhook to post a battle board.'}</p>`}</section>`;
+  return html.replace('<div class="con-main">', '<div class="con-main">' + panel);
+};
+
 /* ---------------------------------------------------------------- operation updates on Discord
    Map posts go to a channel of their own: one named for operations (DISCORD_WEBHOOK_OPERATIONS in Cloudflare) unless
    Command Authority picks another, which is then remembered. Posting a situation report offers to send it with the map. */

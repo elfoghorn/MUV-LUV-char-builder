@@ -1662,15 +1662,31 @@ button.wx-day { cursor: pointer; } button.wx-day:hover { border-color: var(--lin
 @media (max-width: 460px) { .wx-days { grid-template-columns: repeat(2, minmax(0, 1fr)); } .wx-day { min-height: 0; } }
 @media (max-width: 900px) { .wx-chip .wx-chip-x { display: none; } .wx-four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 600px) { .wx-chip b { display: none; } .wx-chip { padding: 6px 8px; } .wx-top { flex-direction: column-reverse; } .wx-card.big .wx-date { font-size: 28px; } .wx-strip-go { display: none; } }
+
+/* Live Combat (players) */
+.bt-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); gap: 16px; margin-top: 12px; align-items: start; }
+.bt-main, .bt-side { display: grid; gap: 16px; min-width: 0; }
+@media (max-width: 900px) { .bt-grid { grid-template-columns: 1fr; } }
+.bt-map { overflow: auto; border: 1px solid var(--line); border-radius: 4px; background: #0f1b26; }
+.bt-key { display: inline-block; width: 11px; height: 11px; border-radius: 50%; vertical-align: -1px; margin: 0 4px 0 10px; } .bt-key.diamond { border-radius: 1px; transform: rotate(45deg); }
+.bt-call-line { padding: 3px 6px; border-radius: 3px; line-height: 1.5; } .bt-call-line.mine { background: rgba(127,180,222,.14); border-left: 3px solid var(--nav-active); }
+.bt-roster { display: grid; gap: 8px; }
+.bt-eishi { padding: 10px 12px; margin: 0; } .bt-eishi.mine { border-color: var(--nav-active); box-shadow: inset 3px 0 0 var(--nav-active); } .bt-eishi.down { opacity: .6; }
+.bt-eishi-head { display: flex; gap: 10px; align-items: center; } .bt-eishi-head > div { flex: 1; min-width: 0; }
+.bt-line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 6px; } .bt-line .con-ap { margin-top: 0; }
+.bt-bar { display: inline-block; width: 90px; height: 7px; border-radius: 4px; background: rgba(255,255,255,.1); overflow: hidden; vertical-align: middle; } .bt-bar i { display: block; height: 100%; }
+.bt-order { margin: 0; padding-left: 22px; } .bt-order li { padding: 2px 0; } .bt-order li.mine { font-weight: 700; color: var(--nav-active); }
+.con-results tr.mine td { background: rgba(127,180,222,.08); }
+.bt-panel { margin-bottom: 16px; }
 </style>
 </head>
 <body>
 <div id="auth-root"><div class="boot"><div class="plate boot-card"><h1>UNTSF-COMM</h1><p>Loading…</p></div></div></div>
 <div id="app"></div>
-<script>window.UNTSF_BUILD = 'd5a2e8c741';</script>
+<script>window.UNTSF_BUILD = 'e41b7c9a26';</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js"></script>
-<script src="config.js?v=d5a2e8c741"></script>
-<script src="bridge.js?v=d5a2e8c741"></script>
+<script src="config.js?v=e41b7c9a26"></script>
+<script src="bridge.js?v=e41b7c9a26"></script>
 <noscript>UNTSF-COMM needs JavaScript switched on.</noscript>
 </body>
 </html>
