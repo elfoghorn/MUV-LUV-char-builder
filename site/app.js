@@ -17655,6 +17655,56 @@ enlistView = function () {
   if (g) g.html = '<p>Your application saves as you go, so you can stop and come back. It takes three steps; each shows a tick when it’s done.</p><p>Rather write it offline? Use <b>Download the Word template</b> at the top of the application or of this guide, fill it in, and send the file to Command Authority.</p><div class="scroll-x"><table class="data"><thead><tr><th>Step</th><th>What you fill in</th></tr></thead><tbody><tr><td>Who they are</td><td>Eishi or support staff (support staff pick a trade), full name, callsign, Discord username, nation, who they serve with, preferred role and date of birth</td></tr><tr><td>Their story</td><td>Two short answers: <b>their story</b> (at least a few lines) and <b>why they serve</b>. Then your choice of posting, if posts are open</td></tr><tr><td>Roll and submit</td><td>Pick an experience bracket and roll your attributes (eishi only), check the summary, tick the declaration and submit</td></tr></tbody></table></div><p>Everything else is optional and folded away under <b>Add more detail</b>, <b>Tell us more</b>, <b>Qualifications</b>, <b>J2 background</b> and <b>Insignia and portrait</b>: place of birth, face claims, languages and other particulars, the rest of their story (training, operations, the moment that changed them, losses, personality, strengths and weaknesses, fears, habits, next of kin), qualifications they claim, secrets only Command Authority sees, and their insignia and portrait. Open any of them if you want to write more; you can also add detail after you’re accepted.</p><p>On the posting choice you only see open posts that suit your character (eishi or support). A post someone already holds can’t be chosen. If you don’t mind where you go, pick <b>Any posting</b>.</p><p>After you submit, Command Authority reviews the application. Your Command Dashboard shows which stage it has reached (Received, Records review, J2 review, Command decision) and a copy of what you sent. They may approve it, put it on hold, or ask for changes; you get a notification either way, and a section they want changed is marked on the step that holds it. Once approved, your character is active, takes up their post, and gets a personnel ID based on the year their service began.</p>'; }
 
 
+/* ---------------------------------------------------------------- deleting applications in progress */
+/* Command Authority deletes a draft from the Applications page. The database copy goes, and the deletion is noted in
+   settings (application-deletions), which every member can read: the player's device then drops its local copy rather
+   than putting the draft back, even if they have the form open. */
+const appDeletions = () => ((get('settings', 'application-deletions') || {}).items) || [];
+const draftDeletedAt = (uid, key) => appDeletions().filter(x => x.uid === uid && x.key === key).map(x => x.at).sort().pop() || null;
+ACTIONS['draft-delete'] = d => {
+  const rec = (APPS.list || []).find(r => r.key === d.key && r.uid === d.uid), x = rec && draftSummary(rec);
+  const name = x ? (x.d.callsign || x.d.fullName || 'an unnamed character') : 'this application';
+  askConfirm(`Delete ${name}, the application ${playerName(d.uid)} is writing? ${x && x.pilot ? 'Their submitted record stays; only the revision they were writing goes.' : 'Their draft is removed and they start again if they apply.'} This can’t be undone.`, 'Delete application', () => run(async () => {
+    const api = await window.claude.use('drafts');
+    if (!api.remove) throw { code: 'failed', message: 'Deleting applications in progress needs the updated site files (bridge.js).' };
+    await api.remove(d.uid, d.key);
+    const s = clone(get('settings', 'application-deletions') || {}); delete s.id;
+    s.items = (s.items || []).concat([{ uid: d.uid, key: d.key, at: nowIso() }]).slice(-300);
+    await Data.put('settings', 'application-deletions', s);
+    await Data.audit('application.draft.delete', 'drafts', d.key, `Deleted the application in progress by ${playerName(d.uid)} (${name})`).catch(() => {});
+    APPS.list = (APPS.list || []).filter(r => !(r.key === d.key && r.uid === d.uid)); S.ui.drawer = null;
+  }, 'Application in progress deleted.'), true);
+};
+/* the Applications page: a Delete button on each draft, and in the draft's panel */
+const _appsViewDel = ROUTES.applications.view;
+ROUTES.applications.view = function () {
+  const html = _appsViewDel.apply(this, arguments);
+  return html.replace(/(<tr class="click" data-act="draft-view" data-key="([^"]*)" data-uid="([^"]*)">[\s\S]*?)(<\/tr>)/g, (m, row, key, uid, end) =>
+    `${row}<td><button class="btn ghost danger-text" data-act="draft-delete" data-key="${key}" data-uid="${uid}" title="Delete this application in progress">${icon('x', 14)} Delete</button></td>${end}`)
+    .replace(/<th>Next thing to fix<\/th>/g, '<th>Next thing to fix</th><th><span class="sr-only">Delete</span></th>');
+};
+const _draftViewDel = DRAWERS['draft-view'];
+DRAWERS_REG('draft-view', function () {
+  const html = _draftViewDel.apply(this, arguments), v = S.ui.form.draftView;
+  if (!v || !(APPS.list || []).some(r => r.key === v.key && r.uid === v.uid)) return html;
+  return html + `<footer><button class="btn danger" data-act="draft-delete" data-key="${esc(v.key)}" data-uid="${esc(v.uid)}">${icon('x', 14)} Delete this application</button><button class="btn ghost" data-act="close-drawer">Close</button></footer>`;
+});
+/* the player's side: a draft Command Authority deleted doesn't come back from this device */
+const _loadDraftDel = loadDraft;
+loadDraft = async function (key) {
+  const best = await _loadDraftDel(key), gone = S.uid && draftDeletedAt(S.uid, key);
+  if (best && gone && String(best.savedAt || '') <= gone) { await discardDraft(key); return null; }
+  return best;
+};
+AFTER_RENDER.push(() => {
+  const e = S.ui.enlist; if (!e || !S.ui.enlisting || !S.uid || S.isGm) return;
+  const key = draftKey(e.pilotId), gone = draftDeletedAt(S.uid, key);
+  if (!gone || (SAVE.at && String(SAVE.at) > gone) || S.mem.draftGoneSeen === gone) return;
+  S.mem.draftGoneSeen = gone; clearTimeout(SAVE.timer);
+  discardDraft(key).then(() => { S.ui.enlisting = false; S.ui.enlist = null; SAVE.last = ''; SAVE.state = 'idle'; render(); toast('Command Authority removed your application in progress. You can start a new one whenever you’re ready.', true); });
+});
+
+
 ;
 /* start-up: every module has registered its routes, drawers and actions */
 'use strict';

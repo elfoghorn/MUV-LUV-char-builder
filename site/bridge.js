@@ -273,6 +273,14 @@
         var r = await sb.from('docs').select('collection,id,data,updated_at').like('collection', 'data/users/%').like('id', 'application-%');
         if (r.error) throw { code: 'failed', message: r.error.message };
         return (r.data || []).map(function (x) { return { uid: x.collection.slice(11), key: x.id, data: x.data, updatedAt: x.updated_at }; });
+      },
+      /* Delete one (…_gm_deletes_application_drafts.sql lets Command Authority do this). */
+      remove: async function (uid, key) {
+        if (!gm) throw { code: 'forbidden', message: 'Only Command Authority can delete applications in progress.' };
+        if (!/^application-/.test(String(key || '')) || !uid) throw { code: 'invalid', message: 'Only applications in progress can be deleted here.' };
+        var r = await sb.from('docs').delete().eq('collection', 'data/users/' + uid).eq('id', key).select('id');
+        if (r.error) throw { code: 'failed', message: r.error.message };
+        if (!(r.data || []).length) throw { code: 'not_deleted', message: 'Nothing was deleted. The player may have just sent or discarded it; choose Refresh. If it’s still listed, the database needs the new migration (…_gm_deletes_application_drafts.sql).' };
       }
     };
     /* Discord: posts go through the site's own relay (functions/api/discord.js), which holds the webhooks and checks
