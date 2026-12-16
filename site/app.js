@@ -13443,8 +13443,10 @@ const conDiffName = d => { const x = CON_DIFF.find(([v]) => v === d); return x ?
 const conSkillName = k => (CON_CHECKS.find(x => x[0] === k) || [k, k])[1];
 
 /* ---------------------------------------------------------------- actions: what each eishi is doing this turn */
-/* Each eishi can declare one action in the roster. It stays set until it's changed or cleared, so one declared
-   action counts on every roll that turn (initiative, the attack, the BETA attack). Each action adds to some rolls
+/* Each eishi declares two things in the roster: how they attack (Press the attack, Aimed fire...) and how they move
+   while doing it (Evasive action, Take cover...). A TSF is a mobile fire platform, so the two go together and both
+   count. They stay set until changed or cleared, so they count on every roll that turn (initiative, the attack, the
+   BETA attack). Each action adds to some rolls
    and costs on others. Command Authority can change the numbers, rename them, hide them and add its own.
    hit: to hit on attacks (only: 'ranged' guns only, 'melee' blades only); shots: × shots with guns;
    evade: added to evasion against BETA attacks; laser: more evasion against Laser classes only; ally: added to the
@@ -13453,20 +13455,25 @@ const conSkillName = k => (CON_CHECKS.find(x => x[0] === k) || [k, k])[1];
 const CON_ACT_ON = [['all', 'Every check'], ['move', 'Movement (manoeuvring, handling, mobility)'], ['shoot', 'Shooting (marksmanship)'], ['melee', 'Close combat'], ['aware', 'Tactical awareness'], ['form', 'Formation combat']];
 const CON_ACT_ONLY = [['', 'Any weapon'], ['ranged', 'Guns only'], ['melee', 'Blades only']];
 const CON_ACT_ATTR = { mobility: 'move', tsf_handling: 'move', marksmanship: 'shoot', close_combat: 'melee', tactical_awareness: 'aware', formation_combat: 'form' };
-const CON_ACT_FIELDS = { hit: 0, only: '', shots: 1, evade: 0, laser: 0, ally: 0, check: 0, chkOn: 'all', init: 0 };
+const CON_ACT_FIELDS = { slot: 'move', hit: 0, only: '', shots: 1, evade: 0, laser: 0, ally: 0, check: 0, chkOn: 'all', init: 0 };
+/* the two slots: [code, roster heading, what the empty choice says, the roster field it's saved in] */
+const CON_ACT_SLOTS = [['attack', 'Attack', 'No attack style', 'act'], ['move', 'Move', 'No movement', 'move']];
+const conSlotName = k => ({ attack: 'Attack style', move: 'Movement and stance' })[k] || 'Movement and stance';
 const conActDef = a => Object.assign({ desc: '' }, CON_ACT_FIELDS, a);
 const CON_ACTS_BUILTIN = [
-  conActDef({ id: 'attack', label: 'Press the attack', desc: 'Commit to the attack: easier to land, easier to be hit back.', hit: 10, evade: -10 }),
-  conActDef({ id: 'aimed', label: 'Aimed fire', desc: 'Half the shots, each one steadier. Guns only.', hit: 15, only: 'ranged', shots: 0.5, evade: -5 }),
-  conActDef({ id: 'burst', label: 'Full burst', desc: 'Twice the shots, each one wilder. Guns only.', hit: -10, only: 'ranged', shots: 2 }),
-  conActDef({ id: 'charge', label: 'Charge in', desc: 'Close in with the blade: better close combat, wide open while doing it.', hit: 15, only: 'melee', check: 10, chkOn: 'melee', evade: -15 }),
-  conActDef({ id: 'evade', label: 'Evasive action', desc: 'Jinking and boosting to throw off the BETA: much harder to hit, and harder to shoot straight.', evade: 20, hit: -15, check: 5, chkOn: 'move', evasive: true }),
-  conActDef({ id: 'cover', label: 'Take cover', desc: 'Get behind something solid: harder to hit, above all for lasers, but slow to move.', evade: 10, laser: 15, hit: -10, check: -10, chkOn: 'move' }),
-  conActDef({ id: 'guard', label: 'Guarded', desc: 'Keep something back: harder to land, harder to hit.', hit: -10, evade: 10 }),
-  conActDef({ id: 'wingman', label: 'Cover a wingman', desc: 'Watch the element wingmate’s back: BETA find them harder to hit, your own attack suffers.', hit: -10, ally: 10 }),
-  conActDef({ id: 'boost', label: 'Boost and reposition', desc: 'Full throttle to a better position: better movement and evasion, poor shooting.', check: 10, chkOn: 'move', evade: 10, hit: -15, init: 2 }),
-  conActDef({ id: 'formation', label: 'Hold formation', desc: 'Stay tight on the lead and fight as one: better formation work, mutual support.', check: 10, chkOn: 'form', evade: 5 }),
-  conActDef({ id: 'scan', label: 'Scan and assess', desc: 'Read the battlefield before committing: better awareness and initiative, a weaker attack.', check: 15, chkOn: 'aware', init: 3, hit: -10 })
+  conActDef({ id: 'attack', slot: 'attack', label: 'Press the attack', desc: 'Commit to the attack: easier to land, easier to be hit back.', hit: 10, evade: -10 }),
+  conActDef({ id: 'aimed', slot: 'attack', label: 'Aimed fire', desc: 'Half the shots, each one steadier. Guns only.', hit: 15, only: 'ranged', shots: 0.5, evade: -5 }),
+  conActDef({ id: 'burst', slot: 'attack', label: 'Full burst', desc: 'Twice the shots, each one wilder. Guns only.', hit: -10, only: 'ranged', shots: 2 }),
+  conActDef({ id: 'charge', slot: 'attack', label: 'Charge in', desc: 'Close in with the blade: better close combat, wide open while doing it.', hit: 15, only: 'melee', check: 10, chkOn: 'melee', evade: -15 }),
+  /* movement and stance: eishi are trained to fire on the move and the fire-control computer leads the target for them,
+     so each of these helps the attack as well as the defence */
+  conActDef({ id: 'evade', label: 'Evasive action', desc: 'Jinking and boosting while the fire-control computer holds the lock: much harder to hit, and the shots still land.', evade: 20, hit: 5, check: 5, chkOn: 'move', evasive: true }),
+  conActDef({ id: 'cover', label: 'Take cover', desc: 'Fire from behind something solid: a steady platform, harder to hit (above all for lasers), but slow to move.', evade: 10, laser: 15, hit: 10, check: -10, chkOn: 'move' }),
+  conActDef({ id: 'guard', label: 'Guarded', desc: 'Measured fire with something kept back: steadier shots, harder to hit.', hit: 5, evade: 10 }),
+  conActDef({ id: 'wingman', label: 'Cover a wingman', desc: 'Overwatch on the element wingmate: you fire on whatever goes for them, and BETA find them harder to hit.', hit: 5, evade: 5, ally: 10 }),
+  conActDef({ id: 'boost', label: 'Boost and reposition', desc: 'Full throttle to a better firing angle, shooting on the way: better movement, evasion and shots.', check: 10, chkOn: 'move', evade: 10, hit: 5, init: 2 }),
+  conActDef({ id: 'formation', label: 'Hold formation', desc: 'Stay tight on the lead and fight as one: coordinated fire, mutual support, better formation work.', check: 10, chkOn: 'form', evade: 5, hit: 5 }),
+  conActDef({ id: 'scan', label: 'Scan and assess', desc: 'Read the battlefield and share target data across the flight: better awareness, initiative and aim.', check: 15, chkOn: 'aware', init: 3, hit: 10 })
 ];
 /* the library keeps { over: { id: changed fields }, items: [own actions], hidden: [built-in ids] } */
 const conActLib = () => Object.assign({ over: {}, items: [], hidden: [] }, conLibrary().actions || {});
@@ -13476,20 +13483,30 @@ function conActsAll() {
     .concat((L.items || []).map(a => Object.assign({ on: !a.off }, conActDef(a))));
 }
 const conActs = () => conActsAll().filter(a => a.on);
-const conActOf = e => (e && e.act ? conActs().find(a => a.id === e.act) || null : null);
+/* An eishi's attack style and movement, by slot. Whatever is saved, each slot holds at most one action. */
+function conActPair(e) {
+  const all = conActs(), out = { attack: null, move: null };
+  if (e) [e.act, e.move].forEach(id => { const a = id && all.find(x => x.id === id); if (a && !out[a.slot === 'attack' ? 'attack' : 'move']) out[a.slot === 'attack' ? 'attack' : 'move'] = a; });
+  return out;
+}
+const conActsOf = e => { const p = conActPair(e); return [p.attack, p.move].filter(Boolean); };
+const conActNames = e => conActsOf(e).map(a => a.label).join(' + ');
+/* saves one slot, keeping the other */
+function conActSet(e, slot, id) {
+  const p = conActPair(e); p[slot] = id ? conActs().find(a => a.id === id) || null : null;
+  if (p.attack) e.act = p.attack.id; else delete e.act;
+  if (p.move) e.move = p.move.id; else delete e.move;
+}
 /* which kinds of check a skill is (a combined check is both of its kinds) */
 function conSkillCats(skill) { const row = CON_CHECKS.find(x => x[0] === skill); if (!row) return []; return [].concat(row[2]).map(k => CON_ACT_ATTR[k]).filter(Boolean); }
 const conActLabel = A => `Action: ${A.label}`;
-function conActCheck(e, skill) {
-  const A = conActOf(e); if (!A || !A.check) return null;
-  if (A.chkOn && A.chkOn !== 'all' && conSkillCats(skill).indexOf(A.chkOn) === -1) return null;
-  return [conActLabel(A), A.check];
-}
+const conActFits = (A, skill) => !!A.check && (!A.chkOn || A.chkOn === 'all' || conSkillCats(skill).indexOf(A.chkOn) !== -1);
+function conActCheck(e, skill) { return conActsOf(e).filter(A => conActFits(A, skill)).map(A => [conActLabel(A), A.check]); }
 /* wingmates being covered: { pid: [{ name, v }] }, from eishi on Cover a wingman (or anything with an ally bonus) */
 function conCoverMap(doc) {
   const flyers = doc.roster.filter(e => e.on && e.status !== 'down' && get('pilots', e.pid) && e.tsfId && get('tsfs', e.tsfId)), groups = conElements(flyers), out = {};
-  flyers.forEach(e => { const A = conActOf(e); if (!A || !(A.ally > 0)) return;
-    const mate = (groups[conElementOf(flyers, e)] || []).find(x => x !== e); if (mate) (out[mate.pid] = out[mate.pid] || []).push({ name: conName(e), v: A.ally, by: e.pid }); });
+  flyers.forEach(e => { const v = conActsOf(e).reduce((t, A) => t + (A.ally > 0 ? Number(A.ally) : 0), 0); if (!v) return;
+    const mate = (groups[conElementOf(flyers, e)] || []).find(x => x !== e); if (mate) (out[mate.pid] = out[mate.pid] || []).push({ name: conName(e), v, by: e.pid }); });
   return out;
 }
 const conActMate = (doc, e) => { const flyers = doc.roster.filter(x => x.on && x.status !== 'down' && get('pilots', x.pid) && x.tsfId && get('tsfs', x.tsfId)), groups = conElements(flyers);
@@ -13504,12 +13521,12 @@ function conActText(A) {
 /* what an action does to the roll on the open tab */
 function conActFx(A, f) {
   const t = f.type, mv = t === 'man' ? conManGet(f.man) : null;
-  if (t === 'check') { const v = A.check && (A.chkOn === 'all' || conSkillCats(f.check).indexOf(A.chkOn) !== -1) ? A.check : 0; return v ? `${conSigned(v)} to this check` : 'No effect on this check'; }
-  if (t === 'man') { if (mv && mv.graded) return 'Not used on graded stages'; const ss = mv ? mv.stages.filter(s => A.check && (A.chkOn === 'all' || conSkillCats(s.skill).indexOf(A.chkOn) !== -1)) : [];
+  if (t === 'check') { const v = conActFits(A, f.check) ? A.check : 0; return v ? `${conSigned(v)} to this check` : 'No effect on this check'; }
+  if (t === 'man') { if (mv && mv.graded) return 'Not used on graded stages'; const ss = mv ? mv.stages.filter(s => conActFits(A, s.skill)) : [];
     return ss.length ? `${conSigned(A.check)} on ${ss.length === (mv ? mv.stages.length : 0) ? 'every stage' : plural(ss.length, 'stage')}` : 'No effect on this manoeuvre'; }
   if (t === 'attack') { const b = [A.hit ? `${conSigned(A.hit)} to hit` : '', A.shots && Number(A.shots) !== 1 ? `shots ×${A.shots}` : ''].filter(Boolean).join(', ');
     return b ? b + (A.only === 'ranged' ? ' (guns)' : A.only === 'melee' ? ' (blades)' : '') : 'No effect on attacks'; }
-  if (t === 'defence') { const b = [A.evade ? `${conSigned(A.evade)} to evade` : '', A.laser ? `${conSigned(A.laser)} more vs lasers` : ''].filter(Boolean).join(', '); return b || (A.ally ? 'Covering their wingmate' : 'No effect on evasion'); }
+  if (t === 'defence') { const b = [A.evade ? `${conSigned(A.evade)} to evade` : '', A.laser ? `${conSigned(A.laser)} more vs lasers` : ''].filter(Boolean).join(', '); return b || (A.ally ? '' : 'No effect on evasion'); }
   if (t === 'initiative') return A.init ? `${conSigned(A.init)} initiative` : 'No effect on initiative';
   return 'No effect on dice';
 }
@@ -13619,7 +13636,7 @@ function conCheck(e, u, opt, mods) {
   const cond = b.ck ? Math.round((mods[b.ck] || 0) * b.factor) : 0; if (cond) parts.push(['Conditions', cond]);
   const spv = conSpecBonus(u, opt.check);
   if (spv) parts.push(['Specialisation', spv]);
-  const ap = conActCheck(e, opt.check); if (ap) parts.push(ap);
+  parts.push(...conActCheck(e, opt.check));
   if (e.mod) parts.push(['Eishi modifier', e.mod]);
   if (opt.mod) parts.push(['GM modifier', opt.mod]);
   if (e.rp) parts.push(['RP bonus', e.rp]);
@@ -13637,14 +13654,15 @@ function conAttack(e, u, opt, mods, R) {
   const g = { key: 'enemy', type: opt.enemy, count: 99, damage: 0 }, t = R.beta[opt.enemy];
   if (u.noMachine) return { roll: '–', outcome: 'na', note: 'No machine', parts: [] };
   /* an action for guns or blades picks that kind of weapon when the console is choosing the best one */
-  const A = conActOf(e); let wopt = opt;
-  if (A && A.only && opt.weapon === 'best') { const pref = Object.assign({}, opt, { weapon: A.only }); if (conWeapon(u, pref, R, mods, g)) wopt = pref; }
+  const As = conActsOf(e), want = (As.find(a => a.only) || {}).only; let wopt = opt;
+  if (want && opt.weapon === 'best') { const pref = Object.assign({}, opt, { weapon: want }); if (conWeapon(u, pref, R, mods, g)) wopt = pref; }
   const w = conWeapon(u, wopt, R, mods, g);
   if (!w) return { roll: '–', outcome: 'na', note: opt.weapon === 'melee' ? 'No melee weapon in reach' : `No usable weapon at ${opt.range} range`, parts: [] };
   const hc = CombatEngine.hitChance(u, w, g, opt.range, mods, R), parts = hc.parts.slice();
-  const fits = A && (!A.only || (A.only === 'melee') === (w.range === 'melee')), actHit = fits ? Number(A.hit) || 0 : 0, mul = fits && w.range !== 'melee' ? Number(A.shots) || 1 : 1;
-  const actOff = A && !fits && (A.hit || Number(A.shots) !== 1) ? ` ${A.label} doesn’t apply with ${w.name}.` : '';
-  if (actHit) parts.push([conActLabel(A), actHit]);
+  const fit = A => !A.only || (A.only === 'melee') === (w.range === 'melee'), used = As.filter(fit), off = As.filter(A => !fit(A) && (A.hit || Number(A.shots) !== 1));
+  let actHit = 0, mul = 1;
+  used.forEach(A => { if (A.hit) { parts.push([conActLabel(A), Number(A.hit)]); actHit += Number(A.hit); } if (w.range !== 'melee') mul *= Number(A.shots) || 1; });
+  const actOff = off.length ? ` ${off.map(A => A.label).join(' and ')} doesn’t apply with ${w.name}.` : '';
   if (e.mod) parts.push(['Eishi modifier', e.mod]);
   if (opt.mod) parts.push(['GM modifier', opt.mod]);
   if (e.rp) parts.push(['RP bonus', e.rp]);
@@ -13653,18 +13671,18 @@ function conAttack(e, u, opt, mods, R) {
   const blast = CombatEngine.blastPerHit(u, w, opt.enemy, R, mods);
   const rolls = Array.from({ length: shots }, () => conPlayer(100)), hits = rolls.filter(r => r >= needOf(chance)).length, dmg = hits * (per + blast), kills = CombatEngine.applyHits({ type: opt.enemy, count: 99, damage: 0 }, hits, per, w, R, { blast });
   return { roll: `${rolls.join(', ')} vs ${needOf(chance)}+`, chance, need: needOf(chance), outcome: hits ? 'hit' : 'miss', weapon: w.name, hits, shots, dmg, value: dmg,
-    note: (hits ? `${w.name}: ${hits}/${shots} for ${dmg} damage${kills ? ` (${plural(kills, t.label.replace(/ class$/, '') + ' kill')})` : ''}` : `${w.name}: 0/${shots}`) + (mul !== 1 ? ` (shots ×${mul}, ${A.label.toLowerCase()})` : '') + actOff, parts };
+    note: (hits ? `${w.name}: ${hits}/${shots} for ${dmg} damage${kills ? ` (${plural(kills, t.label.replace(/ class$/, '') + ' kill')})` : ''}` : `${w.name}: 0/${shots}`) + (mul !== 1 ? ` (shots ×${mul}, ${used.filter(A => Number(A.shots) !== 1).map(A => A.label.toLowerCase()).join(', ')})` : '') + actOff, parts };
 }
 function conDefence(e, u, opt, mods, R, ctx) {
-  const t = R.beta[opt.enemy], A = conActOf(e);
+  const t = R.beta[opt.enemy], As = conActsOf(e);
   /* an evasive action already counts as evasive: the tab's checkbox doesn't add to it */
-  u.evading = !!opt.evasive && !(A && A.evasive);
+  u.evading = !!opt.evasive && !As.some(A => A.evasive);
   const bc = CombatEngine.betaChance(opt.enemy, u, opt.range, mods, R);
   if (!bc.inReach) return { roll: '–', outcome: 'na', note: `${t.label} can’t reach at ${opt.range} range`, parts: bc.parts };
   if (!bc.canFire) return { roll: '–', outcome: 'na', note: 'Lasers can’t fire here', parts: bc.parts };
   const parts = bc.parts.slice(); let ev = 0;
-  if (A && A.evade) { parts.push([conActLabel(A), -A.evade]); ev += Number(A.evade); }
-  if (A && A.laser && t.laser) { parts.push([`${conActLabel(A)} (against lasers)`, -A.laser]); ev += Number(A.laser); }
+  As.forEach(A => { if (A.evade) { parts.push([conActLabel(A), -A.evade]); ev += Number(A.evade); }
+    if (A.laser && t.laser) { parts.push([`${conActLabel(A)} (against lasers)`, -A.laser]); ev += Number(A.laser); } });
   ((ctx && ctx.cover && ctx.cover[e.pid]) || []).forEach(c => { parts.push([`Covered by ${c.name}`, -c.v]); ev += Number(c.v); });
   if (e.mod) parts.push(['Eishi modifier', -e.mod]); if (opt.mod) parts.push(['GM modifier', -opt.mod]); if (e.rp) parts.push(['RP bonus', -e.rp]);
   const chance = conClamp(bc.chance - ev - (e.mod || 0) - (opt.mod || 0) - (e.rp || 0), 5, 95), roll = conPlayer(100);
@@ -13682,9 +13700,9 @@ function conDefence(e, u, opt, mods, R, ctx) {
   return res;
 }
 function conInitiative(e, u, opt) {
-  const A = conActOf(e), ai = A ? Number(A.init) || 0 : 0;
+  const ainit = conActsOf(e).filter(A => A.init), ai = ainit.reduce((t, A) => t + Number(A.init), 0);
   const aw = u.pilot.tactical_awareness || 50, bonus = Math.floor(aw / 10) + ai + (e.mod || 0) + (opt.mod || 0) + (e.rp || 0), r = conPlayer(20), total = r + bonus;
-  return { roll: `d20 ${r} ${conSigned(bonus)}`, outcome: 'rank', value: total + aw / 1000, total, note: '', parts: [['d20', r], ['Tactical awareness ÷ 10', Math.floor(aw / 10)], ...(ai ? [[conActLabel(A), ai]] : []), ...(e.mod ? [['Eishi modifier', e.mod]] : []), ...(opt.mod ? [['GM modifier', opt.mod]] : []), ...(e.rp ? [['RP bonus', e.rp]] : [])] };
+  return { roll: `d20 ${r} ${conSigned(bonus)}`, outcome: 'rank', value: total + aw / 1000, total, note: '', parts: [['d20', r], ['Tactical awareness ÷ 10', Math.floor(aw / 10)], ...ainit.map(A => [conActLabel(A), Number(A.init)]), ...(e.mod ? [['Eishi modifier', e.mod]] : []), ...(opt.mod ? [['GM modifier', opt.mod]] : []), ...(e.rp ? [['RP bonus', e.rp]] : [])] };
 }
 const CON_DICE = /^\s*(\d{1,2})\s*d\s*(\d{1,3})\s*([+-]\s*\d{1,3})?\s*$/i;
 function conDice(e, u, opt) {
@@ -13758,7 +13776,7 @@ function conManoeuvre(e, u, opt, mods, R, ctx) {
     if (spv) ps.push(['Specialisation', spv]);
     if (wear) ps.push(wear);
     /* graded exercise stages leave actions out: the route and risk do that job there */
-    const ap = m.graded ? null : conActCheck(e, s.skill); if (ap) ps.push(ap);
+    if (!m.graded) ps.push(...conActCheck(e, s.skill));
     if (s.diff) ps.push([conDiffName(s.diff), s.diff]);
     if (carry) ps.push([carry > 0 ? 'Momentum from a flawless stage' : 'Recovering from a scrape', carry]);
     const all = ps.concat(common), target = conClamp(all.reduce((t, x) => t + x[1], 0), 5, 95), need = needOf(target), roll = conPlayer(100), margin = roll - need;
@@ -13832,7 +13850,7 @@ function conRoll(doc, opt) {
     else if (en.rp && r.outcome !== 'na') r.note = (conSentence(r.note) + ` RP ${conSigned(Number(en.rp))}.`).trim();
     if (given.length > q.used && r.outcome !== 'na') r.note = (conSentence(r.note) + ` ${plural(given.length - q.used, 'entered roll')} not needed.`).trim();
     if (q.used) r.own = q.used; if (en.rp) r.rp = Number(en.rp);
-    const A = conActOf(e); if (A && opt.type !== 'dice') r.act = A.label;
+    if (opt.type !== 'dice' && conActsOf(e).length) r.act = conActNames(e);
     return Object.assign({ pid: e.pid, name: conName(e), machine: conMachine(e), mention: conMention(get('pilots', e.pid)) }, r);
   });
   results.forEach(r => { if (ctx.bumps[r.pid]) { r.note = conSentence(r.note) + ctx.bumps[r.pid]; const e = ready.find(x => x.pid === r.pid); if (e && e.status === 'down' && r.outcome !== 'down') r.outcome = 'down'; } });
@@ -13910,11 +13928,11 @@ function conRollCallText(doc, f, withMentions) {
     const n = needs[e.pid]; if (!n) return; const p = get('pilots', e.pid), at = withMentions && conMention(p) ? `<@${conMention(p)}> ` : '';
     const what = !n.list.length ? n.short : f.type === 'man' ? n.list.map((x, i) => `S${i + 1} ${x.roll} **${x.need == null ? '?' : x.need}+**`).join(' · ')
       : f.type === 'defence' ? `d100, evade on **${n.list[0].need}+**` : f.type === 'initiative' ? `d20 **${n.list[0].add}**` : f.type === 'dice' ? `**${n.short}**` : `${n.list[0].dice} **${n.list[0].need}+**${f.type === 'attack' ? ` (${n.list[0].label})` : ''}`;
-    const A = f.type !== 'dice' && conActOf(e);
-    lines.push(`${at}**${conName(e)}**${A ? ` (${A.label})` : ''} · ${what}`);
+    const an = f.type !== 'dice' ? conActNames(e) : '';
+    lines.push(`${at}**${conName(e)}**${an ? ` (${an})` : ''} · ${what}`);
   });
   if (f.type === 'man') lines.push('-# A flawless stage gives +10 to the next; scraping through gives −10.');
-  if (f.type !== 'dice' && doc.roster.some(e => needs[e.pid] && conActOf(e))) lines.push('-# The action in brackets is already counted in the number shown.');
+  if (f.type !== 'dice' && doc.roster.some(e => needs[e.pid] && conActsOf(e).length)) lines.push('-# The actions in brackets are already counted in the number shown.');
   return lines.join('\n').slice(0, 1990);
 }
 ACTIONS['con-rollcall'] = () => { const doc = conDoc(S.ui.conId); if (doc) conCopyText(conRollCallText(doc, conForm(), S.ui.conPing !== false), 'Roll call copied. Paste it into Discord so each eishi knows what to roll.'); };
@@ -14062,18 +14080,19 @@ function conPage(doc) {
       ${mvR.element ? `<td>${fl ? `<label><span class="sr-only">Element for ${esc(who)}</span><select id="cr-e-${i}" data-change="con-elem" data-i="${i}">${Array.from({ length: nEl }, (_, k) => `<option value="${k + 1}" ${conElementOf(flyers, e) === k + 1 ? 'selected' : ''}>${k + 1}</option>`).join('')}</select></label>` : '<span class="small muted">–</span>'}</td>` : ''}`; };
   const needs = conNeeds(doc, f);
   const ownHint = f.type === 'man' ? (mvR ? `${mvR.stages.length} × d100` : 'd100 each stage') : f.type === 'attack' ? 'd100 per shot' : f.type === 'initiative' ? 'd20' : f.type === 'dice' ? String(f.dice || 'dice').replace(/\s/g, '') : 'd100';
-  const acts = conActs(), cover = conCoverMap(doc), anyAct = doc.roster.some(e => e.act);
-  const actCell = (e, i, who) => { const A = conActOf(e), mate = A && A.ally > 0 ? conActMate(doc, e) : null, cov = cover[e.pid] || [];
-    const fx = [A ? conActFx(A, f) : '', mate && f.type === 'defence' ? `covers ${conName(mate)}` : A && A.ally > 0 ? (mate ? `covers ${conName(mate)}` : 'no wingmate to cover') : '',
-      f.type === 'defence' && cov.length ? cov.map(c => `covered by ${c.name} (${conSigned(c.v)})`).join(', ') : ''].filter(Boolean).join(' · ');
-    return `<label class="con-act-pick"><span class="sr-only">Action for ${esc(who)}</span><select id="cr-a-${i}" class="${A ? 'has' : ''}" data-change="con-act" data-i="${i}" title="${esc(A ? `${A.label}: ${conActText(A)}` : 'No action declared')}"><option value="">No action</option>${acts.map(a => `<option value="${esc(a.id)}" ${A && A.id === a.id ? 'selected' : ''} title="${esc(conActText(a))}">${esc(a.label)}</option>`).join('')}</select></label>${fx ? `<span class="con-act-fx">${esc(fx)}</span>` : ''}`; };
-  const actBar = `<div class="con-act-bar"><label class="small">Set everyone’s action <select id="ca-all" data-change="con-act-all"><option value="">Choose</option><option value="-">No action</option>${acts.map(a => `<option value="${esc(a.id)}">${esc(a.label)}</option>`).join('')}</select></label>
+  const acts = conActs(), cover = conCoverMap(doc), anyAct = doc.roster.some(e => conActsOf(e).length);
+  const actCell = (e, i, who) => { const pair = conActPair(e), cov = cover[e.pid] || [];
+    return CON_ACT_SLOTS.map(([slot, head, none]) => { const A = pair[slot], mate = A && A.ally > 0 ? conActMate(doc, e) : null;
+      const fx = [A ? conActFx(A, f) : '', A && A.ally > 0 ? (mate ? `covers ${conName(mate)}` : 'no wingmate to cover') : '',
+        slot === 'move' && f.type === 'defence' && cov.length ? cov.map(c => `covered by ${c.name} (${conSigned(c.v)})`).join(', ') : ''].filter(Boolean).join(' · ');
+      return `<label class="con-act-pick"><span class="con-act-slot" aria-hidden="true">${head}</span><span class="sr-only">${head} for ${esc(who)}</span><select id="cr-a${slot === 'move' ? 'm' : ''}-${i}" class="${A ? 'has' : ''}" data-change="con-act" data-slot="${slot}" data-i="${i}" title="${esc(A ? `${A.label}: ${conActText(A)}` : none)}"><option value="">${none}</option>${acts.filter(a => a.slot === slot).map(a => `<option value="${esc(a.id)}" ${A && A.id === a.id ? 'selected' : ''} title="${esc(conActText(a))}">${esc(a.label)}</option>`).join('')}</select></label>${fx ? `<span class="con-act-fx">${esc(fx)}</span>` : ''}`; }).join(''); };
+  const actBar = `<div class="con-act-bar">${CON_ACT_SLOTS.map(([slot, head]) => `<label class="small">Everyone’s ${head.toLowerCase()} <select id="ca-all-${slot}" data-change="con-act-all" data-slot="${slot}"><option value="">Choose</option><option value="-">None</option>${acts.filter(a => a.slot === slot).map(a => `<option value="${esc(a.id)}">${esc(a.label)}</option>`).join('')}</select></label>`).join('')}
       <button class="btn ghost" data-act="con-act-clear" ${anyAct ? '' : 'disabled'}>Clear actions</button><button class="btn ghost" data-act="con-acts">${icon('sliders', 14)} Actions</button>
-      <span class="small muted">An action stays set until you change it, so it counts on every roll this turn.</span></div>`;
+      <span class="small muted">Each eishi picks an attack style and a movement, and both count: TSFs fire on the move. They stay set until you change them, so they count on every roll this turn.</span></div>`;
   const machines = e => conMachines(e.pid), people = list('pilots').filter(p => p.status === 'active' && !doc.roster.some(e => e.pid === p.id)).sort((a, b) => pilotLabel(a).localeCompare(pilotLabel(b)));
   const roster = `<section class="plate"><div class="record-head"><h2>Eishi (${on.length} rolling)</h2>
       <div class="btn-row"><button class="btn ghost" data-act="con-rollcall" ${on.length ? '' : 'disabled'} title="Copy what each eishi rolls and the number they need, for Discord">${icon('dice', 14)} Copy roll call</button><button class="btn ghost" data-act="con-mentions" ${conMentions(doc).length ? '' : 'disabled'} title="Copy Discord mentions for everyone ticked">Copy mentions</button><button class="btn ghost" data-act="con-reset">Reset damage</button></div></div>
-    ${doc.roster.length ? actBar : ''}${doc.roster.length ? `<div class="scroll-x"><table class="data con-roster"><thead><tr><th><span class="sr-only">Rolling</span></th><th>Eishi</th><th>Machine</th><th>Condition</th>${mvR ? '' : '<th>Discord</th>'}<th title="Modifier: added to every roll this eishi makes. Action: what the eishi is doing this turn; it adds to some rolls and costs on others, and the line under it says what it does to the roll on the open tab.">Modifier · Action</th><th title="Above the boxes: what this eishi rolls and the number they need (S1 38+ means roll 38 or higher on stage 1). Own rolls: dice the eishi rolled themselves, in order (one per stage, per shot, or the d20 or dice); blank ones are rolled here. RP: a bonus for strong roleplay, added like a modifier for this roll only.">Own rolls · RP</th>${choiceHead}<th><span class="sr-only">Remove</span></th></tr></thead><tbody>
+    ${doc.roster.length ? actBar : ''}${doc.roster.length ? `<div class="scroll-x"><table class="data con-roster"><thead><tr><th><span class="sr-only">Rolling</span></th><th>Eishi</th><th>Machine</th><th>Condition</th>${mvR ? '' : '<th>Discord</th>'}<th title="Modifier: added to every roll this eishi makes. Attack and Move: how the eishi attacks and how they move while doing it this turn. Both count; each adds to some rolls and costs on others, and the line under each says what it does to the roll on the open tab.">Modifier · Actions</th><th title="Above the boxes: what this eishi rolls and the number they need (S1 38+ means roll 38 or higher on stage 1). Own rolls: dice the eishi rolled themselves, in order (one per stage, per shot, or the d20 or dice); blank ones are rolled here. RP: a bonus for strong roleplay, added like a modifier for this roll only.">Own rolls · RP</th>${choiceHead}<th><span class="sr-only">Remove</span></th></tr></thead><tbody>
       ${doc.roster.map((e, i) => { const p = get('pilots', e.pid); if (!p) return ''; const cond = conCondition(e), ms = machines(e);
         return `<tr class="${e.on ? '' : 'off'} ${e.status === 'down' ? 'down' : ''}"><td><input type="checkbox" id="cr-on-${i}" data-act="con-on" data-i="${i}" ${e.on ? 'checked' : ''} aria-label="${esc(p.callsign || p.fullName)} rolls"></td>
           <td><span class="con-who">${avatarHtml(p, 28)}<span><b>${esc(p.callsign || p.fullName)}</b><br><span class="small muted">${esc(p.fullName)}</span></span></span></td>
@@ -14104,7 +14123,7 @@ function conPage(doc) {
     <div class="form-grid">${opts}
       <label class="field">GM modifier (everyone)<input type="number" id="cf-mod" data-bind="${P}/mod" data-type="number" data-norender value="${Number(f.mod) || 0}" step="5"></label>
       <label class="field wide">Title for this round (optional)${txt('cf-label', P + '/label', f.label, 'e.g. Breaking through the Tsushima laser screen')}</label></div>
-    <p class="small muted" style="margin:6px 0 10px">${conHelp(tab, R, c)}${tab !== 'dice' && doc.roster.some(e => e.on && conActOf(e)) ? ' Each eishi’s action in the roster is added too; the number they need already includes it.' : ''}</p>
+    <p class="small muted" style="margin:6px 0 10px">${conHelp(tab, R, c)}${tab !== 'dice' && doc.roster.some(e => e.on && conActsOf(e).length) ? ' Each eishi’s attack style and movement in the roster are added too; the number they need already includes them.' : ''}</p>
     <button class="btn primary" data-act="con-roll" ${on.length && doc.status !== 'closed' && gm && (tab !== 'man' || mv) ? '' : 'disabled'}>${icon('dice', 16)} Roll for ${on.length} eishi</button>
     ${doc.status === 'closed' ? '<span class="small muted" style="margin-left:8px">This session is closed. Reopen it to roll.</span>' : ''}</section>`;
   const dReady = S.isGm && ds.status === 'ready', chan = S.ui.conChannel || discordSettings().consoleChannel || (ds.channels || [])[0];
@@ -14204,18 +14223,20 @@ CHANGES['con-entry'] = (v, d, el) => {
 ACTIONS['con-entries-clear'] = () => conRun(doc => { doc.roster.forEach(e => { delete e.entry; }); }, 'Own rolls and RP bonuses cleared.');
 CHANGES['con-elem'] = (v, d) => conRun(doc => { doc.roster[Number(d.i)].element = Number(v) || null; });
 /* actions: set one, set everyone's, clear them */
-CHANGES['con-act'] = (v, d) => conRun(doc => { const e = doc.roster[Number(d.i)]; if (!e) return false; if (v) e.act = v; else delete e.act; });
-CHANGES['con-act-all'] = v => { if (!v) return; conRun(doc => { doc.roster.forEach(e => { if (v === '-') delete e.act; else e.act = v; }); }, v === '-' ? 'Actions cleared.' : `Everyone set to ${(conActs().find(a => a.id === v) || {}).label || 'that action'}.`); };
-ACTIONS['con-act-clear'] = () => conRun(doc => { doc.roster.forEach(e => { delete e.act; }); }, 'Actions cleared.');
+CHANGES['con-act'] = (v, d) => conRun(doc => { const e = doc.roster[Number(d.i)]; if (!e) return false; conActSet(e, d.slot === 'attack' ? 'attack' : 'move', v); });
+CHANGES['con-act-all'] = (v, d) => { if (!v) return; const slot = d.slot === 'attack' ? 'attack' : 'move', name = slot === 'attack' ? 'attack style' : 'movement';
+  conRun(doc => { doc.roster.forEach(e => conActSet(e, slot, v === '-' ? '' : v)); }, v === '-' ? `Everyone’s ${name} cleared.` : `Everyone set to ${(conActs().find(a => a.id === v) || {}).label || 'that action'}.`); };
+ACTIONS['con-act-clear'] = () => conRun(doc => { doc.roster.forEach(e => { delete e.act; delete e.move; }); }, 'Actions cleared.');
 /* the actions library: Command Authority changes the numbers, hides built-in actions and adds its own */
 ACTIONS['con-acts'] = () => { S.ui.form.conacts = { list: conActsAll().map(a => clone(a)) }; openDrawer('con-acts'); };
 DRAWERS_REG('con-acts', function () {
   const f = S.ui.form.conacts; if (!f) return ''; const P = 'ui/form/conacts/list', gm = S.isGm && !S.readOnly, dis = gm ? '' : 'disabled';
   const n = (id, path, v, extra) => `<input type="number" id="${id}" data-bind="${path}" data-type="number" data-norender value="${v == null ? '' : v}" ${extra || 'step="5" min="-50" max="50"'} ${dis}>`;
-  return `<header><div><p class="kicker">COMBAT CONSOLE</p><h2>Actions</h2><p>What each eishi can declare in the roster. Change the numbers to balance them; they apply to every session.</p></div><button class="btn ghost" data-act="close-drawer" aria-label="Close">${icon('x')}</button></header>
+  return `<header><div><p class="kicker">COMBAT CONSOLE</p><h2>Actions</h2><p>What each eishi can declare in the roster: one attack style and one movement, both counted. Change the numbers to balance them; they apply to every session.</p></div><button class="btn ghost" data-act="close-drawer" aria-label="Close">${icon('x')}</button></header>
   <div class="body"><p class="small muted" style="margin-top:0">Numbers add to the eishi’s side: <b>to hit</b> on attacks, <b>to evade</b> against BETA attacks (taken off the BETA’s chance), <b>checks</b> on checks and manoeuvre stages (not graded exercise stages), and <b>initiative</b> on the d20. <b>Shots ×</b> changes how many shots a gun fires. <b>Wingmate evade</b> goes to the eishi’s element wingmate instead.</p>
     ${f.list.map((a, i) => `<fieldset class="tm-grade con-act-edit ${a.on ? '' : 'off'}"><legend><label><input type="checkbox" data-act="toggle-bool" data-path="${P}/${i}/on" ${a.on ? 'checked' : ''} ${dis}> <b>${esc(a.label || 'New action')}</b></label> <span class="small muted">${a.builtin ? 'Built in' : 'Your own'}</span></legend>
       <label class="field">Name${conText('ca-l-' + i, `${P}/${i}/label`, a.label, 'e.g. Feint')}</label>
+      <label class="field">Kind${conPick('ca-t-' + i, `${P}/${i}/slot`, a.slot === 'attack' ? 'attack' : 'move', [['attack', 'Attack style'], ['move', 'Movement and stance']])}</label>
       <label class="field wide">What it is${conText('ca-d-' + i, `${P}/${i}/desc`, a.desc, 'One line for the roster')}</label>
       <label class="field">To hit${n('ca-h-' + i, `${P}/${i}/hit`, a.hit)}</label>
       <label class="field">With${conPick('ca-o-' + i, `${P}/${i}/only`, a.only || '', CON_ACT_ONLY)}</label>
@@ -14235,7 +14256,7 @@ ACTIONS['con-acts-del'] = d => { const f = S.ui.form.conacts; if (!f) return; f.
 ACTIONS['con-acts-save'] = () => {
   const f = S.ui.form.conacts; if (!f) return;
   const num = (v, lo, hi) => conClamp(Math.round(Number(v) || 0), lo, hi), out = { over: {}, items: [], hidden: [] };
-  const clean = a => ({ label: String(a.label || '').trim().slice(0, 40), desc: String(a.desc || '').trim().slice(0, 160), hit: num(a.hit, -50, 50), only: ['ranged', 'melee'].includes(a.only) ? a.only : '',
+  const clean = a => ({ slot: a.slot === 'attack' ? 'attack' : 'move', label: String(a.label || '').trim().slice(0, 40), desc: String(a.desc || '').trim().slice(0, 160), hit: num(a.hit, -50, 50), only: ['ranged', 'melee'].includes(a.only) ? a.only : '',
     shots: Math.max(0.5, Math.min(4, Math.round((Number(a.shots) || 1) * 2) / 2)), evade: num(a.evade, -50, 50), laser: num(a.laser, -50, 50), ally: num(a.ally, 0, 50),
     check: num(a.check, -50, 50), chkOn: CON_ACT_ON.some(x => x[0] === a.chkOn) ? a.chkOn : 'all', init: num(a.init, -10, 10) });
   const nameless = f.list.find(a => !String(a.label || '').trim());
