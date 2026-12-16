@@ -53,7 +53,14 @@ For example, Aimed fire with Evasive action is +20 to hit (+15 + 5) with half th
 | 8 | Weapon choice follows the action | With **Best for the range**, an action for guns or for blades picks that kind of weapon if one can be used. If not, the action's attack bonus doesn't apply and the result says so. | `site/app.js` |
 | 9 | Actions library | **Actions** (above the roster) opens a drawer where Command Authority can change any action's name, kind (attack style or movement and stance), description and numbers (to hit, which weapons, shots ×, evade, extra against lasers, wingmate evade, checks and which kind, initiative), untick an action to hide it, add new actions and delete its own. **Built-in actions back to the defaults** resets only the built-in ones. The changes apply to every session. | `site/app.js`, `site/index.html` |
 | 10 | Evasive checkbox renamed | The BETA attack tab's checkbox is now **Everyone takes evasive action**. Eishi already on Evasive action don't get the bonus twice. | `site/app.js` |
-| 11 | Build number | `b81d4c6a27`, so browsers and the offline helper pick up the new files. | `site/index.html`, `site/sw.js` |
+| 11 | Volleys use the average | An attack with more than one shot now adds up all the dice and takes the average. If the average reaches the eishi's number, every shot lands; if not, the volley misses. This applies on the Attack and damage tab and on the tactical map. Results show the sum and the average (for example "10 + 90 + 80 = 180, average 60 vs 38+"), and the roll call and turn call tell players their dice are averaged. A single shot works as before. | `site/app.js` |
+| 12 | Combat guide for Discord | Eleven numbered posts in `combat/discord/` that explain combat to players: rolling, how to post a turn, attack styles, movement, the turn sequence, damage and ejection, manoeuvres, the battlefield, the BETA, and pinning, latching and wild cards. Each is under Discord's 2,000-character limit. | `combat/discord/*.md` |
+| 13 | Action points | Each eishi has **2 action points** a turn. Standard movement is free; a standard attack costs 1; a **lock-on weapon** (anything in a missile container, shoulder missile pack or knee container mount, or a guided round) costs 2; and every attack style and movement action shows its cost (Aimed fire and Charge in 2, Press the attack and Full burst 1, Boost and reposition 2, the other movements 1). The attack drop-down has **Hold fire** (free). The roster shows each eishi's points as pips and "2/2 AP", and each option shows its cost. | `site/app.js`, `site/index.html` |
+| 14 | Staying within budget | Choosing an action that goes over budget changes the other one and says so: picking a costly movement turns the attack into a standard attack or Hold fire, and picking a costly attack turns the movement back to standard. At roll time, an eishi without the points to lock on fires their best weapon that doesn't need a lock, and a style they can't afford becomes a standard attack; the result says why. Each attack's **Why** ends with the points spent. | `site/app.js` |
+| 15 | Boost and reposition reworked | It now uses both action points (no attack) and gives +20 to evade, +15 to movement checks and +3 initiative. | `site/app.js` |
+| 16 | Lock-on weapons on the Attack tab | The weapon choice has a new **Lock-on weapons (missiles)** option. | `site/app.js` |
+| 17 | Action point rules in the library | The Actions drawer has the points per turn, the cost of a standard attack and of a lock-on attack, and an **Action points** field on every action. | `site/app.js` |
+| 18 | Build number | `b81d4c6a27`, so browsers and the offline helper pick up the new files. | `site/index.html`, `site/sw.js` |
 
 The Tactical map keeps its own orders and combat options, as before. Actions apply to the rolls in the **Roll** box.
 
@@ -65,6 +72,8 @@ Tested in a browser against a stand-in database, with four eishi in Type-94s, on
 - Aimed fire halving the shots; Charge in falling back to the gun when no blade could reach.
 - Take cover against Laser classes; Cover a wingman giving the wingmate the bonus.
 - Evasive action together with the evasive checkbox, without stacking.
+- Action points: going over budget from either drop-down, Hold fire, everyone set to Boost and reposition, lock-on with and without the points, missiles falling back to the gun, and changing the budget to 3 in the library.
+- Volleys with entered rolls (passing and failing averages, including a fractional average) on the console and on the tactical map.
 - The roll call, copy text and round image.
 - Everyone's attack, Everyone's move and Clear actions.
 - In the library: editing, hiding, adding a new attack style, saving, and resetting the built-in actions while keeping the new one.

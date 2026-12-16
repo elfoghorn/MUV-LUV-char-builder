@@ -1499,8 +1499,11 @@ h3.dd-sh { display: flex; align-items: baseline; gap: 8px; margin: 14px 0 8px; p
 .con-own.has, .con-rp.has { border-color: var(--status-warning); background: var(--warn-soft); }
 .con-act-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 10px; } .con-act-bar select { margin-left: 6px; max-width: 200px; }
 .con-act-bar .btn { padding: 4px 12px; min-height: 0; }
-.con-act-cell { min-width: 150px; } .con-act-pick { display: block; margin-top: 6px; } .con-act-slot { display: block; margin-bottom: 2px; font: 700 10px/1.2 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); } .con-roster td.con-act-cell select { width: 160px; max-width: 160px; } .con-act-cell select.has { border-color: var(--nav-active); background: var(--accent-soft); }
-.con-act-fx { display: block; margin-top: 4px; max-width: 160px; font-size: 11px; line-height: 1.35; color: var(--muted); }
+.con-act-cell { min-width: 150px; } .con-act-pick { display: block; margin-top: 6px; } .con-act-slot { display: block; margin-bottom: 2px; font: 700 10px/1.2 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); } .con-roster td.con-act-cell select { width: 200px; max-width: 200px; } .con-act-cell select.has { border-color: var(--nav-active); background: var(--accent-soft); }
+.con-act-fx { display: block; margin-top: 4px; max-width: 200px; font-size: 11px; line-height: 1.35; color: var(--muted); }
+.con-ap { display: inline-flex; align-items: center; gap: 3px; margin-top: 6px; font: 700 11px var(--font-mono); color: var(--muted); }
+.con-ap i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--muted); display: inline-block; } .con-ap i.on { background: var(--nav-active); border-color: var(--nav-active); }
+.con-ap.full { color: var(--text); } .con-ap.over { color: var(--status-critical); } .con-ap.over i.on { background: var(--status-critical); border-color: var(--status-critical); }
 .con-act-tag { display: inline-block; margin-top: 3px; padding: 0 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font: 600 11px/1.6 var(--font-mono); }
 .con-act-edit { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 10px; } .con-act-edit .field.wide { grid-column: span 3; }
 .con-act-edit .field { font-size: 12px; } .con-act-edit input[type=number] { width: 100%; }
