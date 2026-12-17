@@ -25,6 +25,8 @@ Collected on 17 December 2026 (updated the same day with ten more reports from t
 | 17 | Operations Log: Lantern Train, San'in line | 2012-03-14 | Restricted | Import file |
 | 18 | UN World Service: Tunnelling BETA blamed for rail collapses | 2012-03-14 | Unclassified | Import file |
 | 19 | J2 Assessment 2012-0317: Soviet Losses in the Assault on H19 | 2012-03-15 | Top Secret | **Import file, hidden** (Top Secret) |
+| 19a | J2 Intelligence Summary 12/078: The Fall of H19 | 2012-03-18 | Restricted | Import file, held until 18 March |
+| 19b | UN World Service: Soviet forces take the Blagoveshchensk Hive | 2012-03-18 | Unclassified | Import file, held until 18 March |
 | 20 | Simulation 01: Convoy SD-114 | Not recorded | – | Not a sitrep |
 | 21 | Spark flight JIVES session | Not recorded | – | Not a sitrep |
 | 22 | Exercise FIRST LIGHT | 2012-03-05 | – | Belongs on its mission |
@@ -1098,6 +1100,157 @@ The Soviet assault on H19 was launched from the Amur Positions and failed by D+5
 
 J2 recommends that UNTSF-COMM seek Soviet TSF data logs from 6 March, for the 77th to compare with seismic records from the San'in coast.
 
+## 19a. J2 Intelligence Summary 12/078: The Fall of H19
+
+**Date:** 2012-03-18 · **Clearance:** Restricted · **Source:** written 17 December 2026 for release on 18 March
+
+**Type:** Intelligence summary · **Reference:** UNFEC J2 INTSUM 12/078 · **DTG:** 180600I MAR 12 · **Period:** 14–18 MAR 2012 · **Originator:** UN Far East Command, J2 (Intelligence) · **Distribution:** Commander UNFEC; J3; J4; CO 77th TEB; UNTSF-COMM; Soviet liaison cell (extract)
+
+*The second Soviet assault takes the Blagoveshchensk Hive. The hive held far fewer BETA than expected, the survivors are in retreat, and Soviet supply is pouring into Yakutsk.*
+
+> **Bottom line (≈25%, of the BETA strength UN planning expected at H19).** A second Soviet assault, launched on 15 March, **took H19**. The hive's core was destroyed at 14:20 local on 17 March. The hive held **far fewer BETA than reported**: about a quarter of the UN planning figure. The survivors are **in full retreat** north-west and north, and contact was broken on 18 March. Soviet losses were light. Soviet Alaskan Command is now moving supply forward fast, with **Yakutsk as its main depot**. J2 cannot yet say where the rest of H19's BETA have gone.
+
+**Summary for the app:** The Soviets took H19 on 17 March in a second assault, destroying its core with light losses. The hive held only about a quarter of the BETA expected, and the survivors are in full retreat towards the Olyokminsk (H23) and Verkhoyansk (H25) hives. Soviet supply is pouring into Yakutsk for the next advance. J2 can't account for the missing BETA, and notes the retreat began before the core fell.
+
+**Maps:** Figure 1A — The salient after H19, 18 March 2012; Figure 1B — Amur sector: the second assault, 15–17 MAR
+
+### 1. Key judgements
+
+- **KJ-1** **H19 has fallen.** Soviet forces reached the monument on 16 March and destroyed the hive's core at 14:20 local on 17 March. The hive is held by Soviet troops. It is the first hive destroyed in the Far East since Sadogashima. High confidence.
+- **KJ-2** **The hive held far fewer BETA than reported.** The assault met about a quarter of the strength UN planning expected, and less than the Soviets' own estimate. The main halls were largely empty. High confidence.
+- **KJ-3** **The surviving BETA did not fight for the hive. They withdrew, north-west and north, and contact was broken by the morning of 18 March.** BETA withdrawing after a hive's core is destroyed is normal. This withdrawal began about 20 hours before the core fell. Moderate confidence.
+- **KJ-4** **Soviet losses were light.** Soviet Alaskan Command declares 9% of the committed force. J2 assesses 12–18%. Moderate confidence.
+- **KJ-5** **Soviet Alaskan Command is moving supply forward fast, and Yakutsk is becoming its main depot.** The air bridge has doubled, the Kolyma road is partly open again, and the first large convoys are due at Yakutsk between 20 and 22 March. High confidence.
+- **KJ-6** **J2 cannot say where the rest of H19's BETA have gone.** The withdrawal routes lead towards the Olyokminsk (H23) and Verkhoyansk (H25) hives. Neither hive shows any change at the surface. Low confidence.
+
+### 2. Expected against met
+
+::: compare
+Soviet pre-assault estimate | ≈55% | About 70,000 BETA, passed to UN liaison on 14 March. Shown as a share of the UN planning figure (100%): 110,000–140,000 BETA from the 2010 orbital survey, about 2,000 of them Laser class.
+Met in the assault | ≈25% | Soviet radio traffic, orbital signature counts and Soviet liaison. Most of it met in the approaches and the upper halls on 15 and 16 March. | 20–30
+:::
+
+| Class | UN planning figure | Met in the assault (J2 estimate) | Note |
+| --- | --- | --- | --- |
+| Laser and Heavy Laser | ≈2,000 | 350–500 | The heavy-laser belt was crossed in one day |
+| Fort, Destroyer and Grappler | ≈9,000 | 1,800–2,600 | Most in the approaches, few inside |
+| Smaller classes | 100,000–130,000 | 25,000–32,000 | Soldier, Tank and War Dog classes |
+| New strains | Not known | Gleaner swarms in the upper halls | No Borer or Hush reported |
+| **Total** | **110,000–140,000** | **≈28,000–35,000** | **About a quarter** |
+
+Both the UN and the Soviet figures were wrong by a wide margin. The hive held less than half of what even the Soviets expected.
+
+### 3. Chronology
+
+14 MAR (evening): Soviet Alaskan Command orders a second assault. Two TSF regiments of the Alaskan home reserve are flown into the Amur Positions overnight. J2 had assessed an early second assault as unlikely.
+15 MAR 0400: Ninety minutes of artillery fire into the approaches, aimed at tunnels prepared under the ground the force has to cross. Engineers fire seismic charges ahead of a single axis down the centre.
+15 MAR 1100: The axis passes the furthest point reached on 6 March. Light laser fire only.
+15 MAR 1800: The heavy-laser belt is crossed. Laser fire much lighter than expected.
+16 MAR 0630: Soviet forces reach the monument. Engineers blow open two sealed entrances.
+16 MAR (evening): Fighting in the upper halls. The main halls are largely empty. Orbital imagery shows the first BETA groups leaving the hive area to the north-west.
+17 MAR 1420: The hive's core is destroyed. Soviet Alaskan Command announces the victory from Anchorage at 18:00.
+17–18 MAR: BETA groups withdraw north-west and north and go underground. Stragglers are destroyed by Soviet TSF units.
+18 MAR 0600: No BETA contact within 60 km of the hive.
+
+### 4. Where the BETA went
+
+| Group | Direction | Size (J2 estimate) | Last seen |
+| --- | --- | --- | --- |
+| West | North-west, towards Olyokminsk (H23) | 8,000–12,000 | Crossing the Zeya headwaters on the night of 17 March, then underground |
+| North | North along the Rassvet corridor, towards the Aldan and Verkhoyansk (H25) | Not known | Seismic only, at 1.5–2 km depth, along ORS-11/212 Route 3 |
+| Stragglers | Scattered | Some hundreds | Destroyed by Soviet TSF units on 17 and 18 March |
+
+The northern group is following the same route the July 2011 tunnels took under the corridor. That route runs under the Soviet supply line to Yakutsk.
+
+### 5. The Soviet supply push
+
+| | Before the assault | Since 17 March |
+| --- | --- | --- |
+| Air bridge from Alaska | About 40 sorties a day | About 80 sorties a day, most to Yakutsk |
+| Kolyma road | Closed since 5 March | Open south of Ust-Nera since 16 March, convoys forming |
+| Yakutsk | Garrison and supply point for the Lena Positions | Main depot for the next advance. Fuel, ammunition and TSF spares arriving |
+| Lena Positions garrison | Two TSF regiments | Two battalions moved south to escort the corridor convoys |
+
+Soviet state news has announced "the second stage of the Return": clearing the corridor along the Aldan, with Yakutsk as its base.
+
+### 6. Assessment
+
+**6.1 Why there were so few.** H19 had been emptying for a year. In June 2011 the main halls of several Far East hives were seen partly empty, with more than half the BETA mass near the surface unaccounted for (ORS-11/212). The force that surfaced behind the Soviet axes on 6 March may have been most of what H19 still held. What we do not know is where the rest went before the assault began.
+
+**6.2 Why they withdrew.** BETA leave a hive once its core is destroyed, and move to the nearest hive. That is what happened at Sadogashima. At H19 the withdrawal began on the evening of 16 March, about 20 hours before the core fell, while the fight in the upper halls was still going on. J2 has no record of a withdrawal beginning while a hive's core was intact.
+
+**6.3 What it means.** For Soviet Alaskan Command this is the vindication of Rassvet, and it will be treated as one. The request for UN support expected in J2 Assessment 2012-0317 is now likely to be a request to help the advance, not to save the salient. The salient's weakness has not changed. It is still long, thinly held and dependent on one route. What has changed is that more of its supply is now in one place.
+
+### 7. Outlook — next 30 days
+
+::: cards
+Most likely | Consolidation, then an advance up the Aldan | LIKELY · 55–75%
+Soviet forces hold H19, build up Yakutsk through late March, and advance along the Aldan in April to clear the corridor.
+---
+Alternative | BETA return to the ruins | UNLIKELY · 25–35%
+BETA come back into H19 from below, through tunnels the Soviets have not found, and the hive has to be cleared a second time.
+---
+!Most dangerous | Counter-attack on Yakutsk and the Lena Positions | UNLIKELY · 25–35% · HIGH IMPACT
+The BETA that left H19, with forces from H23 and H25, strike Yakutsk while Soviet supply is concentrated there and the Lena garrison is thinned for escort duty.
+:::
+
+Probability language follows the J2 yardstick: remote ≤5%, highly unlikely 10–20%, unlikely 25–35%, realistic possibility 40–50%, likely 55–75%, highly likely 80–90%, almost certain ≥95%.
+
+### 8. Recommendations
+
+- **R-1** Plan on the assumption that the BETA mass missing from H19 has moved, not been destroyed.
+- **R-2** Increase orbital passes over H23 and H25 from two a day to four. Ask Soviet Alaskan Command to place seismic sensors around Yakutsk and along the Lena Positions.
+- **R-3** Accept the Soviet invitation for UN observers at H19 and Yakutsk. Attach an evaluation detachment of the 77th Tactical Evaluation Battalion (Lantern) to the Lena Positions from 21 March, to examine the hive, recover specimens and record BETA behaviour in withdrawal.
+- **R-4** Make UN support for the second stage of the Return conditional on the Soviet records of 6 March and of the assault being shared in full. Soviet liaison has said this is "acceptable in principle".
+- **R-5** No change to the priority order for Shandong, the San'in coast and Korea.
+
+### 9. Intelligence gaps
+
+- Where the three-quarters of H19's expected strength has gone.
+- Why the withdrawal began before the core fell.
+- What H23 and H25 are doing below 2 km.
+- Whether the tunnels behind the 6 March emergence connect with Route 3 under the corridor.
+- True Soviet losses in both assaults.
+
+::: sign
+Prepared | Senior analyst, Far East desk | UN Far East Command, J2
+Approved | Assistant Chief of Staff, J2 | UN Far East Command
+:::
+
+Next update: 251800Z MAR 12 or on significant change.
+
+## 19b. Soviet forces take the Blagoveshchensk Hive
+
+**Date:** 2012-03-18 · **Clearance:** Unclassified · **Source:** written 17 December 2026 for release on 18 March
+
+**Type:** News · **Reference:** No. 11,408 · **DTG:** UN Information Office reference PIO/FE/12-0318 · **Originator:** UN World Service
+
+*The first BETA hive destroyed in the Far East in more than ten years. Anchorage says the BETA are in full retreat and the Return will push on from Yakutsk.*
+
+**Summary for the app:** Soviet Alaskan Command says its troops destroyed the Blagoveshchensk Hive's core on Saturday, ten days after the first assault was driven back, with "light" losses of nine per cent. The BETA are said to be in full retreat. The UN has accepted an invitation to send observers to the hive and to Yakutsk.
+
+ANCHORAGE Soviet forces have taken the Blagoveshchensk Hive on the Amur, Soviet Alaskan Command announced on Saturday evening, the first BETA hive destroyed in the Far East in more than ten years.
+
+The command said its troops reached the hive's central structure on Friday and destroyed its core at twenty past two on Saturday afternoon, local time. BETA forces in the area were "in full retreat", it said, and "Blagoveshchensk is Russian again."
+
+The victory comes ten days after a first assault on the hive was driven back. Soviet authorities said losses in the second attack had been "light", and gave a figure of nine per cent. They have not published figures for the first assault beyond the "about thirty per cent" announced on 8 March.
+
+Crowds gathered in the streets of Anchorage and Fairbanks after the announcement, and church bells were rung in Nome. The party leadership said the operation, which Soviet newspapers call the Return, would now enter a "second stage", with Yakutsk as its base.
+
+### Reactions
+
+#### The UN | Far East Command offers congratulations, and observers
+
+YOKOHAMA UN Far East Command congratulated Soviet forces on "a remarkable feat of arms". A spokesman confirmed that Command had accepted a Soviet invitation to send observers to the hive and to Yakutsk, and that a UN evaluation team would travel "in the coming days". He would not say which units would take part.
+
+#### Japan | Tokyo welcomes the news
+
+TOKYO The chief cabinet secretary called the victory "proof that the BETA can be beaten on the mainland". Asked whether it changed the situation on the San'in coast, he said it did not.
+
+#### Europe | London cautious
+
+LONDON The European Commission welcomed the news but said it was "too early to speak of a turning point". Military staff in London noted that the BETA have retaken lost ground in the past.
+
 # Part B: Training reports
 
 ## 20. Simulation 01: Convoy SD-114 (reconstructed)
@@ -1176,6 +1329,11 @@ JIVES reconstruction of Capt. Tōdō's December 2011 convoy, diverted over km 88
 
 - **Volkova's warning:** her September 2011 assessment was cut from the report that justified the assault.
 - **Still unknown:** what is under H19, whether the emergence was directed, and whether it shares a method with the San'in undermining.
+
+
+## The fall of H19 is a trap (written 17 December 2026)
+
+See `intelligence/2012-03-18 Fall of H19/GM notes.md`. H19 was emptied on purpose and given up to draw Soviet supply into Yakutsk. The BETA counter-attack from H23 and H25, with the groups that left H19, hits Yakutsk and the Lena Positions the week after 18 March (suggested 23–25 March). It is the first live TSF mission, with a Lantern evaluation detachment at the Lena Positions from 21 March under J2 recommendation R-3.
 
 # Part D: Needs a decision or an update
 

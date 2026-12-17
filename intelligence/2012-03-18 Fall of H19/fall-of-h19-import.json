@@ -1,0 +1,626 @@
+{
+ "system": "UNTSF-COMM",
+ "exportedAt": "2026-12-17T13:15:00.000Z",
+ "importMode": "merge",
+ "note": "The fall of H19: J2 Intelligence Summary 12/078 and the UNWS story, both dated 18 March 2012 and held from players until then. Load with \"Update only the fields in this file\".",
+ "collections": {
+  "sitreps": {
+   "sit-j2-h19-fall": {
+    "kind": "gm",
+    "category": "assessment",
+    "docType": "Intelligence summary",
+    "title": "J2 Intelligence Summary 12/078: The Fall of H19",
+    "campaignDate": "2012-03-18",
+    "at": "2026-12-17T13:10:00.000Z",
+    "clearance": 1,
+    "ref": "UNFEC J2 INTSUM 12/078",
+    "dtg": "180600I MAR 12",
+    "period": "14–18 MAR 2012",
+    "originator": "UN Far East Command, J2 (Intelligence)",
+    "distribution": "Commander UNFEC; J3; J4; CO 77th TEB; UNTSF-COMM; Soviet liaison cell (extract)",
+    "sub": "The second Soviet assault takes the Blagoveshchensk Hive. The hive held far fewer BETA than expected, the survivors are in retreat, and Soviet supply is pouring into Yakutsk.",
+    "bluf": {
+     "figure": "≈25%",
+     "note": "of the BETA strength UN planning expected at H19",
+     "text": "A second Soviet assault, launched on 15 March, **took H19**. The hive's core was destroyed at 14:20 local on 17 March. The hive held **far fewer BETA than reported**: about a quarter of the UN planning figure. The survivors are **in full retreat** north-west and north, and contact was broken on 18 March. Soviet losses were light. Soviet Alaskan Command is now moving supply forward fast, with **Yakutsk as its main depot**. J2 cannot yet say where the rest of H19's BETA have gone."
+    },
+    "summary": "The Soviets took H19 on 17 March in a second assault, destroying its core with light losses. The hive held only about a quarter of the BETA expected, and the survivors are in full retreat towards the Olyokminsk (H23) and Verkhoyansk (H25) hives. Soviet supply is pouring into Yakutsk for the next advance. J2 can't account for the missing BETA, and notes the retreat began before the core fell.",
+    "pin": [
+     127.53,
+     50.27
+    ],
+    "text": "## 1. Key judgements\n\n- **KJ-1** **H19 has fallen.** Soviet forces reached the monument on 16 March and destroyed the hive's core at 14:20 local on 17 March. The hive is held by Soviet troops. It is the first hive destroyed in the Far East since Sadogashima. High confidence.\n- **KJ-2** **The hive held far fewer BETA than reported.** The assault met about a quarter of the strength UN planning expected, and less than the Soviets' own estimate. The main halls were largely empty. High confidence.\n- **KJ-3** **The surviving BETA did not fight for the hive. They withdrew, north-west and north, and contact was broken by the morning of 18 March.** BETA withdrawing after a hive's core is destroyed is normal. This withdrawal began about 20 hours before the core fell. Moderate confidence.\n- **KJ-4** **Soviet losses were light.** Soviet Alaskan Command declares 9% of the committed force. J2 assesses 12–18%. Moderate confidence.\n- **KJ-5** **Soviet Alaskan Command is moving supply forward fast, and Yakutsk is becoming its main depot.** The air bridge has doubled, the Kolyma road is partly open again, and the first large convoys are due at Yakutsk between 20 and 22 March. High confidence.\n- **KJ-6** **J2 cannot say where the rest of H19's BETA have gone.** The withdrawal routes lead towards the Olyokminsk (H23) and Verkhoyansk (H25) hives. Neither hive shows any change at the surface. Low confidence.\n\n## 2. Expected against met\n\n::: compare\nSoviet pre-assault estimate | ≈55% | About 70,000 BETA, passed to UN liaison on 14 March. Shown as a share of the UN planning figure (100%): 110,000–140,000 BETA from the 2010 orbital survey, about 2,000 of them Laser class.\nMet in the assault | ≈25% | Soviet radio traffic, orbital signature counts and Soviet liaison. Most of it met in the approaches and the upper halls on 15 and 16 March. | 20–30\n:::\n\n| Class | UN planning figure | Met in the assault (J2 estimate) | Note |\n| --- | --- | --- | --- |\n| Laser and Heavy Laser | ≈2,000 | 350–500 | The heavy-laser belt was crossed in one day |\n| Fort, Destroyer and Grappler | ≈9,000 | 1,800–2,600 | Most in the approaches, few inside |\n| Smaller classes | 100,000–130,000 | 25,000–32,000 | Soldier, Tank and War Dog classes |\n| New strains | Not known | Gleaner swarms in the upper halls | No Borer or Hush reported |\n| **Total** | **110,000–140,000** | **≈28,000–35,000** | **About a quarter** |\n\nBoth the UN and the Soviet figures were wrong by a wide margin. The hive held less than half of what even the Soviets expected.\n\n## 3. Chronology\n\n14 MAR (evening): Soviet Alaskan Command orders a second assault. Two TSF regiments of the Alaskan home reserve are flown into the Amur Positions overnight. J2 had assessed an early second assault as unlikely.\n15 MAR 0400: Ninety minutes of artillery fire into the approaches, aimed at tunnels prepared under the ground the force has to cross. Engineers fire seismic charges ahead of a single axis down the centre.\n15 MAR 1100: The axis passes the furthest point reached on 6 March. Light laser fire only.\n15 MAR 1800: The heavy-laser belt is crossed. Laser fire much lighter than expected.\n16 MAR 0630: Soviet forces reach the monument. Engineers blow open two sealed entrances.\n16 MAR (evening): Fighting in the upper halls. The main halls are largely empty. Orbital imagery shows the first BETA groups leaving the hive area to the north-west.\n17 MAR 1420: The hive's core is destroyed. Soviet Alaskan Command announces the victory from Anchorage at 18:00.\n17–18 MAR: BETA groups withdraw north-west and north and go underground. Stragglers are destroyed by Soviet TSF units.\n18 MAR 0600: No BETA contact within 60 km of the hive.\n\n## 4. Where the BETA went\n\n| Group | Direction | Size (J2 estimate) | Last seen |\n| --- | --- | --- | --- |\n| West | North-west, towards Olyokminsk (H23) | 8,000–12,000 | Crossing the Zeya headwaters on the night of 17 March, then underground |\n| North | North along the Rassvet corridor, towards the Aldan and Verkhoyansk (H25) | Not known | Seismic only, at 1.5–2 km depth, along ORS-11/212 Route 3 |\n| Stragglers | Scattered | Some hundreds | Destroyed by Soviet TSF units on 17 and 18 March |\n\nThe northern group is following the same route the July 2011 tunnels took under the corridor. That route runs under the Soviet supply line to Yakutsk.\n\n## 5. The Soviet supply push\n\n| | Before the assault | Since 17 March |\n| --- | --- | --- |\n| Air bridge from Alaska | About 40 sorties a day | About 80 sorties a day, most to Yakutsk |\n| Kolyma road | Closed since 5 March | Open south of Ust-Nera since 16 March, convoys forming |\n| Yakutsk | Garrison and supply point for the Lena Positions | Main depot for the next advance. Fuel, ammunition and TSF spares arriving |\n| Lena Positions garrison | Two TSF regiments | Two battalions moved south to escort the corridor convoys |\n\nSoviet state news has announced \"the second stage of the Return\": clearing the corridor along the Aldan, with Yakutsk as its base.\n\n## 6. Assessment\n\n**6.1 Why there were so few.** H19 had been emptying for a year. In June 2011 the main halls of several Far East hives were seen partly empty, with more than half the BETA mass near the surface unaccounted for (ORS-11/212). The force that surfaced behind the Soviet axes on 6 March may have been most of what H19 still held. What we do not know is where the rest went before the assault began.\n\n**6.2 Why they withdrew.** BETA leave a hive once its core is destroyed, and move to the nearest hive. That is what happened at Sadogashima. At H19 the withdrawal began on the evening of 16 March, about 20 hours before the core fell, while the fight in the upper halls was still going on. J2 has no record of a withdrawal beginning while a hive's core was intact.\n\n**6.3 What it means.** For Soviet Alaskan Command this is the vindication of Rassvet, and it will be treated as one. The request for UN support expected in J2 Assessment 2012-0317 is now likely to be a request to help the advance, not to save the salient. The salient's weakness has not changed. It is still long, thinly held and dependent on one route. What has changed is that more of its supply is now in one place.\n\n## 7. Outlook — next 30 days\n\n::: cards\nMost likely | Consolidation, then an advance up the Aldan | LIKELY · 55–75%\nSoviet forces hold H19, build up Yakutsk through late March, and advance along the Aldan in April to clear the corridor.\n---\nAlternative | BETA return to the ruins | UNLIKELY · 25–35%\nBETA come back into H19 from below, through tunnels the Soviets have not found, and the hive has to be cleared a second time.\n---\n!Most dangerous | Counter-attack on Yakutsk and the Lena Positions | UNLIKELY · 25–35% · HIGH IMPACT\nThe BETA that left H19, with forces from H23 and H25, strike Yakutsk while Soviet supply is concentrated there and the Lena garrison is thinned for escort duty.\n:::\n\nProbability language follows the J2 yardstick: remote ≤5%, highly unlikely 10–20%, unlikely 25–35%, realistic possibility 40–50%, likely 55–75%, highly likely 80–90%, almost certain ≥95%.\n\n## 8. Recommendations\n\n- **R-1** Plan on the assumption that the BETA mass missing from H19 has moved, not been destroyed.\n- **R-2** Increase orbital passes over H23 and H25 from two a day to four. Ask Soviet Alaskan Command to place seismic sensors around Yakutsk and along the Lena Positions.\n- **R-3** Accept the Soviet invitation for UN observers at H19 and Yakutsk. Attach an evaluation detachment of the 77th Tactical Evaluation Battalion (Lantern) to the Lena Positions from 21 March, to examine the hive, recover specimens and record BETA behaviour in withdrawal.\n- **R-4** Make UN support for the second stage of the Return conditional on the Soviet records of 6 March and of the assault being shared in full. Soviet liaison has said this is \"acceptable in principle\".\n- **R-5** No change to the priority order for Shandong, the San'in coast and Korea.\n\n## 9. Intelligence gaps\n\n- Where the three-quarters of H19's expected strength has gone.\n- Why the withdrawal began before the core fell.\n- What H23 and H25 are doing below 2 km.\n- Whether the tunnels behind the 6 March emergence connect with Route 3 under the corridor.\n- True Soviet losses in both assaults.\n\n::: sign\nPrepared | Senior analyst, Far East desk | UN Far East Command, J2\nApproved | Assistant Chief of Staff, J2 | UN Far East Command\n:::\n\nNext update: 251800Z MAR 12 or on significant change.",
+    "maps": [
+     {
+      "title": "Figure 1A — The salient after H19, 18 March 2012",
+      "caption": "BETA withdrawal routes from orbital imagery and seismic watch. Soviet supply from liaison.",
+      "bounds": [
+       112,
+       47,
+       146,
+       70
+      ],
+      "show": {
+       "bases": false,
+       "gridref": true
+      },
+      "features": [
+       {
+        "type": "corridor",
+        "points": [
+         [
+          127.75,
+          51.2
+         ],
+         [
+          128.13,
+          51.38
+         ],
+         [
+          124.72,
+          55.15
+         ],
+         [
+          125.39,
+          58.6
+         ],
+         [
+          129.73,
+          62.03
+         ],
+         [
+          135.6,
+          62.65
+         ],
+         [
+          143.24,
+          64.56
+         ],
+         [
+          148.15,
+          62.78
+         ],
+         [
+          150.8,
+          59.56
+         ]
+        ],
+        "label": "RASSVET CORRIDOR",
+        "sub": "open south of Ust-Nera since 16 MAR",
+        "legend": "Rassvet corridor (Kolyma road)",
+        "lp": [
+         141.5,
+         62.1
+        ]
+       },
+       {
+        "type": "airbridge",
+        "points": [
+         [
+          177.5,
+          64.73
+         ],
+         [
+          150,
+          63.2
+         ],
+         [
+          129.73,
+          62.03
+         ]
+        ],
+        "label": "AIR BRIDGE",
+        "sub": "≈80 sorties a day, most to Yakutsk",
+        "legend": "Soviet air bridge",
+        "lp": [
+         141.2,
+         66.4
+        ]
+       },
+       {
+        "type": "target",
+        "points": [
+         [
+          127.53,
+          50.27
+         ]
+        ],
+        "label": "H19 TAKEN",
+        "sub": "core destroyed 17 MAR 14:20",
+        "legend": "Hive destroyed",
+        "radiusKm": 60,
+        "la": "start",
+        "lp": [
+         130.0,
+         49.6
+        ]
+       },
+       {
+        "type": "beta",
+        "points": [
+         [
+          127.53,
+          50.27
+         ],
+         [
+          125.6,
+          52.6
+         ],
+         [
+          123.0,
+          56.0
+         ],
+         [
+          121.0,
+          59.4
+         ]
+        ],
+        "label": "WEST GROUP",
+        "sub": "8,000–12,000 · towards H23",
+        "legend": "BETA withdrawal",
+        "lp": [
+         118.2,
+         54.4
+        ]
+       },
+       {
+        "type": "beta",
+        "points": [
+         [
+          127.53,
+          50.27
+         ],
+         [
+          128.4,
+          52.8
+         ],
+         [
+          126.6,
+          55.6
+         ],
+         [
+          128.6,
+          59.4
+         ],
+         [
+          131.0,
+          63.0
+         ],
+         [
+          132.8,
+          66.6
+         ]
+        ],
+        "label": "NORTH GROUP",
+        "sub": "underground, along the corridor · towards H25",
+        "legend": "BETA withdrawal",
+        "la": "start",
+        "lp": [
+         132.6,
+         57.0
+        ]
+       },
+       {
+        "type": "position",
+        "points": [
+         [
+          129.73,
+          62.03
+         ]
+        ],
+        "label": "YAKUTSK",
+        "sub": "Soviet main depot · convoys due 20–22 MAR",
+        "legend": "Friendly HQ / base / position",
+        "la": "start",
+        "lp": [
+         131.2,
+         61.2
+        ]
+       },
+       {
+        "type": "warning",
+        "points": [
+         [
+          129.2,
+          61.75
+         ]
+        ],
+        "label": "LENA POSITIONS",
+        "sub": "garrison thinned for escort duty",
+        "legend": "Supply concentrated / garrison thinned",
+        "la": "end",
+        "lp": [
+         127.7,
+         62.6
+        ]
+       },
+       {
+        "type": "position",
+        "points": [
+         [
+          127.75,
+          51.2
+         ]
+        ],
+        "label": "AMUR POSITIONS",
+        "legend": "Friendly HQ / base / position",
+        "la": "start",
+        "lp": [
+         130.4,
+         51.9
+        ]
+       },
+       {
+        "type": "callout",
+        "points": [
+         [
+          124.2,
+          54.4
+         ],
+         [
+          115.0,
+          50.3
+         ]
+        ],
+        "label": "WITHDRAWAL BEGAN 16 MAR",
+        "sub": "about 20 hours before the core fell"
+       },
+       {
+        "type": "label",
+        "points": [
+         [
+          139,
+          59.3
+         ]
+        ],
+        "label": "RASSVET SALIENT",
+        "style": "friendly",
+        "size": 12
+       },
+       {
+        "type": "label",
+        "points": [
+         [
+          143,
+          55.0
+         ]
+        ],
+        "label": "SEA OF OKHOTSK",
+        "style": "sea",
+        "size": 12
+       }
+      ]
+     },
+     {
+      "title": "Figure 1B — Amur sector: the second assault, 15–17 MAR",
+      "caption": "Single axis from the Amur Positions. Times local.",
+      "bounds": [
+       124.553,
+       49.542,
+       131.253,
+       51.692
+      ],
+      "show": {
+       "bases": false,
+       "fronts": false,
+       "gridref": true,
+       "hiveSize": 2.2,
+       "hiveLabels": false
+      },
+      "features": [
+       {
+        "type": "laser",
+        "points": [
+         [
+          127.53,
+          50.27
+         ]
+        ],
+        "label": "HEAVY-LASER BELT ≈ 25 KM · CROSSED 15 MAR",
+        "legend": "Heavy-laser belt",
+        "radiusKm": 25,
+        "heavy": true,
+        "ls": "mono",
+        "lp": [
+         127.53,
+         49.912
+        ]
+       },
+       {
+        "type": "target",
+        "points": [
+         [
+          127.53,
+          50.27
+         ]
+        ],
+        "legend": "Hive destroyed",
+        "radiusKm": 9
+       },
+       {
+        "type": "line",
+        "points": [
+         [
+          126.567,
+          50.99
+         ],
+         [
+          127.025,
+          50.885
+         ],
+         [
+          127.554,
+          50.806
+         ],
+         [
+          128.082,
+          50.802
+         ],
+         [
+          128.552,
+          50.862
+         ],
+         [
+          128.945,
+          50.93
+         ]
+        ],
+        "label": "START LINE",
+        "legend": "Start line",
+        "ls": "mono",
+        "la": "end",
+        "lp": [
+         126.532,
+         51.032
+        ],
+        "smooth": true
+       },
+       {
+        "type": "area",
+        "points": [
+         [
+          127.554,
+          50.628
+         ]
+        ],
+        "legend": "Artillery into prepared tunnels",
+        "radiusKm": 14
+       },
+       {
+        "type": "axis",
+        "points": [
+         [
+          127.73,
+          50.885
+         ],
+         [
+          127.642,
+          50.515
+         ],
+         [
+          127.554,
+          50.157
+         ],
+         [
+          127.53,
+          49.798
+         ]
+        ],
+        "label": "CENTRE AXIS",
+        "sub": "single axis, 15 MAR 04:00",
+        "legend": "Soviet assault axis",
+        "ls": "mono",
+        "lp": [
+         128.376,
+         50.289
+        ]
+       },
+       {
+        "type": "beta",
+        "points": [
+         [
+          127.377,
+          49.723
+         ],
+         [
+          126.555,
+          49.761
+         ],
+         [
+          125.616,
+          50.1
+         ],
+         [
+          124.97,
+          50.628
+         ],
+         [
+          124.706,
+          51.232
+         ]
+        ],
+        "label": "WEST GROUP",
+        "sub": "from 16 MAR evening",
+        "legend": "BETA withdrawal",
+        "lp": [
+         125.733,
+         50.628
+        ]
+       },
+       {
+        "type": "beta",
+        "points": [
+         [
+          127.642,
+          49.78
+         ],
+         [
+          128.376,
+          50.1
+         ],
+         [
+          128.728,
+          50.628
+         ],
+         [
+          128.493,
+          51.307
+         ],
+         [
+          128.258,
+          51.647
+         ]
+        ],
+        "label": "NORTH GROUP",
+        "sub": "underground from 17 MAR",
+        "legend": "BETA withdrawal",
+        "lp": [
+         129.433,
+         51.194
+        ]
+       },
+       {
+        "type": "position",
+        "points": [
+         [
+          127.9,
+          50.904
+         ]
+        ],
+        "label": "AMUR POSITIONS",
+        "legend": "Friendly HQ / base / position",
+        "lp": [
+         128.023,
+         51.07
+        ]
+       },
+       {
+        "type": "callout",
+        "points": [
+         [
+          127.554,
+          50.628
+         ],
+         [
+          129.433,
+          50.741
+         ]
+        ],
+        "label": "15 MAR 04:00 · ARTILLERY",
+        "sub": "90 minutes into the approaches"
+       },
+       {
+        "type": "callout",
+        "points": [
+         [
+          127.53,
+          49.798
+         ],
+         [
+          128.728,
+          49.648
+         ]
+        ],
+        "label": "16 MAR 06:30 · MONUMENT REACHED",
+        "sub": "17 MAR 14:20 · core destroyed",
+        "la": "start"
+       },
+       {
+        "type": "town",
+        "points": [
+         [
+          128.13,
+          51.38
+         ]
+        ],
+        "label": "Svobodny",
+        "legend": "-",
+        "la": "start",
+        "lp": [
+         128.176,
+         51.375
+        ]
+       },
+       {
+        "type": "label",
+        "points": [
+         [
+          127.53,
+          49.61
+         ]
+        ],
+        "label": "H19 BLAGOVESHCHENSK HIVE (DESTROYED)",
+        "style": "hive",
+        "size": 12
+       }
+      ]
+     }
+    ],
+    "world": {
+     "adds": [
+      {
+       "key": "yakutsk-depot",
+       "name": "Yakutsk (Soviet main depot)",
+       "type": "base",
+       "lat": 62.03,
+       "lon": 129.73,
+       "radiusKm": 40,
+       "threat": 2,
+       "status": "active",
+       "description": "Main Soviet supply depot for the second stage of Operation Rassvet. Air bridge and Kolyma road convoys from 20 March 2012. UNFEC J2 INTSUM 12/078."
+      }
+     ],
+     "updates": [
+      {
+       "col": "zones",
+       "id": "zone-h19",
+       "field": "status",
+       "value": "cleared"
+      },
+      {
+       "col": "zones",
+       "id": "zone-h19",
+       "field": "threat",
+       "value": 2
+      },
+      {
+       "col": "zones",
+       "id": "zone-amur",
+       "field": "threat",
+       "value": 2
+      },
+      {
+       "col": "fronts",
+       "id": "front-kolyma",
+       "field": "threat",
+       "value": 58
+      },
+      {
+       "col": "fronts",
+       "id": "front-kolyma",
+       "field": "trend",
+       "value": "receding"
+      }
+     ]
+    }
+   },
+   "sit-unws-h19-fall": {
+    "kind": "gm",
+    "category": "news",
+    "docType": "News",
+    "title": "Soviet forces take the Blagoveshchensk Hive",
+    "campaignDate": "2012-03-18",
+    "at": "2026-12-17T13:10:01.000Z",
+    "clearance": 0,
+    "originator": "UN World Service",
+    "ref": "No. 11,408",
+    "kicker": "Siberia",
+    "byline": "From the UNWS Anchorage correspondent",
+    "dtg": "UN Information Office reference PIO/FE/12-0318",
+    "sub": "The first BETA hive destroyed in the Far East in more than ten years. Anchorage says the BETA are in full retreat and the Return will push on from Yakutsk.",
+    "summary": "Soviet Alaskan Command says its troops destroyed the Blagoveshchensk Hive's core on Saturday, ten days after the first assault was driven back, with \"light\" losses of nine per cent. The BETA are said to be in full retreat. The UN has accepted an invitation to send observers to the hive and to Yakutsk.",
+    "text": "ANCHORAGE Soviet forces have taken the Blagoveshchensk Hive on the Amur, Soviet Alaskan Command announced on Saturday evening, the first BETA hive destroyed in the Far East in more than ten years.\n\nThe command said its troops reached the hive's central structure on Friday and destroyed its core at twenty past two on Saturday afternoon, local time. BETA forces in the area were \"in full retreat\", it said, and \"Blagoveshchensk is Russian again.\"\n\nThe victory comes ten days after a first assault on the hive was driven back. Soviet authorities said losses in the second attack had been \"light\", and gave a figure of nine per cent. They have not published figures for the first assault beyond the \"about thirty per cent\" announced on 8 March.\n\nCrowds gathered in the streets of Anchorage and Fairbanks after the announcement, and church bells were rung in Nome. The party leadership said the operation, which Soviet newspapers call the Return, would now enter a \"second stage\", with Yakutsk as its base.\n\n## Reactions\n\n### The UN | Far East Command offers congratulations, and observers\n\nYOKOHAMA UN Far East Command congratulated Soviet forces on \"a remarkable feat of arms\". A spokesman confirmed that Command had accepted a Soviet invitation to send observers to the hive and to Yakutsk, and that a UN evaluation team would travel \"in the coming days\". He would not say which units would take part.\n\n### Japan | Tokyo welcomes the news\n\nTOKYO The chief cabinet secretary called the victory \"proof that the BETA can be beaten on the mainland\". Asked whether it changed the situation on the San'in coast, he said it did not.\n\n### Europe | London cautious\n\nLONDON The European Commission welcomed the news but said it was \"too early to speak of a turning point\". Military staff in London noted that the BETA have retaken lost ground in the past."
+   }
+  }
+ }
+}
