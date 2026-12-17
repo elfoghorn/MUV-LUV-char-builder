@@ -18782,7 +18782,7 @@ const INTEL_F = [
   ['emergence', 'BETA emergence from below ground', 'point', 'hostile', false], ['hostile', 'BETA contact', 'point', 'hostile', false], ['position', 'Friendly HQ, base or position', 'point', 'fr', false],
   ['warning', 'Warning', 'point', 'warn', false], ['laser', 'Laser cover', 'circle', 'warn', false], ['area', 'Contested zone', 'circle', 'fr', false], ['target', 'Objective', 'circle', 'hostile', false],
   ['town', 'Town', 'point', 'city', false], ['callout', 'Callout (point, then label position)', 'callout', 'plain', false], ['box', 'Inset box (south-west, north-east corners)', 'box', 'plain', false],
-  ['label', 'Label', 'text', 'plain', false]];
+  ['freed', 'Area now under friendly control', 'poly', 'fr', false], ['label', 'Label', 'text', 'plain', false]];
 const intelF = t => INTEL_F.find(x => x[0] === t) || INTEL_F[0];
 let intelSeq = 0;
 const intelRad = Math.PI / 180;
@@ -18835,6 +18835,7 @@ const intelLegendSym = (key, extra) => {
     case 'hive-cleared': return pt(INTEL_SYM.hive('cleared'));
     case 'base': return pt(INTEL_SYM.base());
     case 'pin': return `<svg width="20" height="22" viewBox="-10 -28 20 29" aria-hidden="true"><g class="im-pin"><path d="M0,0C-5,-7 -10,-11 -10,-17A10,10 0 1 1 10,-17C10,-11 5,-7 0,0Z"/><text y="-13.5" text-anchor="middle">1</text></g></svg>`;
+    case 'freed': return `<svg width="30" height="14" aria-hidden="true"><rect x="1" y="1" width="28" height="12" class="im-freed" stroke-width="1.4" stroke-dasharray="4 2"/></svg>`;
     case 'circle-laser': return `<svg width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="8" class="im-laser" stroke-width="1.3" stroke-dasharray="4 3"/></svg>`;
     case 'circle-area': return `<svg width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="8" class="im-area" stroke-width="1.2" stroke-dasharray="3 2"/></svg>`;
     case 'circle-target': return `<svg width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="8" class="im-target" stroke-width="1.6" stroke-dasharray="3 2"/></svg>`;
@@ -18923,6 +18924,13 @@ function intelMapSvg(map, opts) {
       const x = Math.min(pts[0][0], pts[1][0]), y = Math.min(pts[0][1], pts[1][1]), w = Math.abs(pts[1][0] - pts[0][0]), h = Math.abs(pts[1][1] - pts[0][1]);
       top += `<rect class="im-box" x="${x.toFixed(3)}" y="${y.toFixed(3)}" width="${w.toFixed(3)}" height="${h.toFixed(3)}" stroke-width="${px(1.2)}" stroke-dasharray="${px(5)} ${px(3)}"/>`;
       if (f.label) fixed(x, y - 5 * k, f.label, f.sub, 'tone-plain mono', 'start');
+      return;
+    }
+    if (ft[2] === 'poly') {
+      if (pts.length < 3) return;
+      under += `<path class="im-freed" d="M${pts.map(q => q[0].toFixed(3) + ' ' + q[1].toFixed(3)).join('L')}Z" stroke-width="${px(1.6)}" stroke-dasharray="${px(6)} ${px(3)}"/>`;
+      addF('freed', legendText);
+      if (f.label) { const cx = pts.reduce((a, q) => a + q[0], 0) / pts.length, cy = pts.reduce((a, q) => a + q[1], 0) / pts.length; lab(cx, cy, 0, true); }
       return;
     }
     if (ft[2] === 'circle') {
@@ -19254,7 +19262,10 @@ function intelGmPanel(r) {
   const wc = intelWorldCount(r), w = r.world || {}, applied = !!w.appliedAt, changed = applied && w.appliedSig !== intelWorldSig(r);
   const world = wc ? `<div class="ir-world"><h3>World map changes</h3><ul class="small">${intelWorldPlan(r).map(p => `<li>${esc(p.text)}${p.missing ? ' <span class="warn-text">(not found on the map)</span>' : ''}</li>`).join('')}</ul>
       ${S.isOwner ? `<div class="btn-row">${!applied || changed ? `<button class="btn primary" data-act="intel-apply" data-id="${esc(r.id)}">${applied ? 'Apply again' : 'Apply to world map'}</button>` : ''}${applied && (w.undo || []).length ? `<button class="btn ghost" data-act="intel-undo" data-id="${esc(r.id)}">Undo</button>` : ''}</div>` : '<p class="small muted">Only the Administrator can change zones and fronts.</p>'}
-      <p class="small muted" style="margin:6px 0 0">${applied ? `${changed ? '<span class="warn-text">Edited since it was applied · </span>' : ''}Applied ${esc(fmtDT(w.appliedAt))}${w.appliedBy ? ' by ' + esc(w.appliedBy) : ''}.` : 'Not applied yet.'}</p></div>` : '';
+      <p class="small muted" style="margin:6px 0 0">${applied ? `${changed ? '<span class="warn-text">Edited since it was applied · </span>' : ''}Applied ${esc(fmtDT(w.appliedAt))}${w.appliedBy ? ' by ' + esc(w.appliedBy) : ''}.` : w.autoApply ? `Not applied yet. It goes on the world map by itself when the campaign clock reaches <b>${esc(fmtCampaign(r.campaignDate))}</b>.` : 'Not applied yet.'}</p>
+      ${!applied && S.isOwner ? `<label class="small"><input type="checkbox" data-act="intel-auto" data-id="${esc(r.id)}" ${w.autoApply ? 'checked' : ''}> Apply by itself when the campaign clock reaches ${esc(fmtCampaign(r.campaignDate))}</label>` : ''}</div>` : '';
+ACTIONS['intel-auto'] = (d, el) => { const raw = clone(S.store.sitreps[d.id]); if (!raw) return; raw.world = Object.assign({}, raw.world, { autoApply: !!(el && el.checked) });
+  run(async () => { await Data.put('sitreps', d.id, raw); }, raw.world.autoApply ? 'It will go on the world map when the clock reaches its date.' : 'You will apply it yourself.'); };
   return `<section class="plate ir-gm"><h2>Command Authority <span class="sub">Only you see this panel.</span></h2>
     <div class="btn-row"><button class="btn primary" data-act="intel-edit" data-id="${esc(r.id)}">${icon('pen', 14)} Edit report</button><button class="btn ghost" data-act="intel-copy" data-id="${esc(r.id)}">Copy text for Discord</button>
       <button class="btn ghost" data-act="intel-dl" data-id="${esc(r.id)}">${icon('download', 14)} Download image</button><button class="btn ghost" data-act="intel-delete" data-id="${esc(r.id)}">Delete</button></div>
@@ -19390,8 +19401,29 @@ ACTIONS['intel-dl'] = d => { const r = get('sitreps', d.id); if (!r) return;
    world.updates: one field of an existing zone or front (threat, status, trend).
    Applying keeps what each record was before, so it can be undone. Zones and fronts are the Administrator's to change. */
 const INTEL_ZONE_FIELDS = [['threat', 'Threat (1–5)'], ['status', 'Status']], INTEL_FRONT_FIELDS = [['threat', 'Threat (0–100)'], ['trend', 'Trend'], ['status', 'Status']];
-const intelWorldCount = r => ((r.world || {}).adds || []).length + ((r.world || {}).updates || []).length;
-const intelWorldSig = r => intelHash(JSON.stringify([(r.world || {}).adds || [], (r.world || {}).updates || []]));
+const intelWorldCount = r => ((r.world || {}).adds || []).length + ((r.world || {}).updates || []).length + ((r.world || {}).areas || []).length;
+const intelWorldSig = r => intelHash(JSON.stringify([(r.world || {}).adds || [], (r.world || {}).updates || [], (r.world || {}).areas || []]));
+/* world.areas: ground that changes hands. Each area is a ring of [lon, lat] points cut out of a territory front
+   (the BETA-controlled territory), so the hatching goes from that ground. The cut is worked out when it's applied,
+   with the polygon-clipping library (site/vendor), so it fits the territory as it is on the day. */
+let intelClipLib = null;
+function intelLoadClip() {
+  if (window.polygonClipping) return Promise.resolve(window.polygonClipping);
+  if (intelClipLib) return intelClipLib;
+  intelClipLib = new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'vendor/polygon-clipping.min.js';
+    sc.onload = () => window.polygonClipping ? ok(window.polygonClipping) : no(new Error('the map tool did not load')); sc.onerror = () => { intelClipLib = null; no(new Error('the map tool could not load')); }; document.head.appendChild(sc); });
+  return intelClipLib;
+}
+const intelCloseRing = r => { const a = (r || []).map(q => [Number(q[0]), Number(q[1])]); if (a.length) { const f = a[0], l = a[a.length - 1]; if (f[0] !== l[0] || f[1] !== l[1]) a.push([f[0], f[1]]); } return a; };
+async function intelCutRings(rings, cut) {
+  const pc = await intelLoadClip();
+  const terr = pc.xor(...(rings || []).filter(r => r && r.length >= 3).map(r => [intelCloseRing(r)]));
+  const out = pc.difference(terr, [intelCloseRing(cut)]), flat = [];
+  out.forEach(poly => poly.forEach(r => flat.push(r.slice(0, -1).map(q => [Math.round(q[0] * 1e4) / 1e4, Math.round(q[1] * 1e4) / 1e4]))));
+  return flat;
+}
+const intelAreaKm2 = ring => { const r = intelCloseRing(ring); let a = 0; const lat0 = r.reduce((s, q) => s + q[1], 0) / Math.max(1, r.length), kx = 111.32 * Math.cos(lat0 * Math.PI / 180), ky = 110.57;
+  for (let i = 0; i < r.length - 1; i++) a += r[i][0] * kx * r[i + 1][1] * ky - r[i + 1][0] * kx * r[i][1] * ky; return Math.abs(a / 2); };
 const intelZoneId = (r, a) => a.zoneId || `zone-intel-${r.id}-${a.key}`;
 function intelCast(col, field, v) {
   if (field === 'threat') return col === 'zones' ? Math.max(1, Math.min(5, Math.round(Number(v) || 1))) : Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
@@ -19403,23 +19435,42 @@ function intelWorldPlan(r) {
     const after = Object.assign({ factionId: null, createdAt: nowIso(), description: '' }, had ? clone(had) : {}, { name: a.name || 'Report position', type: a.type || 'other', lat: Number(a.lat), lon: Number(a.lon),
       radiusKm: Number(a.radiusKm) || 25, threat: intelCast('zones', 'threat', a.threat || 3), status: a.status || 'active', description: a.description || `From ${r.ref || r.title}.`, sourceReport: r.id });
     out.push({ col: 'zones', id, before: had ? clone(had) : null, after, text: `${had ? 'Update' : 'Add'} zone “${after.name}” (${(ZONE_TYPES.find(t => t[0] === after.type) || [0, after.type])[1]}, threat ${after.threat}) at ${after.lat.toFixed(2)}°, ${after.lon.toFixed(2)}°` }); });
+  const work = {};  /* several changes to one record build on each other */
   (w.updates || []).forEach(u => { const had = S.store[u.col] && S.store[u.col][u.id];
     if (!had) { out.push({ col: u.col, id: u.id, missing: true, text: `${u.col === 'fronts' ? 'Front' : 'Zone'} ${u.id}: ${u.field} → ${u.value}` }); return; }
-    const after = clone(had); after[u.field] = intelCast(u.col, u.field, u.value);
+    const wk = work[u.col + '/' + u.id] || (work[u.col + '/' + u.id] = clone(had));
+    wk[u.field] = intelCast(u.col, u.field, u.value); const after = clone(wk);
     const same = String(had[u.field]) === String(after[u.field]);
     out.push({ col: u.col, id: u.id, before: clone(had), after, same, text: `${had.name || u.id}: ${u.field} ${had[u.field] == null ? '–' : had[u.field]} → ${after[u.field]}${same ? ' (already)' : ''}` }); });
+  (w.areas || []).forEach(a => { const fid = a.frontId || 'front-eurasia', had = S.store.fronts && S.store.fronts[fid];
+    const km = Math.round(intelAreaKm2(a.ring || []) / 1000) * 1000;
+    if (!had || !Array.isArray(had.rings)) { out.push({ col: 'fronts', id: fid, missing: true, text: `Clear BETA territory: ${a.name || 'area'}` }); return; }
+    out.push({ col: 'fronts', id: fid, before: clone(had), area: a, text: `Clear the hatching from ${a.name || 'an area'} (about ${km.toLocaleString('en-GB')} km²): ${had.name || fid} no longer covers it` }); });
   return out;
 }
 ACTIONS['intel-apply'] = d => { const r = get('sitreps', d.id); if (!r || !S.isOwner) return;
   const plan = intelWorldPlan(r).filter(p => !p.missing && !p.same);
   if (!plan.length) { toast('Nothing on the world map matches these changes.', true); return; }
-  askConfirm(`Apply ${plural(plan.length, 'change')} from “${r.title}” to the world map?\n\n${plan.map(p => '• ' + p.text).join('\n')}`, 'Apply to world map', () => run(async () => {
-    const prevUndo = ((r.world || {}).undo || []), undo = plan.map(p => { const old = prevUndo.find(u => u.col === p.col && u.id === p.id); return old || { col: p.col, id: p.id, before: p.before }; });
-    for (const p of plan) await Data.put(p.col, p.id, p.after);
-    const raw = clone(S.store.sitreps[d.id]); raw.world = Object.assign({}, raw.world, { appliedAt: nowIso(), appliedBy: actorLabel(), undo, appliedSig: intelWorldSig(raw) });
-    await Data.put('sitreps', d.id, raw);
-    await Data.audit('intel.world', 'sitreps', d.id, `World map changes applied from ${r.title}: ${plan.map(p => p.text).join('; ')}`).catch(() => {});
-  }, 'The world map is updated.'), false); };
+  askConfirm(`Apply ${plural(plan.length, 'change')} from “${r.title}” to the world map?\n\n${plan.map(p => '• ' + p.text).join('\n')}`, 'Apply to world map', () => run(async () => { await intelApplyWorld(r, plan); }, 'The world map is updated.'), false); };
+async function intelApplyWorld(r, plan, by) {
+  const prevUndo = ((r.world || {}).undo || []), undo = plan.map(p => { const old = prevUndo.find(u => u.col === p.col && u.id === p.id); return old || { col: p.col, id: p.id, before: p.before }; });
+  for (const p of plan) {
+    if (p.area) { const now = clone(S.store[p.col][p.id]); now.rings = await intelCutRings(now.rings, p.area.ring); await Data.put(p.col, p.id, now); continue; }
+    await Data.put(p.col, p.id, p.after); }
+  const raw = clone(S.store.sitreps[r.id]); raw.world = Object.assign({}, raw.world, { appliedAt: nowIso(), appliedBy: by || actorLabel(), undo, appliedSig: intelWorldSig(raw) });
+  await Data.put('sitreps', r.id, raw);
+  await Data.audit('intel.world', 'sitreps', r.id, `World map changes applied from ${r.title}${by ? ' (' + by + ')' : ''}: ${plan.map(p => p.text).join('; ')}`).catch(() => {});
+}
+/* Reports set to "apply when the clock reaches its date" go on the world map by themselves when the campaign clock gets there. */
+async function intelAutoApply() {
+  if (!S.isOwner) return [];
+  const cd = campaignDate(), done = [];
+  for (const r of list('sitreps').filter(x => (x.world || {}).autoApply && !(x.world || {}).appliedAt && x.campaignDate && x.campaignDate <= cd).sort(intelSort)) {
+    const plan = intelWorldPlan(r).filter(p => !p.missing && !p.same); if (!plan.length) continue;
+    await intelApplyWorld(r, plan, 'campaign clock'); done.push(r.title);
+  }
+  return done;
+}
 ACTIONS['intel-undo'] = d => { const r = get('sitreps', d.id); if (!r || !S.isOwner) return; const undo = (r.world || {}).undo || [];
   askConfirm(`Put the world map back as it was before “${r.title}” was applied? ${plural(undo.length, 'record')} change back; zones it added are removed.`, 'Undo', () => run(async () => {
     for (const u of undo) { if (u.before) await Data.put(u.col, u.id, u.before); else if (S.store[u.col] && S.store[u.col][u.id]) await Data.remove(u.col, u.id); }
@@ -19668,6 +19719,13 @@ async function clockSetDate(v, why) {
   const lg = Object.assign({}, get('settings', 'campaign') || {}); delete lg.id; lg.date = v;
   await Data.put('settings', 'campaign', lg);
   await Data.audit('campaign.set', 'settings', 'campaign', `Campaign date set to ${v}${why ? ' (' + why + ')' : ''}`).catch(() => {});
+  await clockAutoWorld();
+}
+/* Reports due on the world map by this date go on it now. */
+async function clockAutoWorld() {
+  if (typeof intelAutoApply !== 'function') return;
+  try { const done = await intelAutoApply(); if (done.length) toast(`World map updated from ${done.length === 1 ? '“' + done[0] + '”' : plural(done.length, 'report')}.`); }
+  catch (e) { toast(`The world map couldn’t be updated from a report: ${(e && e.message) || e}. Apply it from the report.`, true); }
 }
 /* Clock → weather. */
 async function clockSyncWeather(date) {
@@ -19702,6 +19760,7 @@ if (typeof advanceCampaign === 'function') {
     const to = addDays(campaignDate(), Math.round(Number(days) || 0));
     const res = await _advanceClock(days, random);
     if (!clockSync.busy) { const id = await clockSyncWeather(to); if (id) S.ui.clockNote = to; }
+    await clockAutoWorld();
     return res;
   };
 }

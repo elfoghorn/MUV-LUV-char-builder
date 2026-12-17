@@ -4,7 +4,7 @@ Out of character. Keep this off the player channels.
 
 ## What players get on 18 March
 
-- **J2 Intelligence Summary 12/078: The Fall of H19** (Restricted). Dated 18 March, so the app holds it from players until the campaign clock reaches 18 March. It has two maps and world map changes, which Command Authority applies from the report: H19 cleared, Amur Positions and the Rassvet front calmer, and a new Soviet depot at Yakutsk.
+- **J2 Intelligence Summary 12/078: The Fall of H19** (Restricted). Dated 18 March, so the app holds it from players until the campaign clock reaches 18 March. It has two maps and world map changes, which go on the world map by themselves when the Administrator moves the campaign clock to 18 March: H19 cleared, the BETA hatching removed from the Rassvet salient and the Amur basin around H19, the Amur Positions and the Rassvet front calmer, and a new Soviet depot at Yakutsk. **Undo** puts it all back, ready for the counter-attack to take ground again.
 - **UN World Service: Soviet forces take the Blagoveshchensk Hive** (Unclassified), for the news stream.
 
 ## What is actually going on
