@@ -13858,6 +13858,7 @@ function conCheck(e, u, opt, mods) {
   if (e.mod) parts.push(['Eishi modifier', e.mod]);
   if (opt.mod) parts.push(['GM modifier', opt.mod]);
   if (e.rp) parts.push(['RP bonus', e.rp]);
+  if (e.sb) parts.push([e.sbl || 'Support', e.sb]);
   const target = conClamp(parts.reduce((s, x) => s + x[1], 0), 5, 95), need = needOf(target), roll = conPlayer(100), margin = roll - need;
   const outcome = roll >= 96 ? 'crit' : roll <= 5 ? 'fumble' : roll >= need ? 'pass' : 'fail';
   return { roll: `${roll} vs ${need}+`, chance: target, need, outcome, note: `${margin >= 0 ? 'by' : 'short by'} ${Math.abs(margin)}`, value: margin, parts, label };
@@ -13905,8 +13906,9 @@ function conAttack(e, u, opt, mods, R) {
   if (e.mod) parts.push(['Eishi modifier', e.mod]);
   if (opt.mod) parts.push(['GM modifier', opt.mod]);
   if (e.rp) parts.push(['RP bonus', e.rp]);
+  if (e.sb) parts.push([e.sbl || 'Support', e.sb]);
   if (w.round && w.round.noDamage) return { roll: '–', outcome: 'pass', weapon: w.name, hits: 0, shots: 0, dmg: 0, value: 0, ap: apUsed, note: `${w.name}: ${roundLine(w.round)}. Set the conditions to match.`, parts };
-  const chance = conClamp(hc.chance + actHit + (e.mod || 0) + (opt.mod || 0) + (e.rp || 0), 5, 95), shots = w.range === 'melee' ? 1 : Math.max(1, Math.round((w.fireRate || 1) * mul)), per = CombatEngine.damagePerHit(u, w, opt.enemy, R);
+  const chance = conClamp(hc.chance + actHit + (e.mod || 0) + (opt.mod || 0) + (e.rp || 0) + (e.sb || 0), 5, 95), shots = w.range === 'melee' ? 1 : Math.max(1, Math.round((w.fireRate || 1) * mul)), per = CombatEngine.damagePerHit(u, w, opt.enemy, R);
   const blast = CombatEngine.blastPerHit(u, w, opt.enemy, R, mods);
   const rolls = Array.from({ length: shots }, () => conPlayer(100)), vo = conVolley(rolls, needOf(chance)), hits = vo.hits, dmg = hits * (per + blast), kills = CombatEngine.applyHits({ type: opt.enemy, count: 99, damage: 0 }, hits, per, w, R, { blast });
   return { roll: vo.text, chance, need: needOf(chance), outcome: hits ? 'hit' : 'miss', weapon: w.name, lock, ap: apUsed, hits, shots, dmg, value: dmg, why: [`${w.name}: ${partsText(parts)} = ${chance}, so ${needOf(chance)}+ to hit.`, vo.why, apLine],
@@ -13923,8 +13925,8 @@ function conDefence(e, u, opt, mods, R, ctx) {
   As.forEach(A => { if (A.evade) { parts.push([conActLabel(A), -A.evade]); ev += Number(A.evade); }
     if (A.laser && t.laser) { parts.push([`${conActLabel(A)} (against lasers)`, -A.laser]); ev += Number(A.laser); } });
   ((ctx && ctx.cover && ctx.cover[e.pid]) || []).forEach(c => { parts.push([`Covered by ${c.name}`, -c.v]); ev += Number(c.v); });
-  if (e.mod) parts.push(['Eishi modifier', -e.mod]); if (opt.mod) parts.push(['GM modifier', -opt.mod]); if (e.rp) parts.push(['RP bonus', -e.rp]);
-  const chance = conClamp(bc.chance - ev - (e.mod || 0) - (opt.mod || 0) - (e.rp || 0), 5, 95), roll = conPlayer(100);
+  if (e.mod) parts.push(['Eishi modifier', -e.mod]); if (opt.mod) parts.push(['GM modifier', -opt.mod]); if (e.rp) parts.push(['RP bonus', -e.rp]); if (e.sb) parts.push([e.sbl || 'Support', -e.sb]);
+  const chance = conClamp(bc.chance - ev - (e.mod || 0) - (opt.mod || 0) - (e.rp || 0) - (e.sb || 0), 5, 95), roll = conPlayer(100);
   if (roll >= chance) return { roll: `${roll} vs ${chance}+`, outcome: 'evaded', note: `${t.label} misses`, parts };
   if (u.noMachine) return { roll: `${roll} vs ${chance}+`, outcome: 'struck', note: `${t.label} hits`, parts };
   const code = CombatEngine.pickComponent(u, opt.enemy, R, conRandom), dmg = CombatEngine.betaDamage(opt.enemy, u, R);
@@ -13940,8 +13942,8 @@ function conDefence(e, u, opt, mods, R, ctx) {
 }
 function conInitiative(e, u, opt) {
   const ainit = conActsOf(e).filter(A => A.init), ai = ainit.reduce((t, A) => t + Number(A.init), 0);
-  const aw = u.pilot.tactical_awareness || 50, bonus = Math.floor(aw / 10) + ai + (e.mod || 0) + (opt.mod || 0) + (e.rp || 0), r = conPlayer(20), total = r + bonus;
-  return { roll: `d20 ${r} ${conSigned(bonus)}`, outcome: 'rank', value: total + aw / 1000, total, note: '', parts: [['d20', r], ['Tactical awareness ÷ 10', Math.floor(aw / 10)], ...ainit.map(A => [conActLabel(A), Number(A.init)]), ...(e.mod ? [['Eishi modifier', e.mod]] : []), ...(opt.mod ? [['GM modifier', opt.mod]] : []), ...(e.rp ? [['RP bonus', e.rp]] : [])] };
+  const aw = u.pilot.tactical_awareness || 50, bonus = Math.floor(aw / 10) + ai + (e.mod || 0) + (opt.mod || 0) + (e.rp || 0) + (e.sbi || 0), r = conPlayer(20), total = r + bonus;
+  return { roll: `d20 ${r} ${conSigned(bonus)}`, outcome: 'rank', value: total + aw / 1000, total, note: '', parts: [['d20', r], ['Tactical awareness ÷ 10', Math.floor(aw / 10)], ...ainit.map(A => [conActLabel(A), Number(A.init)]), ...(e.sbi ? [[e.sbl || 'Support', e.sbi]] : []), ...(e.mod ? [['Eishi modifier', e.mod]] : []), ...(opt.mod ? [['GM modifier', opt.mod]] : []), ...(e.rp ? [['RP bonus', e.rp]] : [])] };
 }
 const CON_DICE = /^\s*(\d{1,2})\s*d\s*(\d{1,3})\s*([+-]\s*\d{1,3})?\s*$/i;
 function conDice(e, u, opt) {
@@ -14001,6 +14003,7 @@ function conManoeuvre(e, u, opt, mods, R, ctx) {
   if (e.mod) common.push(['Eishi modifier', e.mod]);
   if (opt.mod) common.push(['GM modifier', opt.mod]);
   if (e.rp) common.push(['RP bonus', e.rp]);
+  if (e.sb) common.push([e.sbl || 'Support', e.sb]);
   /* a scripted event, such as a jump unit dropping to 50% part-way through: for this roll only */
   let pre = '';
   if (ctx.hit && ctx.hit.has(e.pid) && m.event && m.event.part && m.event.part !== 'none') {
@@ -17704,7 +17707,8 @@ const PAGE_HELP = {
       ['Tactical map', 'Tactical map', '<p>Lay out the field, place eishi and BETA, give orders and run turns. The map keeps its own orders and combat options.</p>'],
       ['Situation', 'Situation', '<p>Terrain, weather, visibility, range and the enemy type. These change everyone’s numbers, both ways.</p>'],
       ['Roll', 'Roll', '<p>Pick what everyone rolls: a check, a manoeuvre, an attack, a BETA attack, initiative or plain dice. <b>Copy roll call</b> gives players the number each needs; <b>Roll</b> uses their own dice first and rolls the rest. Volleys use the average of the dice.</p>'],
-      ['Eishi', 'Eishi (the roster)', '<p>Who’s rolling. Each eishi has a modifier, an <b>Attack</b> and a <b>Move</b> (paid for from their action points), and boxes for their own rolls and an RP bonus. <b>Actions</b> opens the library to change the numbers and costs.</p>'],
+      ['Eishi', 'Eishi (the roster)', '<p>Who’s rolling. Each eishi has a modifier, an <b>Attack</b> and a <b>Move</b> (paid for from their action points), and boxes for their own rolls and an RP bonus. <b>Actions</b> opens the library to change the numbers and costs.</p><p><b>Simulated eishi</b> are NPC friendlies with a stock frame: make one (or a flight of four) from the library, and the console rolls their dice. They never appear in personnel lists and never earn XP.</p><p><b>Support staff</b> (Command Post Controllers, crew chiefs, signals, medics and the rest) pick a support action instead: direct the flight, target intelligence, field repair or medical watch. They roll first, and what they give shows as <b>Support</b> in each eishi’s Why.</p>'],
+      ['Support assets', 'Support assets', '<p>Artillery, rockets, ships, missiles, tanks, infantry and gunships. Add one from the library or make a new one, then give it a mission: a <b>fire mission</b> rolls with attacks, <b>suppress</b> rolls with BETA attacks (everyone +10 to evade), and an <b>anti-laser barrage</b> lays a heavy-metal cloud for the next 2 rounds (3 on an excellent roll).</p><p>Laser class shoot shells and missiles down (−40 and −50) unless the cloud is up; under the cloud, lasers are −30 against everyone. Firing at blade or close range is danger close (−15). Each mission uses one of the asset’s missions; <b>Restock</b> fills it back up.</p>'],
       ['Rounds', 'Rounds', '<p>Every roll so far, newest first, with each result’s <b>Why</b>. Copy the text or download the image to post on Discord.</p>']] }
 };
 const helpFor = r => { const h = PAGE_HELP[r]; return h && (!h.staff || S.isGm) ? h : null; };
@@ -17895,6 +17899,407 @@ AFTER_RENDER.push(() => {
   S.mem.draftGoneSeen = gone; clearTimeout(SAVE.timer);
   discardDraft(key).then(() => { S.ui.enlisting = false; S.ui.enlist = null; SAVE.last = ''; SAVE.state = 'idle'; render(); toast('Command Authority removed your application in progress. You can start a new one whenever you’re ready.', true); });
 });
+
+
+;
+/* =====================================================================
+   UNTSF-COMM — simulated friendlies and support in the Combat Console.
+   1. Simulated eishi: NPC eishi made from an experience bracket and a
+      stock frame, kept in the console library and added to any session.
+      They roll exactly like players: same dice, actions, map and outputs.
+   2. Support staff: Command Post Controllers, officers, crew chiefs and
+      the rest roll their own support action each round (direct the
+      flight, target intelligence, field repair) instead of being rolled
+      as pilots with no ratings.
+   3. Support assets: artillery, rockets, naval gunfire, missiles, tanks,
+      infantry and gunships fire missions, suppress the BETA or lay an
+      anti-laser barrage. Laser classes shoot shells and missiles down;
+      the heavy-metal cloud from an AL barrage blinds them for a while.
+   Support and assets act first in a round; their effects land on that
+   same round's rolls, and their results lead the round.
+   ===================================================================== */
+'use strict';
+/* ---------------------------------------------------------------- 1. simulated eishi */
+/* A simulated eishi lives in the library (conLibrary().sims). To the rest of the app it looks like an NPC pilot with
+   a stock TSF: its pilot, TSF and configuration are attached to the store as hidden entries (not enumerable), so get()
+   finds them but lists, personnel pages, the order of battle and backups never see them. */
+const SIMID = { pid: id => 'sim-' + id, tsf: id => 'simtsf-' + id, cfg: id => 'simcfg-' + id };
+const isSimPid = pid => /^sim-/.test(String(pid || ''));
+const conSims = () => (conLibrary().sims || []).slice().sort((a, b) => String(a.callsign).localeCompare(String(b.callsign)));
+let SIM_DOCS = { pilots: {}, tsfs: {}, configs: {} };
+function simBuild() {
+  const out = { pilots: {}, tsfs: {}, configs: {} };
+  (conLibrary().sims || []).forEach(s => {
+    const pid = SIMID.pid(s.id), tid = SIMID.tsf(s.id), cid = SIMID.cfg(s.id);
+    out.pilots[pid] = { personnelId: 'SIM-' + String(s.id).slice(-5).toUpperCase(), callsign: s.callsign, fullName: s.name || `Simulated · ${(chargenBracket(s.bracket) || {}).label || 'NPC'}`, status: 'active', npc: true, sim: true, kind: 'eishi',
+      attributes: Object.assign({}, s.attributes), simUnit: s.unit || '', simBracket: s.bracket || '' };
+    out.tsfs[tid] = { serial: s.serial || 'SIM', variantId: s.variantId, ownerPilotId: pid, activeConfigId: cid, status: 'operational', components: {}, isPrimary: true, sim: true };
+    out.configs[cid] = { tsfId: tid, name: 'Stock configuration', items: s.items || [], calc: s.calc || null, status: 'approved', sim: true };
+  });
+  SIM_DOCS = out;
+}
+function simAttach(col, bucket) {
+  if (!bucket || typeof bucket !== 'object') return;
+  Object.getOwnPropertyNames(bucket).forEach(id => { if (/^sim(tsf|cfg)?-/.test(id) && !Object.prototype.propertyIsEnumerable.call(bucket, id)) delete bucket[id]; });
+  Object.keys(SIM_DOCS[col] || {}).forEach(id => { if (!Object.prototype.propertyIsEnumerable.call(bucket, id)) Object.defineProperty(bucket, id, { value: SIM_DOCS[col][id], enumerable: false, configurable: true, writable: true }); });
+}
+const simRefresh = () => { try { simBuild(); } catch (e) { SIM_DOCS = { pilots: {}, tsfs: {}, configs: {} }; } ['pilots', 'tsfs', 'configs'].forEach(c => simAttach(c, S.store[c])); };
+/* whenever a collection arrives, the hidden entries are put back; a change to the library rebuilds them */
+['pilots', 'tsfs', 'configs', 'consoles'].forEach(col => {
+  let cur = S.store[col];
+  Object.defineProperty(S.store, col, { enumerable: true, configurable: true, get() { return cur; },
+    set(m) { cur = m; if (col === 'consoles') simRefresh(); else simAttach(col, cur); } });
+});
+simRefresh();
+/* a simulated eishi's machine list is its one stock TSF */
+const _conMachinesSim = conMachines;
+conMachines = function (pid) { if (isSimPid(pid)) { const t = get('tsfs', SIMID.tsf(String(pid).slice(4))); return t ? [t] : []; } return _conMachinesSim.apply(this, arguments); };
+/* XP never goes to a simulated eishi */
+const _conExRowsSim = conExRows;
+conExRows = function () { const rows = _conExRowsSim.apply(this, arguments); return S.ui.conNoSims ? rows.filter(r => !isSimPid(r.pid)) : rows; };
+const _conAwardSim = ACTIONS['con-award'];
+ACTIONS['con-award'] = function () { S.ui.conNoSims = true; try { return _conAwardSim.apply(this, arguments); } finally { S.ui.conNoSims = false; } };
+/* and nowhere else either: an XP award to a simulated eishi does nothing */
+const _awardXpSim = awardXp;
+awardXp = async function (pid) { if (isSimPid(pid)) return null; return _awardXpSim.apply(this, arguments); };
+/* the frames a simulated eishi can fly: every variant in the catalogue, released ones first */
+const simVariants = () => list('variants').filter(v => (v.hardpoints || []).length).map(v => ({ v, label: tsfLabelFromVariant(v.id), open: !v.restricted && v.publishStatus !== 'draft' }))
+  .sort((a, b) => (b.open - a.open) || a.label.localeCompare(b.label));
+function simCalc(variantId, items, attrs) {
+  const tid = '__simcalc', tsf = { serial: 'SIM', variantId, ownerPilotId: '__simpilot', activeConfigId: '__simcfg', status: 'operational', components: {} };
+  const tmp = Object.assign({}, S.store, { tsfs: Object.assign({}, S.store.tsfs, { [tid]: tsf }), pilots: Object.assign({}, S.store.pilots, { __simpilot: { attributes: attrs || {} } }) });
+  const cfg = { tsfId: tid, items, status: 'approved' };
+  try { return TSFModel.evaluate(tmp, cfg, null, activeRules()).calc; } catch (e) { return null; }
+}
+function simRollAttrs(bracketId) {
+  const r = chargenRules(), b = chargenBracket(bracketId) || chargenRules().brackets[1];
+  return Object.fromEntries(statDefs('pilot').map(s => [s.code, Math.min(r.cap, b.base + Array.from({ length: b.dice }, () => die(b.sides)).reduce((x, y) => x + y, 0))]));
+}
+const SIM_CALLS = ['Kite', 'Heron', 'Ember', 'Thistle', 'Cobalt', 'Ridge', 'Lark', 'Saber', 'Tern', 'Halyard', 'Willow', 'Flint', 'Marlin', 'Gale', 'Ash', 'Quill'];
+function simBlank() {
+  const vs = simVariants(), v = (vs.find(x => /type-94/i.test(x.label)) || vs[0] || {}).v;
+  const b = 'blooded', n = (conLibrary().sims || []).length;
+  return { id: newId('sim'), callsign: `${SIM_CALLS[n % SIM_CALLS.length]} ${String(n % 4 + 1).padStart(2, '0')}`, name: '', unit: '', bracket: b, variantId: v ? v.id : '', attributes: simRollAttrs(b), notes: '' };
+}
+ACTIONS['con-sims'] = () => { S.ui.form.consims = { edit: null }; openDrawer('con-sims'); };
+ACTIONS['con-sim-new'] = () => { S.ui.form.consims = { edit: simBlank(), isNew: true }; openDrawer('con-sims'); };
+ACTIONS['con-sim-edit'] = d => { const s = (conLibrary().sims || []).find(x => x.id === d.id); if (!s) return; S.ui.form.consims = { edit: clone(s), isNew: false }; openDrawer('con-sims'); };
+ACTIONS['con-sim-reroll'] = () => { const f = S.ui.form.consims; if (!f || !f.edit) return; f.edit.attributes = simRollAttrs(f.edit.bracket); render(); };
+ACTIONS['con-sim-back'] = () => { S.ui.form.consims = { edit: null }; render(); };
+DRAWERS_REG('con-sims', function () {
+  const f = S.ui.form.consims || { edit: null }, gm = S.isGm && !S.readOnly, head = t => `<header><div><p class="kicker">COMBAT CONSOLE · SIMULATED FRIENDLIES</p><h2>${t}</h2><p>NPC eishi with stock frames, for friendly forces that aren’t player characters. They roll like players, and the console rolls their dice for them.</p></div><button class="btn ghost" data-act="close-drawer" aria-label="Close">${icon('x')}</button></header>`;
+  if (!f.edit) {
+    const sims = conSims(), doc = S.ui.conId ? conDoc(S.ui.conId) : null, inDoc = id => doc && doc.roster.some(e => e.pid === SIMID.pid(id));
+    return head('Simulated eishi') + `<div class="body">${sims.length ? `<div class="scroll-x"><table class="data"><thead><tr><th>Callsign</th><th>Unit</th><th>Experience</th><th>Frame</th><th class="num">Avg rating</th><th></th></tr></thead><tbody>
+      ${sims.map(s => { const vals = Object.values(s.attributes || {}), avg = vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : 0, b = chargenBracket(s.bracket);
+        return `<tr><td><b>${esc(s.callsign)}</b>${s.name ? `<br><span class="small muted">${esc(s.name)}</span>` : ''}</td><td class="small">${esc(s.unit || '–')}</td><td class="small">${esc(b ? b.label : s.bracket || '–')}</td><td class="small">${esc(tsfLabelFromVariant(s.variantId))}</td><td class="num">${avg}</td>
+          <td><div class="btn-row" style="justify-content:flex-end">${doc ? (inDoc(s.id) ? '<span class="chip ok">In this session</span>' : `<button class="btn" data-act="con-sim-add" data-id="${esc(s.id)}">Add to session</button>`) : ''}${gm ? `<button class="btn ghost" data-act="con-sim-edit" data-id="${esc(s.id)}">Edit</button><button class="btn ghost danger-text" data-act="con-sim-del" data-id="${esc(s.id)}">Delete</button>` : ''}</div></td></tr>`; }).join('')}</tbody></table></div>`
+        : '<p class="small muted">No simulated eishi yet. Make one: pick an experience bracket and a frame, and the ratings are rolled the same way as a player character’s.</p>'}
+      ${gm ? `<div class="btn-row" style="margin-top:12px"><button class="btn primary" data-act="con-sim-new">${icon('plus', 14)} New simulated eishi</button>${doc ? '<button class="btn" data-act="con-sim-batch">Make a flight of four</button>' : ''}</div>` : ''}</div>`;
+  }
+  const s = f.edit, P = 'ui/form/consims/edit', br = chargenRules().brackets, vs = simVariants(), b = chargenBracket(s.bracket);
+  return head(f.isNew ? 'New simulated eishi' : `Edit ${esc(s.callsign)}`) + `<div class="body">
+    <div class="form-grid"><label class="field">Callsign${conText('cs-cs', P + '/callsign', s.callsign, 'e.g. Heron 02')}</label><label class="field">Name (optional)${conText('cs-nm', P + '/name', s.name, 'e.g. 2nd Lt. Mori Aya')}</label>
+      <label class="field wide">Unit (optional)${conText('cs-un', P + '/unit', s.unit, 'e.g. JGSDF 12th TSF Squadron')}</label>
+      <label class="field">Experience${conPick('cs-br', P + '/bracket', s.bracket, br.map(x => [x.id, x.label]))}</label>
+      <label class="field">Frame<select id="cs-v" data-bind="${P}/variantId">${vs.map(x => `<option value="${esc(x.v.id)}" ${x.v.id === s.variantId ? 'selected' : ''}>${esc(x.label)}${x.open ? '' : ' (restricted)'}</option>`).join('')}</select></label></div>
+    ${b ? `<p class="small muted">${esc(b.description)} Ratings roll ${b.base} + ${b.dice}d${b.sides}, capped at ${chargenRules().cap}.</p>` : ''}
+    <h3>Ratings</h3><div class="form-grid">${statDefs('pilot').map(st => `<label class="field">${esc(st.name)}<input type="number" id="cs-a-${st.code.replace(/\W/g, '')}" data-bind="${P}/attributes/${st.code}" data-type="number" data-norender min="1" max="100" value="${(s.attributes || {})[st.code] || 50}"></label>`).join('')}</div>
+    <div class="btn-row"><button class="btn" data-act="con-sim-reroll">Roll the ratings again</button></div>
+    <p class="small muted">The frame flies its factory loadout. Change the experience and roll again, or type any rating.</p>
+    <label class="field wide">Notes (optional)<textarea id="cs-no" data-bind="${P}/notes" data-norender rows="2">${esc(s.notes || '')}</textarea></label></div>
+    <footer>${gm ? `<button class="btn primary" data-act="con-sim-save">${f.isNew && S.ui.conId ? 'Save and add to session' : 'Save'}</button>` : ''}<button class="btn ghost" data-act="con-sim-back">Back to the list</button></footer>`;
+});
+function simFinish(s) {
+  const v = effVariant(s.variantId); if (!v) throw new Error('Pick a frame.');
+  const items = factoryItems(v), calc = simCalc(s.variantId, items, s.attributes);
+  const prefix = String(v.designation || 'SIM').replace(/^Type-/i, '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  return Object.assign({}, s, { callsign: String(s.callsign || '').trim().slice(0, 30), name: String(s.name || '').trim().slice(0, 60), unit: String(s.unit || '').trim().slice(0, 60),
+    attributes: Object.fromEntries(statDefs('pilot').map(st => [st.code, Math.max(1, Math.min(100, Math.round(Number((s.attributes || {})[st.code]) || 50)))])),
+    items, calc, serial: s.serial && s.variantId === s._v ? s.serial : `SIM-${prefix}-${String(Math.floor(Math.random() * 900) + 100)}`, at: nowIso() });
+}
+ACTIONS['con-sim-save'] = () => {
+  const f = S.ui.form.consims; if (!f || !f.edit) return;
+  if (!String(f.edit.callsign || '').trim()) { toast('Give them a callsign.', true); return; }
+  let s; try { s = simFinish(f.edit); } catch (e) { toast(e.message, true); return; }
+  const addNow = f.isNew && S.ui.conId;
+  run(async () => {
+    await conLibSave(lib => { lib.sims = (lib.sims || []).filter(x => x.id !== s.id).concat([s]); });
+    simRefresh();
+    if (addNow) { const doc = clone(conDoc(S.ui.conId)); if (doc && !doc.roster.some(e => e.pid === SIMID.pid(s.id))) { doc.roster.push(conEntry(SIMID.pid(s.id), SIMID.tsf(s.id))); await conSave(doc); } }
+    S.ui.form.consims = { edit: null };
+  }, addNow ? `${s.callsign} saved and added to the session.` : `${s.callsign} saved.`);
+};
+ACTIONS['con-sim-add'] = d => { simRefresh(); conRun(doc => { if (doc.roster.some(e => e.pid === SIMID.pid(d.id))) return false; doc.roster.push(conEntry(SIMID.pid(d.id), SIMID.tsf(d.id))); }, 'Added to the session.'); };
+CHANGES['con-add-sim'] = v => { if (!v) return; if (v === '__new') { ACTIONS['con-sim-new'](); return; } ACTIONS['con-sim-add']({ id: v }); };
+ACTIONS['con-sim-del'] = d => { const s = (conLibrary().sims || []).find(x => x.id === d.id); if (!s) return;
+  askConfirm(`Delete ${s.callsign} from the library? Sessions they’re in drop them from the roster the next time they’re opened.`, 'Delete', () => run(async () => { await conLibSave(lib => { lib.sims = (lib.sims || []).filter(x => x.id !== d.id); }); simRefresh(); }, `${s.callsign} deleted.`), true); };
+/* a quick flight of four from one bracket and frame */
+ACTIONS['con-sim-batch'] = () => {
+  const vs = simVariants(), v = (vs.find(x => /type-94/i.test(x.label)) || vs[0] || {}).v; if (!v) { toast('There are no frames in the catalogue.', true); return; }
+  const n0 = (conLibrary().sims || []).length, call = SIM_CALLS[(n0 / 4 | 0) % SIM_CALLS.length];
+  const made = [1, 2, 3, 4].map(i => simFinish({ id: newId('sim'), callsign: `${call} ${String(i).padStart(2, '0')}`, name: '', unit: '', bracket: i === 1 ? 'veteran' : 'blooded', variantId: v.id, attributes: simRollAttrs(i === 1 ? 'veteran' : 'blooded'), notes: '' }));
+  run(async () => {
+    await conLibSave(lib => { lib.sims = (lib.sims || []).concat(made); }); simRefresh();
+    const doc = clone(conDoc(S.ui.conId)); if (doc) { made.forEach(s => doc.roster.push(conEntry(SIMID.pid(s.id), SIMID.tsf(s.id)))); await conSave(doc); }
+  }, `${call} Flight made (a veteran lead and three blooded wingmen, ${tsfLabelFromVariant(v.id)}) and added to the session. Edit any of them in the library.`);
+};
+
+/* ---------------------------------------------------------------- 2. support staff */
+/* Support staff have no pilot ratings. Each has a support skill (55 unless set for the session) and picks a support
+   action; it rolls a d100 against the skill, with +10 when the action suits their trade and −10 when it doesn't. */
+const CON_SUP = [
+  { id: 'direct', label: 'Direct the flight', trades: ['cp_officer', 'command_officer', 'ops_officer', 'signals'], text: 'All eishi +10 (excellent +15), or one eishi +20 (excellent +25), on this round’s roll; +2 initiative. A fumble costs −5.', types: ['check', 'man', 'attack', 'defence', 'initiative'] },
+  { id: 'intel', label: 'Target intelligence', trades: ['intel', 'signals', 'cp_officer'], text: 'Attacks: everyone +15 to hit (excellent +20). BETA attacks: a threat warning, everyone +10 to evade (excellent +15).', types: ['attack', 'defence'] },
+  { id: 'repair', label: 'Field repair', trades: ['crew_chief', 'mechanic', 'engineer'], text: 'One machine’s worst damaged part gets 15% back (excellent 25%) before the round is rolled. A destroyed part or a lost machine can’t be fixed in the field.', types: ['check', 'man', 'attack', 'defence', 'initiative'] },
+  { id: 'medic', label: 'Medical watch', trades: ['medic'], text: 'One eishi +10 (excellent +15) on this round’s roll: steadied, treated, kept in the fight.', types: ['check', 'man', 'attack', 'defence'] }
+];
+const isSupEntry = e => !isSimPid(e.pid) && isSupport(get('pilots', e.pid));
+const conSupSkill = e => Number(e.skill) || 55;
+const conSupOf = e => CON_SUP.find(x => x.id === e.sup) || null;
+const conSupFits = (e, A) => A.trades.indexOf((get('pilots', e.pid) || {}).trade) !== -1;
+function conSupCell(doc, e, i, f) {
+  const A = conSupOf(e), flyers = doc.roster.filter(x => x.on && x.status !== 'down' && !isSupEntry(x)), who = conName(e);
+  const fits = A ? conSupFits(e, A) : false, chance = conClamp(conSupSkill(e) + (A ? (fits ? 10 : -10) : 0) + (e.mod || 0), 5, 95);
+  const idle = A && A.types.indexOf(f.type) === -1;
+  const targets = A && (A.id === 'repair' || A.id === 'medic') ? flyers : A && A.id === 'direct' ? [{ pid: 'all' }].concat(flyers) : [];
+  return `<label class="con-act-pick"><span class="con-act-slot" aria-hidden="true">Support</span><span class="sr-only">Support action for ${esc(who)}</span><select id="cr-s-${i}" class="${A ? 'has' : ''}" data-change="con-sup" data-i="${i}"><option value="">No support action</option>${CON_SUP.map(a => `<option value="${a.id}" ${A && A.id === a.id ? 'selected' : ''} title="${esc(a.text)}">${esc(a.label)}${conSupFits(e, a) ? ' ★' : ''}</option>`).join('')}</select></label>
+    ${targets.length ? `<label class="con-act-pick"><span class="con-act-slot" aria-hidden="true">For</span><span class="sr-only">Who ${esc(who)} supports</span><select id="cr-st-${i}" data-change="con-sup-to" data-i="${i}">${targets.map(x => x.pid === 'all' ? `<option value="all" ${!e.supTo || e.supTo === 'all' ? 'selected' : ''}>The whole flight</option>` : `<option value="${esc(x.pid)}" ${e.supTo === x.pid ? 'selected' : ''}>${esc(conName(x))}</option>`).join('')}</select></label>` : ''}
+    <label class="con-act-pick"><span class="con-act-slot" aria-hidden="true">Skill</span><span class="sr-only">Support skill for ${esc(who)}</span><input type="number" id="cr-sk-${i}" class="con-mod" data-change="con-sup-skill" data-i="${i}" value="${conSupSkill(e)}" min="5" max="95" step="5"></label>
+    <span class="con-act-fx">${A ? (idle ? `No effect on this roll type` : `${chance}% to succeed (${needOf(chance)}+)${fits ? ', suits their trade' : ', outside their trade (−10)'}`) : `${esc(tradeName((get('pilots', e.pid) || {}).trade))}: choose what they do this round`}</span>`;
+}
+CHANGES['con-sup'] = (v, d) => conRun(doc => { const e = doc.roster[Number(d.i)]; if (!e) return false; if (v) e.sup = v; else delete e.sup; if (v === 'direct' && !e.supTo) e.supTo = 'all'; if ((v === 'repair' || v === 'medic') && (!e.supTo || e.supTo === 'all')) { const t = doc.roster.find(x => x.on && !isSupEntry(x)); e.supTo = t ? t.pid : null; } });
+CHANGES['con-sup-to'] = (v, d) => conRun(doc => { const e = doc.roster[Number(d.i)]; if (!e) return false; e.supTo = v || 'all'; });
+CHANGES['con-sup-skill'] = (v, d) => conRun(doc => { const e = doc.roster[Number(d.i)]; if (!e) return false; e.skill = Math.max(5, Math.min(95, Math.round(Number(v) || 55))); });
+/* one support roll: what it adds and to whom, plus the result row */
+function conSupRoll(doc, e, opt, apply) {
+  const A = conSupOf(e), name = conName(e), base = { pid: e.pid, name, machine: tradeName((get('pilots', e.pid) || {}).trade), support: true };
+  if (!A) return null;
+  if (A.types.indexOf(opt.type) === -1) return Object.assign(base, { roll: '–', outcome: 'na', note: `${A.label}: no effect on this roll`, parts: [] });
+  const fits = conSupFits(e, A), parts = [['Support skill', conSupSkill(e)], [fits ? 'Suits their trade' : 'Outside their trade', fits ? 10 : -10]];
+  if (e.mod) parts.push(['Modifier', e.mod]);
+  const chance = conClamp(parts.reduce((t, x) => t + x[1], 0), 5, 95), need = needOf(chance);
+  const en = conEntry_(e), given = conParseRolls(en.rolls).map(Number); CON_Q = { list: given.slice(), calls: 0, used: 0 };
+  const roll = conPlayer(100); const own = CON_Q.used; CON_Q = null;
+  const crit = roll >= 96 || roll - need >= 20, ok = roll >= need, fumble = roll <= 5;
+  const flyers = doc.roster.filter(x => x.on && x.status !== 'down' && !isSupEntry(x)), one = flyers.find(x => x.pid === e.supTo);
+  let note = '';
+  const give = (list2, v, vi) => list2.forEach(x => apply(x, v, `${name} (${A.label.toLowerCase()})`, vi));
+  if (A.id === 'direct') {
+    const all = !one, v = fumble ? -5 : !ok ? 0 : all ? (crit ? 15 : 10) : (crit ? 25 : 20), vi = ok ? (crit ? 3 : 2) : 0;
+    if (v || vi) give(all ? flyers : [one], opt.type === 'initiative' ? 0 : v, opt.type === 'initiative' ? vi : 0);
+    note = fumble ? `Garbled orders: ${all ? 'everyone' : conName(one)} −5` : ok ? `${all ? 'The whole flight' : conName(one)} ${opt.type === 'initiative' ? conSigned(vi) + ' initiative' : conSigned(v)}${crit ? ' (excellent)' : ''}` : 'No help this round';
+  } else if (A.id === 'intel') {
+    const v = !ok ? 0 : opt.type === 'attack' ? (crit ? 20 : 15) : (crit ? 15 : 10);
+    if (v) give(flyers, v, 0);
+    note = ok ? `${opt.type === 'attack' ? 'Target data to everyone' : 'Threat warning to everyone'}: ${conSigned(v)}${crit ? ' (excellent)' : ''}` : 'Nothing useful came through';
+  } else if (A.id === 'medic') {
+    const v = ok ? (crit ? 15 : 10) : 0; if (v && one) give([one], v, 0);
+    note = !one ? 'Nobody chosen' : ok ? `${conName(one)} ${conSigned(v)}${crit ? ' (excellent)' : ''}` : `Couldn’t reach ${conName(one)} this round`;
+  } else if (A.id === 'repair') {
+    if (!one) note = 'No machine chosen';
+    else if (!ok) note = fumble ? `Botched repair on ${conName(one)}: no change` : `Couldn’t get to ${conName(one)}’s machine this round`;
+    else {
+      const comps = Object.assign({}, one.comps || {}), u = conUnit(one), labels = u.labels || {};
+      const worst = Object.keys(comps).filter(k => Number(comps[k]) > 0 && Number(comps[k]) < 100).sort((a, b) => comps[a] - comps[b])[0];
+      if (one.status === 'down' || (comps.S_TORSO != null && Number(comps.S_TORSO) <= 0)) note = `${conName(one)}’s machine is lost: nothing to repair`;
+      else if (!worst) note = `${conName(one)}’s machine has nothing to fix in the field`;
+      else { const add = crit ? 25 : 15, was = Number(comps[worst]); comps[worst] = Math.min(100, was + add); one.comps = comps; note = `${conName(one)}: ${labels[worst] || String(worst).replace(/^S_/, '').replace(/_/g, ' ').toLowerCase()} ${was}% → ${comps[worst]}%${crit ? ' (excellent)' : ''}`; }
+    }
+  }
+  return Object.assign(base, { roll: `${roll} vs ${need}+${own ? ' (own roll)' : ''}`, chance, need, outcome: ok ? 'pass' : 'fail', note: `${A.label}: ${note}.`, parts, own: own || undefined });
+}
+
+/* ---------------------------------------------------------------- 3. support assets */
+const CON_ASSET_TYPES = [
+  { id: 'arty', label: 'Artillery battery (155 mm)', kind: 'indirect', quality: 60, shots: 6, damage: 60, blast: 10, missions: 6, al: true },
+  { id: 'mlrs', label: 'Rocket battery (MLRS)', kind: 'indirect', quality: 55, shots: 12, damage: 35, blast: 8, missions: 3, al: true },
+  { id: 'naval', label: 'Naval gunfire (127 mm)', kind: 'indirect', quality: 65, shots: 8, damage: 55, blast: 8, missions: 10, al: true },
+  { id: 'missile', label: 'Ship-launched missiles', kind: 'missile', quality: 70, shots: 8, damage: 90, blast: 20, missions: 2, al: false },
+  { id: 'tanks', label: 'Tank platoon (Type-90)', kind: 'direct', quality: 60, shots: 4, damage: 70, blast: 0, missions: 8, al: false },
+  { id: 'infantry', label: 'Mechanised infantry', kind: 'direct', quality: 50, shots: 6, damage: 15, blast: 0, missions: 8, al: false },
+  { id: 'gunships', label: 'Attack helicopters (AH-1S)', kind: 'air', quality: 60, shots: 8, damage: 30, blast: 5, missions: 4, al: false }
+];
+const CON_ASSET_KIND = { indirect: 'Indirect fire', missile: 'Guided missiles', direct: 'Direct fire', air: 'Aircraft' };
+const CON_MISSIONS = [['fire', 'Fire mission'], ['suppress', 'Suppress the BETA'], ['al', 'Anti-laser barrage'], ['', 'Hold']];
+const conAssetType = id => CON_ASSET_TYPES.find(t => t.id === id) || CON_ASSET_TYPES[0];
+const conAssetLib = () => (conLibrary().assets || []);
+const conCloud = doc => Number((doc.cloud || {}).left) || 0;
+const isLaserType = (R, t) => !!(R.beta[t] && R.beta[t].laser);
+/* what an asset's roll needs, and why */
+function conAssetChance(doc, a, opt, R, mods) {
+  const parts = [['Crew quality', Number(a.quality) || 50]], laser = isLaserType(R, opt.enemy), cloud = conCloud(doc) > 0, rng = opt.range;
+  if (a.mission === 'fire') {
+    if (a.kind === 'direct' && rng === 'extreme') return { na: 'Out of range for direct fire' };
+    if (a.kind === 'air' && laser && !cloud) return { na: 'Aircraft can’t fly with Laser class in sight' };
+    const acc = (mods && mods.acc) || 0; if (acc) parts.push(['Conditions', acc]);
+    if ((a.kind === 'indirect' || a.kind === 'missile') && (rng === 'melee' || rng === 'close')) parts.push(['Danger close', -15]);
+    if ((a.kind === 'indirect' || a.kind === 'missile') && laser && !cloud) parts.push(['Laser interception', a.kind === 'missile' ? -50 : -40]);
+    if (a.kind === 'direct' && rng === 'long') parts.push(['Long range', -10]);
+  }
+  if (a.mission === 'al' && !a.al) return { na: 'This asset can’t fire anti-laser rounds' };
+  if (a.mod) parts.push(['Modifier', Number(a.mod)]);
+  const chance = conClamp(parts.reduce((t, x) => t + x[1], 0), 5, 95);
+  return { chance, need: needOf(chance), parts };
+}
+function conAssetRoll(doc, a, opt, R, mods, apply) {
+  const base = { pid: 'asset:' + a.id, name: a.name, machine: conAssetType(a.type).label, asset: true };
+  if (!a.mission) return null;
+  if (a.mission === 'fire' && opt.type !== 'attack') return null;
+  if (a.mission === 'suppress' && opt.type !== 'defence') return null;
+  if (a.mission === 'al' && opt.type !== 'attack' && opt.type !== 'defence') return null;
+  if (!(Number(a.left) > 0)) return Object.assign(base, { roll: '–', outcome: 'na', note: 'Out of ammunition', parts: [] });
+  const k = conAssetChance(doc, a, opt, R, mods);
+  if (k.na) return Object.assign(base, { roll: '–', outcome: 'na', note: k.na, parts: [] });
+  const mLabel = CON_MISSIONS.find(m => m[0] === a.mission)[1], roll = Math.floor(conRandom() * 100) + 1, ok = roll >= k.need, crit = roll >= 96 || roll - k.need >= 20, fumble = roll <= 5;
+  a.left = Number(a.left) - 1;
+  let note = '', dmg = 0, kills = 0;
+  if (a.mission === 'fire') {
+    const t = R.beta[opt.enemy], per = Math.max(0, (Number(a.damage) || 0) - (t.armour || 0)), blast = Number(a.blast) || 0;
+    const hits = ok ? Number(a.shots) || 1 : 0, g = { type: opt.enemy, count: 99, damage: 0 };
+    if (hits) { kills = CombatEngine.applyHits(g, hits, per, { range: 'long' }, R, { blast }); dmg = hits * (per + blast); }
+    note = ok ? `${hits} rounds on target for ${dmg} damage${kills ? ` (${plural(kills, t.label.replace(/ class$/, '') + ' kill')})` : ''}${crit ? '. Excellent shooting' : ''}`
+      : fumble && (a.kind === 'indirect' || a.kind === 'missile') && (opt.range === 'melee' || opt.range === 'close') ? 'Short rounds land among friendly positions: the GM decides who’s caught' : 'Off target';
+  } else if (a.mission === 'suppress') {
+    const v = ok ? (crit ? 15 : 10) : 0;
+    if (v) doc.roster.filter(x => x.on && x.status !== 'down' && !isSupEntry(x)).forEach(x => apply(x, v, `Suppressed by ${a.name}`, 0));
+    note = ok ? `The BETA are pinned under fire: everyone ${conSigned(v)} to evade` : 'The barrage misses the mass of the swarm';
+  } else if (a.mission === 'al') {
+    if (ok) { doc.cloud = { left: crit ? 3 : 2, by: a.name, fresh: true }; a.mission = ''; }
+    note = ok ? `Heavy-metal cloud laid for the next ${crit ? 3 : 2} rounds: lasers are blinded and can’t intercept. The battery goes back to holding` : 'The AL rounds are shot down too early to form a cloud';
+  }
+  return Object.assign(base, { roll: `${roll} vs ${k.need}+`, chance: k.chance, need: k.need, outcome: ok ? (a.mission === 'fire' ? 'hit' : 'pass') : (a.mission === 'fire' ? 'miss' : 'fail'), note: `${mLabel}: ${note}. ${plural(a.left, 'mission')} left.`, parts: k.parts, dmg, value: dmg, kills });
+}
+/* ---------------------------------------------------------------- the round: support and assets first */
+const _conRollSup = conRoll;
+conRoll = function (doc, opt) {
+  simRefresh();
+  const R = combatRules(), mods = CombatEngine.conditionMods(R, doc.conditions || {}), c = doc.conditions || {};
+  const o2 = Object.assign({}, opt, { range: c.range || 'medium', enemy: c.enemy || 'soldier' });
+  const bonus = new Map();
+  const apply = (e, v, label, vi) => { const b = bonus.get(e) || { v: 0, vi: 0, l: [] }; b.v += v || 0; b.vi += vi || 0; if (v || vi) b.l.push(label); bonus.set(e, b); };
+  const sup = doc.roster.filter(e => e.on && isSupEntry(e));
+  const lead = [];
+  if (opt.type !== 'dice') {
+    sup.forEach(e => { const r = conSupRoll(doc, e, o2, apply); if (r) lead.push(r); });
+    (doc.assets || []).filter(a => a.on !== false).forEach(a => { const r = conAssetRoll(doc, a, o2, R, mods, apply); if (r) lead.push(r); });
+  }
+  /* the heavy-metal cloud: lasers lose 30 against everyone while it lasts */
+  if (opt.type === 'defence' && conCloud(doc) && isLaserType(R, o2.enemy)) doc.roster.filter(x => x.on && x.status !== 'down' && !isSupEntry(x)).forEach(x => apply(x, 30, 'Heavy-metal cloud', 0));
+  /* support staff aren't rolled as pilots; everyone else carries what support gave them into their roll */
+  const off = sup.map(e => [e, e.on]); sup.forEach(e => { e.on = false; });
+  bonus.forEach((b, e) => { if (b.v) e.sb = b.v; if (b.vi) e.sbi = b.vi; e.sbl = b.l.length === 1 && b.l[0] === 'Heavy-metal cloud' ? 'Heavy-metal cloud' : 'Support: ' + b.l.join(', '); });
+  let rd;
+  try { rd = _conRollSup(doc, opt); }
+  finally { off.forEach(([e, on]) => { e.on = on; }); doc.roster.forEach(e => { delete e.sb; delete e.sbi; delete e.sbl; }); }
+  if (conCloud(doc) && (opt.type === 'attack' || opt.type === 'defence')) { if (doc.cloud.fresh) delete doc.cloud.fresh; else { doc.cloud.left -= 1; if (doc.cloud.left <= 0) delete doc.cloud; } }
+  rd.results = lead.concat(rd.results);
+  return rd;
+};
+/* ---------------------------------------------------------------- the page: roster controls, assets panel */
+ACTIONS['con-assets-new'] = () => { const t = CON_ASSET_TYPES[0]; S.ui.form.conasset = { id: newId('ast'), type: t.id, name: '', quality: t.quality, shots: t.shots, damage: t.damage, blast: t.blast, missions: t.missions, isNew: true }; openDrawer('con-asset'); };
+ACTIONS['con-asset-edit'] = d => { const a = conAssetLib().find(x => x.id === d.id); if (!a) return; S.ui.form.conasset = clone(a); openDrawer('con-asset'); };
+CHANGES['con-asset-type'] = v => { const f = S.ui.form.conasset; if (!f) return; const t = conAssetType(v); Object.assign(f, { type: t.id, quality: t.quality, shots: t.shots, damage: t.damage, blast: t.blast, missions: t.missions }); render(); };
+DRAWERS_REG('con-asset', function () {
+  const f = S.ui.form.conasset; if (!f) return ''; const P = 'ui/form/conasset', t = conAssetType(f.type), n = (id, k, v, x) => `<input type="number" id="${id}" data-bind="${P}/${k}" data-type="number" data-norender value="${v}" ${x || ''}>`;
+  return `<header><div><p class="kicker">COMBAT CONSOLE · SUPPORT ASSETS</p><h2>${f.isNew ? 'New support asset' : esc(f.name)}</h2><p>Friendly units that support the fight without being eishi: artillery, rockets, ships, tanks, infantry, gunships. Saved to the library for any session.</p></div><button class="btn ghost" data-act="close-drawer" aria-label="Close">${icon('x')}</button></header>
+    <div class="body"><div class="form-grid"><label class="field">Type<select id="as-t" data-change="con-asset-type">${CON_ASSET_TYPES.map(x => `<option value="${x.id}" ${x.id === f.type ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select></label>
+      <label class="field">Name${conText('as-n', P + '/name', f.name, 'e.g. Fire Base KITE, 3rd Battery')}</label>
+      <label class="field">Crew quality${n('as-q', 'quality', f.quality, 'min="5" max="95" step="5"')}</label><label class="field">Rounds per mission${n('as-s', 'shots', f.shots, 'min="1" max="40"')}</label>
+      <label class="field">Damage per round${n('as-d', 'damage', f.damage, 'min="0" max="300"')}</label><label class="field">Blast${n('as-b', 'blast', f.blast, 'min="0" max="100"')}</label>
+      <label class="field">Missions (ammunition)${n('as-m', 'missions', f.missions, 'min="1" max="50"')}</label></div>
+      <p class="small muted">${esc(CON_ASSET_KIND[t.kind])}. ${t.kind === 'indirect' || t.kind === 'missile' ? `Laser classes shoot ${t.kind === 'missile' ? 'missiles' : 'shells'} down (${t.kind === 'missile' ? '−50' : '−40'}) unless a heavy-metal cloud is up; firing at blade or close range is danger close (−15).` : t.kind === 'air' ? 'Can’t fly while Laser class are in sight, unless a heavy-metal cloud is up.' : 'Can’t reach extreme range; −10 at long range.'}${t.al ? ' Can fire anti-laser rounds.' : ''} Damage per round comes off after the BETA’s armour.</p></div>
+    <footer>${S.isGm ? `<button class="btn primary" data-act="con-asset-save">${f.isNew && S.ui.conId ? 'Save and add to session' : 'Save'}</button>${!f.isNew ? `<button class="btn ghost danger-text" data-act="con-asset-del" data-id="${esc(f.id)}">Delete from the library</button>` : ''}` : ''}</footer>`;
+});
+ACTIONS['con-asset-save'] = () => {
+  const f = S.ui.form.conasset; if (!f) return; const name = String(f.name || '').trim(); if (!name) { toast('Give it a name.', true); return; }
+  const t = conAssetType(f.type), num = (v, lo, hi, d0) => Math.max(lo, Math.min(hi, Math.round(Number(v) || d0)));
+  const a = { id: f.id, type: t.id, kind: t.kind, al: t.al, name: name.slice(0, 60), quality: num(f.quality, 5, 95, t.quality), shots: num(f.shots, 1, 40, t.shots), damage: num(f.damage, 0, 300, t.damage), blast: num(f.blast, 0, 100, t.blast), missions: num(f.missions, 1, 50, t.missions) };
+  const addNow = f.isNew && S.ui.conId; S.ui.drawer = null; S.ui.form.conasset = null;
+  run(async () => {
+    await conLibSave(lib => { lib.assets = (lib.assets || []).filter(x => x.id !== a.id).concat([a]); });
+    if (addNow) { const doc = clone(conDoc(S.ui.conId)); if (doc) { doc.assets = (doc.assets || []).concat([Object.assign({}, a, { id: newId('sa'), libId: a.id, left: a.missions, mission: '', on: true })]); await conSave(doc); } }
+  }, addNow ? `${a.name} saved and added to the session.` : `${a.name} saved.`);
+};
+ACTIONS['con-asset-del'] = d => askConfirm('Delete this asset from the library? Sessions keep their copy.', 'Delete', () => { S.ui.drawer = null; run(async () => { await conLibSave(lib => { lib.assets = (lib.assets || []).filter(x => x.id !== d.id); }); }, 'Deleted.'); }, true);
+CHANGES['con-asset-add'] = v => { if (!v) return; if (v === '__new') { ACTIONS['con-assets-new'](); return; }
+  const a = conAssetLib().find(x => x.id === v); if (!a) return;
+  conRun(doc => { doc.assets = (doc.assets || []).concat([Object.assign({}, a, { id: newId('sa'), libId: a.id, left: a.missions, mission: '', on: true })]); }, `${a.name} added.`); };
+const conAssetPatch = (d, fn) => conRun(doc => { const a = (doc.assets || []).find(x => x.id === d.id); if (!a) return false; fn(a, doc); });
+CHANGES['con-asset-mission'] = (v, d) => conAssetPatch(d, a => { a.mission = v; });
+CHANGES['con-asset-mod'] = (v, d) => conAssetPatch(d, a => { a.mod = Math.max(-50, Math.min(50, Math.round(Number(v) || 0))); });
+ACTIONS['con-asset-on'] = d => conAssetPatch(d, a => { a.on = a.on === false; });
+ACTIONS['con-asset-reload'] = d => conAssetPatch(d, a => { a.left = a.missions; });
+ACTIONS['con-asset-remove'] = d => conRun(doc => { doc.assets = (doc.assets || []).filter(x => x.id !== d.id); });
+ACTIONS['con-cloud-clear'] = () => conRun(doc => { delete doc.cloud; }, 'Heavy-metal cloud cleared.');
+function conAssetsHtml(doc) {
+  const R = combatRules(), mods = CombatEngine.conditionMods(R, doc.conditions || {}), c = doc.conditions || {}, f = conForm(), opt = Object.assign({}, f, { range: c.range || 'medium', enemy: c.enemy || 'soldier' });
+  const lib = conAssetLib(), as = doc.assets || [], gm = S.isGm && !S.readOnly;
+  const row = a => { const k = a.mission ? conAssetChance(doc, a, opt, R, mods) : null, acts = a.mission === 'fire' ? 'attack' : a.mission === 'suppress' ? 'defence' : a.mission === 'al' ? 'attack or defence' : '';
+    return `<tr class="${a.on === false ? 'muted' : ''}"><td><label class="sr-only" for="sa-on-${esc(a.id)}">Use ${esc(a.name)}</label><input type="checkbox" id="sa-on-${esc(a.id)}" data-act="con-asset-on" data-id="${esc(a.id)}" ${a.on === false ? '' : 'checked'}></td>
+      <td><b>${esc(a.name)}</b><br><span class="small muted">${esc(conAssetType(a.type).label)} · quality ${a.quality}</span></td>
+      <td><label><span class="sr-only">Mission for ${esc(a.name)}</span><select id="sa-m-${esc(a.id)}" data-change="con-asset-mission" data-id="${esc(a.id)}">${CON_MISSIONS.filter(m => m[0] !== 'al' || a.al).map(m => `<option value="${m[0]}" ${a.mission === m[0] || (!a.mission && !m[0]) ? 'selected' : ''}>${m[1]}</option>`).join('')}</select></label>
+        <span class="con-act-fx">${!a.mission ? 'Holding' : k && k.na ? esc(k.na) : k ? `${k.chance}% (${k.need}+) · rolls on ${acts}` : ''}</span></td>
+      <td class="small">${a.shots} × ${a.damage}${a.blast ? ` + ${a.blast} blast` : ''}</td>
+      <td class="num ${Number(a.left) <= 0 ? 'warn-text' : ''}">${a.left}/${a.missions}</td>
+      <td><label><span class="sr-only">Modifier for ${esc(a.name)}</span><input type="number" class="con-mod" id="sa-x-${esc(a.id)}" data-change="con-asset-mod" data-id="${esc(a.id)}" value="${a.mod || 0}" step="5"></label></td>
+      <td><div class="btn-row" style="justify-content:flex-end"><button class="btn ghost" data-act="con-asset-reload" data-id="${esc(a.id)}" title="Restock its missions">Restock</button><button class="btn ghost" data-act="con-asset-remove" data-id="${esc(a.id)}" aria-label="Remove ${esc(a.name)}">${icon('x', 14)}</button></div></td></tr>`; };
+  const cloud = conCloud(doc) ? `<p class="notice small">☁ Heavy-metal cloud up (${esc(doc.cloud.by || 'AL barrage')}): ${plural(conCloud(doc), 'round')} left. Lasers −30 against everyone and can’t intercept shells. ${gm ? '<button class="btn ghost" data-act="con-cloud-clear">Clear it</button>' : ''}</p>` : '';
+  return `<section class="plate con-assets"><div class="record-head"><h2>Support assets</h2><div class="btn-row">${gm ? `<label class="field" style="margin:0"><span class="sr-only">Add an asset</span><select id="sa-add" data-change="con-asset-add"><option value="">Add a support asset…</option>${lib.map(a => `<option value="${esc(a.id)}">${esc(a.name)} (${esc(conAssetType(a.type).label)})</option>`).join('')}<option value="__new">New asset…</option></select></label>` : ''}${lib.length && gm ? `<button class="btn ghost" data-act="con-asset-edit-pick">Edit library</button>` : ''}</div></div>
+    <p class="small muted" style="margin-top:0">Artillery, ships, tanks and the rest roll first in a round, by themselves. A <b>fire mission</b> rolls with attacks, <b>suppress</b> with BETA attacks (everyone +10 to evade), and an <b>anti-laser barrage</b> lays a heavy-metal cloud that blinds lasers.</p>
+    ${cloud}${as.length ? `<div class="scroll-x"><table class="data"><thead><tr><th><span class="sr-only">Use</span></th><th>Asset</th><th>Mission</th><th>Fire</th><th class="num">Missions</th><th>Modifier</th><th><span class="sr-only">Tools</span></th></tr></thead><tbody>${as.map(row).join('')}</tbody></table></div>` : '<p class="small muted">No support assets in this session.</p>'}</section>`;
+}
+ACTIONS['con-asset-edit-pick'] = () => { S.ui.form.conassetpick = true; openDrawer('con-asset-pick'); };
+DRAWERS_REG('con-asset-pick', () => `<header><div><p class="kicker">COMBAT CONSOLE · SUPPORT ASSETS</p><h2>Asset library</h2></div><button class="btn ghost" data-act="close-drawer" aria-label="Close">${icon('x')}</button></header>
+  <div class="body"><ul class="plain">${conAssetLib().map(a => `<li style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)"><span><b>${esc(a.name)}</b> <span class="small muted">${esc(conAssetType(a.type).label)} · quality ${a.quality} · ${a.shots} × ${a.damage}</span></span><button class="btn ghost" data-act="con-asset-edit" data-id="${esc(a.id)}">Edit</button></li>`).join('')}</ul>
+  <button class="btn" data-act="con-assets-new">${icon('plus', 14)} New asset</button></div>`);
+/* the session page: support staff get support controls; simulated eishi are marked; the add row gains two pickers */
+const _conPageSup = conPage;
+conPage = function (doc) {
+  simRefresh();
+  let html = _conPageSup.apply(this, arguments);
+  if (!doc || typeof html !== 'string') return html;
+  const f = conForm();
+  /* support staff: swap their Attack and Move pickers for the support controls */
+  doc.roster.forEach((e, i) => {
+    const sim = isSimPid(e.pid);
+    if (isSupEntry(e)) html = html.replace(new RegExp(`(<input type="number" class="con-mod" id="cr-m-${i}"[^>]*></label>)([\\s\\S]*?)(</td>)`), (m, a, b, c2) => a + conSupCell(doc, e, i, f) + c2);
+    if (sim) html = html.replace(new RegExp(`(<input type="number" class="con-mod" id="cr-m-${i}")`), `$1 title="Simulated eishi"`);
+  });
+  /* counts: support staff roll their support action, not as eishi */
+  const on = doc.roster.filter(e => e.on && get('pilots', e.pid)), ns = on.filter(isSupEntry).length, ne = on.length - ns;
+  if (ns) {
+    const both = `${ne} eishi${ns ? ` + ${ns} support` : ''}`;
+    html = html.replace(`<h2>Eishi (${on.length} rolling)</h2>`, `<h2>Eishi (${both} rolling)</h2>`).replace(`Roll for ${on.length} eishi</button>`, `Roll for ${both}</button>`);
+  }
+  /* the add row */
+  const sims = conSims().filter(s => !doc.roster.some(e => e.pid === SIMID.pid(s.id)));
+  html = html.replace('<div class="con-add">', `<div class="con-add"><label class="field">Add a simulated eishi<select id="ca-s" data-change="con-add-sim"><option value="">Choose</option>${sims.map(s => `<option value="${esc(s.id)}">${esc(s.callsign)}${s.unit ? ' · ' + esc(s.unit) : ''} (${esc(tsfLabelFromVariant(s.variantId))})</option>`).join('')}${S.isGm ? '<option value="__new">New simulated eishi…</option>' : ''}</select></label>`);
+  html = html.replace(/(<div class="con-add">[\s\S]*?)(<\/div>)/, `$1<div class="btn-row" style="align-self:end"><button class="btn ghost" data-act="con-sims">Simulated eishi library</button></div>$2`);
+  /* the assets panel, above the rounds */
+  const at = html.indexOf('<section class="plate"><div class="record-head"><h2>Rounds</h2>');
+  if (at !== -1) html = html.slice(0, at) + conAssetsHtml(doc) + html.slice(at);
+  return html;
+};
+/* the numbers above each own-rolls box: support staff show their support roll */
+const _conNeedsSup = conNeeds;
+conNeeds = function (doc, f) {
+  simRefresh();
+  const out = _conNeedsSup.apply(this, arguments) || {};
+  doc.roster.filter(e => e.on && isSupEntry(e)).forEach(e => { const A = conSupOf(e);
+    if (!A) { out[e.pid] = { list: [], short: 'No support action', rolls: 0 }; return; }
+    if (A.types.indexOf(f.type) === -1) { out[e.pid] = { list: [], short: `${A.label}: no effect on this roll`, rolls: 0 }; return; }
+    const n = needOf(conClamp(conSupSkill(e) + (conSupFits(e, A) ? 10 : -10) + (e.mod || 0), 5, 95));
+    out[e.pid] = { list: [{ label: A.label, roll: A.label, dice: 'd100', need: n }], short: `d100 ${n}+ (${A.label.toLowerCase()})`, rolls: 1 }; });
+  return out;
+};
+/* roll call: support staff and assets roll by themselves, so the call says so once */
+const _conRollCallSup = conRollCallText;
+conRollCallText = function (doc, f) {
+  const t = _conRollCallSup.apply(this, arguments), sup = doc.roster.filter(e => e.on && isSupEntry(e) && conSupOf(e)), as = (doc.assets || []).filter(a => a.on !== false && a.mission);
+  if (!sup.length && !as.length) return t;
+  return (t + `\n-# Support rolls first: ${sup.map(e => `${conName(e)} (${conSupOf(e).label.toLowerCase()})`).concat(as.map(a => a.name)).join(', ')}. What they add isn’t in the numbers above.`).slice(0, 1990);
+};
 
 
 ;

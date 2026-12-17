@@ -1,5 +1,5 @@
 # 🔁 A Turn, Step by Step
--# OOC · Combat guide 6/11
+-# OOC · Combat guide 6/13
 
 **1. Situation**
 The GM posts where you are, what you can see and the conditions: terrain, weather, visibility and range. These affect everyone's numbers.

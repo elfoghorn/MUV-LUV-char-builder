@@ -1,5 +1,5 @@
 # 📝 Your Turn: How to Post
--# OOC · Combat guide 3/11
+-# OOC · Combat guide 3/13
 
 Each turn opens with a GM post and a roll call. You have **24 hours** (real time) to post.
 

@@ -1,5 +1,5 @@
 # 🛩️ Manoeuvres
--# OOC · Combat guide 8/11
+-# OOC · Combat guide 8/13
 
 Some moves are bigger than one roll: a canyon run, vaulting a Destroyer, low-level formation flight under the laser ceiling. These are **manoeuvres**, rolled in **stages**, one d100 per stage, in order.
 

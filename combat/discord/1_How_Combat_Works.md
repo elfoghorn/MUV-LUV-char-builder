@@ -23,5 +23,7 @@ Combat on this server is **roleplay first**. You write what your eishi does, rol
 9. The battlefield: range, lasers, cover and teamwork
 10. Know your BETA
 11. Pinned, latched and wild cards
+12. Support staff
+13. Artillery, lasers and friendly forces
 
 -# Questions go in the OOC channel. The GM has the final word on anything these posts don't cover.

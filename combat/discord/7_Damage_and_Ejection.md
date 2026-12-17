@@ -1,5 +1,5 @@
 # 🔧 Damage, Ejection and Losing a Machine
--# OOC · Combat guide 7/11
+-# OOC · Combat guide 7/13
 
 **Parts and condition**
 Your machine is tracked part by part: legs, arms, head and sensor mast, jump units, torso and each weapon mount. Each one starts at **100%** and drops when it's hit. The roster shows your worst part.

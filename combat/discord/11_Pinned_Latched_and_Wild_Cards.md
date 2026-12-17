@@ -1,5 +1,5 @@
 # 🃏 Pinned, Latched and Wild Cards
--# OOC · Combat guide 11/11
+-# OOC · Combat guide 11/13
 
 **Pinned by a Grappler**
 If a Grappler beats your evasion roll by **20 or more**, it pins you. While pinned:

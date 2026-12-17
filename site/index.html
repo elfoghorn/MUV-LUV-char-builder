@@ -1678,15 +1678,22 @@ button.wx-day { cursor: pointer; } button.wx-day:hover { border-color: var(--lin
 .bt-order { margin: 0; padding-left: 22px; } .bt-order li { padding: 2px 0; } .bt-order li.mine { font-weight: 700; color: var(--nav-active); }
 .con-results tr.mine td { background: rgba(127,180,222,.08); }
 .bt-panel { margin-bottom: 16px; }
+/* support assets and simulated friendlies (17 Dec 2026) */
+.con-assets .record-head { flex-wrap: wrap; gap: 8px; }
+.con-assets .record-head select { max-width: 100%; }
+.con-assets .con-act-fx { display: block; margin-top: 4px; }
+.con-assets tr.muted td { opacity: .55; }
+.con-assets .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+@media (max-width: 640px) { .con-assets .record-head .btn-row { width: 100%; } .con-assets .record-head select { width: 100%; } }
 </style>
 </head>
 <body>
 <div id="auth-root"><div class="boot"><div class="plate boot-card"><h1>UNTSF-COMM</h1><p>Loading…</p></div></div></div>
 <div id="app"></div>
-<script>window.UNTSF_BUILD = 'e41b7c9a26';</script>
+<script>window.UNTSF_BUILD = 'f52c8d1b30';</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js"></script>
-<script src="config.js?v=e41b7c9a26"></script>
-<script src="bridge.js?v=e41b7c9a26"></script>
+<script src="config.js?v=f52c8d1b30"></script>
+<script src="bridge.js?v=f52c8d1b30"></script>
 <noscript>UNTSF-COMM needs JavaScript switched on.</noscript>
 </body>
 </html>
