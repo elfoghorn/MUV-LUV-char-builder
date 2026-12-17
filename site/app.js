@@ -19643,6 +19643,116 @@ if (typeof PAGE_HELP !== 'undefined') {
     sections: [['Command Authority', 'Command Authority panel', '<p>Edit the report, post a summary to Discord (posting again updates the same message), download it as an image, release it early, and apply its world map changes.</p>', true]] };
 }
 
+/* =====================================================================
+   UNTSF-COMM — One campaign clock.
+   The campaign date (Global Situation, System Administration) and the
+   current Date and Weather card always show the same day.
+   - Clock to weather: when the campaign date moves, a card for the new
+     day becomes current: a prepared card for that day if there is one,
+     otherwise the current card carried forward (same place, weather and
+     time, with sun and moon worked out for the new day).
+   - Weather to clock: making a card current, or changing the date on the
+     current card, moves the campaign date to that day. Forward up to 90
+     days runs the days in between (supply, research, training,
+     production), as Advance does. Further, or backwards, sets the date.
+   ===================================================================== */
+const clockSync = { busy: false };
+const clockDays = (from, to) => Math.round((Date.parse(to + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) / 86400000);
+function clockChangeText(date) {
+  const cd = campaignDate(); if (!date || date === cd) return '';
+  const n = clockDays(cd, date);
+  if (n > 0 && n <= 90) return ` The campaign clock moves forward ${plural(n, 'day')} to ${fmtCampaign(date)}: supply lines deliver, convoys may be interdicted, and research, training and production move on.`;
+  return n < 0 ? ` The campaign clock goes back to ${fmtCampaign(date)}. Nothing that has happened since is undone.` : ` The campaign clock jumps to ${fmtCampaign(date)} without running the days in between.`;
+}
+async function clockSetDate(v, why) {
+  const lg = Object.assign({}, get('settings', 'campaign') || {}); delete lg.id; lg.date = v;
+  await Data.put('settings', 'campaign', lg);
+  await Data.audit('campaign.set', 'settings', 'campaign', `Campaign date set to ${v}${why ? ' (' + why + ')' : ''}`).catch(() => {});
+}
+/* Clock → weather. */
+async function clockSyncWeather(date) {
+  if (!date || typeof wxCurrent !== 'function') return null;
+  const cur = wxCurrent(); if (cur && cur.date === date) return null;
+  const ready = list('weather').filter(c => c.date === date).sort((a, b) => String(a.time || '').localeCompare(String(b.time || '')));
+  let id;
+  if (ready.length) id = ready[0].id;
+  else {
+    const c = Object.assign(WX_BLANK(), cur ? clone(cur) : {}); delete c.id; delete c.shownAt; delete c.discord; delete c.at;
+    c.date = date; if (!cur) c.time = '08:00';
+    wxFillSky(c, true);
+    id = newId('wx');
+    await Data.put('weather', id, Object.assign(wxClean(c), { at: nowIso(), carriedFrom: cur ? cur.date : '' }));
+  }
+  clockSync.busy = true;
+  try { await wxSetCurrent(id); } finally { clockSync.busy = false; }
+  await Data.audit('weather.current', 'weather', id, `Current date and weather moved with the campaign clock: ${wxDateLong(date)}${ready.length ? '' : ' (carried forward; check the weather)'}`).catch(() => {});
+  return id;
+}
+/* Weather → clock. */
+async function clockFollow(date) {
+  const cd = campaignDate(); if (!date || date === cd) return;
+  const n = clockDays(cd, date);
+  clockSync.busy = true;
+  try { if (n > 0 && n <= 90) await advanceCampaign(n); else await clockSetDate(date, 'from Date and Weather'); }
+  finally { clockSync.busy = false; }
+}
+if (typeof advanceCampaign === 'function') {
+  const _advanceClock = advanceCampaign;
+  advanceCampaign = async function (days, random) {
+    const to = addDays(campaignDate(), Math.round(Number(days) || 0));
+    const res = await _advanceClock(days, random);
+    if (!clockSync.busy) { const id = await clockSyncWeather(to); if (id) S.ui.clockNote = to; }
+    return res;
+  };
+}
+if (typeof wxSetCurrent === 'function') {
+  const _wxSetCurrentClock = wxSetCurrent;
+  wxSetCurrent = async function (id) {
+    await _wxSetCurrentClock(id);
+    if (clockSync.busy) return;
+    const c = get('weather', id); if (c && c.date) await clockFollow(c.date);
+  };
+}
+/* The confirmations say what will happen to the clock. */
+ACTIONS['wx-current'] = d => { const c = get('weather', d.id); if (!c) return;
+  askConfirm(`Make ${wxDateLong(c.date)}${c.time ? ', ' + c.time : ''} the current card? Players will see it straight away.${clockChangeText(c.date)}`, 'Make current',
+    () => { const was = (wxCurrent() || {}).date; run(async () => { await wxSetCurrent(d.id); await Data.audit('weather.current', 'weather', d.id, `Current date and weather: ${wxDateLong(c.date)}${c.time ? ' ' + c.time : ''}`).catch(() => {}); }, c.date !== campaignDate() ? 'Players now see this card, and the campaign clock has moved to its day.' : 'Players now see this card.')
+      .then(ok => { if (!ok) return; S.ui.wxWeek = null; wxWeekAuto(c.date); if (was && wxMonday(was) !== wxMonday(c.date)) wxWeekAuto(was); }); }, false); };
+if (ACTIONS['wx-save']) { const _wxSaveClock = ACTIONS['wx-save'];
+  ACTIONS['wx-save'] = d => { const W = S.ui.wx, c = W && W.c; if (!c) return _wxSaveClock(d);
+    const isCur = !W.isNew && c.id && (wxCurrent() || {}).id === c.id, d2 = Object.assign({}, d || {}, isCur ? { current: '1' } : {});
+    if (d2.current && /^\d{4}-\d{2}-\d{2}$/.test(c.date || '') && c.date !== campaignDate()) askConfirm(`Save ${wxDateLong(c.date)} as the current card?${clockChangeText(c.date)}`, 'Save', () => _wxSaveClock(d2), false);
+    else _wxSaveClock(d2); }; }
+ACTIONS['campaign-advance'] = () => {
+  const days = Math.round(Number(S.ui.form.adv.days) || 0);
+  if (days < 1 || days > 90) { toast('Advance by 1 to 90 days.', true); return; }
+  askConfirm(`Advance the campaign ${plural(days, 'day')} to ${fmtCampaign(addDays(campaignDate(), days))}? Supply lines deliver and threatened convoys may be interdicted. The Date and Weather card moves to that day as well.`, 'Advance campaign',
+    () => run(async () => { await advanceCampaign(days); }, 'Campaign advanced. Date and Weather now shows the new day.'), false);
+};
+ACTIONS['campaign-set-date'] = () => {
+  const v = S.ui.form.campDate;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v || '')) { toast('Choose a date.', true); return; }
+  askConfirm(`Set the campaign date to ${fmtCampaign(v)}? The Date and Weather card moves to that day as well.`, 'Set the date', () => run(async () => { await clockSetDate(v, 'System Administration'); await clockSyncWeather(v); }, 'Campaign date set. Date and Weather now shows that day.'));
+};
+/* If the two have drifted apart (from before this change), Command Authority can line them up. */
+function clockMismatchHtml() {
+  if (!S.isGm || S.ui.previewAs || typeof wxCurrent !== 'function') return '';
+  const cur = wxCurrent(), cd = campaignDate();
+  const note = S.ui.clockNote && cur && cur.date === S.ui.clockNote && cur.carriedFrom ? `<div class="clock-note">${icon('cloud', 14)} Date and Weather now shows ${esc(wxDateLong(cur.date))}, carried forward from ${esc(fmtCampaign(cur.carriedFrom))}. <button class="btn ghost" data-act="wx-edit" data-id="${esc(cur.id)}">Check the weather</button></div>` : '';
+  if (!cur || !cur.date || cur.date === cd) return note;
+  return `<div class="clock-warn"><b>The campaign clock and Date and Weather disagree.</b> The clock says ${esc(fmtCampaign(cd))}; the current card is ${esc(wxDateLong(cur.date))}.
+    <div class="btn-row"><button class="btn" data-act="clock-to-card">Move Date and Weather to ${esc(fmtCampaign(cd))}</button><button class="btn ghost" data-act="clock-to-clock">Set the clock to ${esc(fmtCampaign(cur.date))}</button></div></div>`;
+}
+ACTIONS['clock-to-card'] = () => run(async () => { await clockSyncWeather(campaignDate()); }, 'Date and Weather now matches the campaign clock.');
+ACTIONS['clock-to-clock'] = () => { const cur = wxCurrent(); if (!cur) return;
+  askConfirm(`Set the campaign clock to ${fmtCampaign(cur.date)}? This sets the date without running the days in between.`, 'Set the clock', () => run(async () => { clockSync.busy = true; try { await clockSetDate(cur.date, 'matched to Date and Weather'); } finally { clockSync.busy = false; } }, 'The campaign clock now matches Date and Weather.'), false); };
+if (ROUTES.weather) { const _wxViewClock = ROUTES.weather.view; ROUTES.weather.view = function () { const h = _wxViewClock.apply(this, arguments), m = clockMismatchHtml(); if (!m) return h; const i = h.indexOf('</div></div>') ; return i === -1 ? m + h : h.slice(0, i + 12) + m + h.slice(i + 12); }; }
+if (ROUTES.situation) { const _gsViewClock = ROUTES.situation.view; ROUTES.situation.view = function () { const h = _gsViewClock.apply(this, arguments), m = clockMismatchHtml(); if (!m) return h; const i = h.indexOf('<section class="plate ip-map">'); return i === -1 ? m + h : h.slice(0, i) + m + h.slice(i); }; }
+if (typeof PAGE_HELP !== 'undefined') {
+  if (PAGE_HELP.weather) PAGE_HELP.weather.intro += ' The current card’s day is the campaign clock: moving one moves the other.';
+  if (PAGE_HELP.situation && PAGE_HELP.situation.sections) PAGE_HELP.situation.sections.forEach(s => { if (s[0] === 'Campaign date') s[2] = '<p>Advances the campaign date. Advancing runs supply, research, training and production for those days, and the Date and Weather card moves to the new day.</p>'; });
+}
+
 /* start-up: every module has registered its routes, drawers and actions */
 'use strict';
 markGmRoutes();
