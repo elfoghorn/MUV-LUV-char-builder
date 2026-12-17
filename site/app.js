@@ -18659,9 +18659,11 @@ const intelDtg = (iso, hhmm) => { if (!iso) return ''; const d = new Date(iso + 
 
 /* ---------------------------------------------------------------- who sees what, and when */
 /* Players see a report on or after its in-world date (unless it's released early), on top of the clearance check. */
-const intelHeld = r => intelSettings().holdFuture !== false && !r.releaseEarly && !!r.campaignDate && r.campaignDate > campaignDate();
+const intelHeld = r => intelSettings().holdFuture !== false && !r.released && !r.releaseEarly && !!r.campaignDate && r.campaignDate > campaignDate();
+/* A report Command Authority has released is open to every player, whatever its classification or date. It keeps its marking. */
 const _vfIntel = VIEW_FILTER;
 VIEW_FILTER = (col, d) => {
+  if (col === 'sitreps' && d && d.released) { const v = viewer(); if (v && !v.applicant) return true; }
   if (_vfIntel && !_vfIntel(col, d)) return false;
   if (col !== 'sitreps') return true;
   const v = viewer(); return !v || !intelHeld(d);
@@ -19081,7 +19083,7 @@ function intelDocHtml(r, opts) {
     ${ctrl.length ? `<dl class="ib-ctrl">${ctrl.map(([t, v]) => `<div><dt>${esc(t)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}
     ${bluf}${figs}
     <div class="ib-body">${intelMd(r.text)}</div>
-    <footer class="ib-foot"><span>${esc([r.ref, r.dtg || fmtCampaign(r.campaignDate)].filter(Boolean).join(' · '))}</span><span>Held in ${esc(BRAND.code)}. Handle as ${esc(clearanceName(cl))}.</span></footer>
+    <footer class="ib-foot"><span>${esc([r.ref, r.dtg || fmtCampaign(r.campaignDate)].filter(Boolean).join(' · '))}</span><span>${r.released ? `Released to all ${esc(BRAND.code)} personnel${r.releasedOn ? ' on ' + esc(fmtCampaign(r.releasedOn)) : ''}. Marked ${esc(clearanceName(cl))}.` : `Held in ${esc(BRAND.code)}. Handle as ${esc(clearanceName(cl))}.`}</span></footer>
     <div class="ib-banner bottom">${banner}</div></article>`;
 }
 
@@ -19092,9 +19094,10 @@ const intelDateBlock = iso => { if (!iso) return '<span class="it-date"><b>–</
 const intelClChip = r => `<span class="it-cl" style="--cl:${INTEL_CL_COL[intelCl(r)]}">${esc(clearanceName(intelCl(r)))}</span>`;
 function intelRow(r, gm) {
   const cat = intelCatInfo(r), dc = r.discord || {}, w = r.world || {};
-  const side = [intelClChip(r), (r.maps || []).length ? `<span class="chip">${icon('map', 12)} Map</span>` : ''];
+  const side = [intelClChip(r), r.released ? '<span class="chip ok" title="Released to every player by Command Authority">Released</span>' : '', (r.maps || []).length ? `<span class="chip">${icon('map', 12)} Map</span>` : ''];
   if (gm) {
-    if (intelHeld(r)) side.push('<span class="chip warn" title="Dated after the campaign clock, so players don’t see it yet">Ahead of the clock</span>');
+    if (r.released) { /* already marked */ }
+    else if (intelHeld(r)) side.push('<span class="chip warn" title="Dated after the campaign clock, so players don’t see it yet">Ahead of the clock</span>');
     else if (r.releaseEarly && r.campaignDate > campaignDate()) side.push('<span class="chip acc">Released early</span>');
     if (dc.messageId) side.push(`<span class="chip ok" title="Posted to ${esc(dc.channel)}">Discord</span>`);
     if (intelWorldCount(r)) side.push(w.appliedAt ? '<span class="chip ok">On the world map</span>' : '<span class="chip warn">World map changes</span>');
@@ -19182,9 +19185,9 @@ route('intel', 'Intelligence', function () {
     <button class="btn ghost" data-act="intel-order">${f.newest ? 'Newest first' : 'Oldest first'}</button>
     <label class="small"><input type="checkbox" data-act="intel-log" ${f.log ? 'checked' : ''}> Campaign log</label></div>`;
   const gmPanel = gm ? `<section class="plate it-gm"><h2>Command Authority <span class="sub">Only you see this panel.</span></h2>
-      <p class="small" style="margin:0 0 8px">${st.holdFuture !== false ? `Players see a report once the campaign clock reaches its date${held.length ? `: <b>${plural(held.length, 'report')}</b> ${held.length === 1 ? 'is' : 'are'} ahead of the clock and hidden from them` : ''}. Clearance applies as well.` : 'Players see every report their clearance allows, whatever its date.'}</p>
+      <p class="small" style="margin:0 0 8px">${st.holdFuture !== false ? `Players see a report once the campaign clock reaches its date${held.length ? `: <b>${plural(held.length, 'report')}</b> ${held.length === 1 ? 'is' : 'are'} ahead of the clock and hidden from them` : ''}. Clearance applies as well, until you release a report: released reports are open to every player.` : 'Players see every report their clearance allows, whatever its date, and every report you release.'}</p>
       <div class="btn-row"><button class="btn primary" data-act="intel-new">${icon('plus', 16)} New report</button>
-        <button class="btn" data-act="intel-hold" data-v="${st.holdFuture !== false ? '0' : '1'}">${st.holdFuture !== false ? 'Show future-dated reports to players' : 'Hold reports until their date'}</button></div></section>` : '';
+        <button class="btn" data-act="intel-hold" data-v="${st.holdFuture !== false ? '0' : '1'}">${st.holdFuture !== false ? 'Show future-dated reports to players' : 'Hold reports until their date'}</button></div>${intelReleaseQueueHtml()}</section>` : '';
   const reports = `<section class="plate ip-reports"><div class="record-head"><h2>Intelligence reports</h2><span class="small muted">${plural(rows.length, 'report')}</span></div>${chips}${tools}
     ${rows.length ? `<ol class="it-list">${body}</ol>` : `<div class="empty">${all.length ? 'No reports match.' : gm ? 'No reports yet. <b>New report</b> writes one, or load reports with System Administration → Restore from backup.' : 'No reports have been released to you yet.'}</div>`}</section>`;
   return `<div class="page-head"><div><p class="kicker">OPERATIONS · J2</p><h1>Intelligence</h1>
@@ -19255,11 +19258,55 @@ function intelGmPanel(r) {
   return `<section class="plate ir-gm"><h2>Command Authority <span class="sub">Only you see this panel.</span></h2>
     <div class="btn-row"><button class="btn primary" data-act="intel-edit" data-id="${esc(r.id)}">${icon('pen', 14)} Edit report</button><button class="btn ghost" data-act="intel-copy" data-id="${esc(r.id)}">Copy text for Discord</button>
       <button class="btn ghost" data-act="intel-dl" data-id="${esc(r.id)}">${icon('download', 14)} Download image</button><button class="btn ghost" data-act="intel-delete" data-id="${esc(r.id)}">Delete</button></div>
-    <p class="small" style="margin:10px 0 0">${cl >= 4 ? 'Top Secret: only Command Authority sees this report, because no player profile reaches Top Secret. To release it, set it to Secret or lower in <b>Edit report</b>.'
-      : `Players cleared to <b>${esc(clearanceName(cl))}</b> or above see this report${future ? held ? `, from <b>${esc(fmtCampaign(r.campaignDate))}</b> on the campaign clock. <button class="btn ghost" data-act="intel-release" data-id="${esc(r.id)}" data-v="1">Release it now</button>`
-        : r.releaseEarly ? `. It was released ahead of its date. <button class="btn ghost" data-act="intel-release" data-id="${esc(r.id)}" data-v="0">Hold it until its date</button>` : '.' : '.'}`}</p>
+    ${intelReleaseHtml(r, ds.status === 'ready')}
     ${discord}${world}</section>`;
 }
+/* Who can read a report, and the one-click release. */
+function intelWhoSees(r) {
+  const cl = intelCl(r);
+  if (r.released) return { open: true, text: `Every player can read it${r.releasedOn ? `. Released on ${fmtCampaign(r.releasedOn)}` : ''}.` };
+  if (cl >= 4) return { open: false, text: 'Command Authority only (Top Secret).' };
+  return { open: false, text: `Players cleared to ${clearanceName(cl)} or above${intelHeld(r) ? `, from ${fmtCampaign(r.campaignDate)}` : ''}.` };
+}
+function intelReleaseHtml(r, canPost) {
+  const w = intelWhoSees(r), cl = intelCl(r), id = esc(r.id);
+  return `<div class="ir-release ${r.released ? 'on' : ''}"><div><b>${r.released ? 'Released to all players' : 'Not released'}</b>
+      <p class="small" style="margin:2px 0 0">${esc(w.text)}${r.released ? ` It stays marked <b>${esc(clearanceName(cl))}</b>.` : ' <b>Release</b> opens it to every player and keeps its marking.'}</p></div>
+    <div class="btn-row">${r.released ? `<button class="btn ghost" data-act="intel-rel" data-id="${id}" data-v="0">Withdraw release</button>`
+      : `<button class="btn primary" data-act="intel-rel" data-id="${id}" data-v="1">Release to all players</button>${canPost ? `<button class="btn" data-act="intel-rel" data-id="${id}" data-v="1" data-post="1">Release and post to Discord</button>` : ''}`}</div></div>
+    ${r.releaseEarly && !r.released && (r.campaignDate || '') > campaignDate() ? `<p class="small muted" style="margin:6px 0 0">Shown to cleared players ahead of its date. <button class="btn ghost" data-act="intel-release" data-id="${id}" data-v="0">Hold it until its date</button></p>` : ''}`;
+}
+function intelSetReleased(ids, on) {
+  return run(async () => { for (const id of ids) { const raw = clone(S.store.sitreps[id]); if (!raw || !!raw.released === on) continue;
+      raw.released = on; if (on) { raw.releasedAt = nowIso(); raw.releasedOn = campaignDate(); } else { delete raw.releasedAt; delete raw.releasedOn; }
+      await Data.put('sitreps', id, raw);
+      await Data.audit('intel.release', 'sitreps', id, `${raw.title}: ${on ? 'released to all players' : 'release withdrawn'}`).catch(() => {}); } },
+    on ? (ids.length > 1 ? `${plural(ids.length, 'report')} released to all players.` : 'Released to all players.') : 'Release withdrawn. Clearance applies again.');
+}
+ACTIONS['intel-rel'] = d => { if (!S.isGm) return; const on = d.v === '1', r = get('sitreps', d.id); if (!r) return;
+  const go_ = () => intelSetReleased([d.id], on).then(ok => { if (!ok || !d.post) return;
+    S.ui.intelBusy = 'new'; render();
+    intelPost(d.id, false).then(x => toast(`Released, and ${x.edited ? 'updated' : 'posted'} on Discord (${x.ch}).`)).catch(e => toast(`Released, but Discord didn’t take the post: ${(e && e.message) || e}`, true)).finally(() => { S.ui.intelBusy = null; render(); }); });
+  if (on && intelCl(r) >= 2) askConfirm(`“${r.title}” is marked ${clearanceName(intelCl(r))}. Releasing it lets every player read it. Its marking stays. Release it?`, 'Release', go_, false);
+  else go_(); };
+ACTIONS['intel-sel'] = (d, el) => { const sel = S.ui.intelSel || (S.ui.intelSel = {}); if (el && el.checked) sel[d.id] = true; else delete sel[d.id]; render(); };
+ACTIONS['intel-sel-clock'] = () => { const sel = S.ui.intelSel = {}; const cd = campaignDate(); list('sitreps').filter(r => !r.released && intelCat(r) !== 'system' && (r.campaignDate || '') <= cd).forEach(r => { sel[r.id] = true; }); render(); };
+ACTIONS['intel-sel-none'] = () => { S.ui.intelSel = {}; render(); };
+ACTIONS['intel-rel-sel'] = () => { const ids = Object.keys(S.ui.intelSel || {}).filter(id => S.store.sitreps[id]); if (!ids.length) { toast('Tick the reports to release first.', true); return; }
+  askConfirm(`Release ${plural(ids.length, 'report')} to every player? Their markings stay as they are.`, 'Release', () => intelSetReleased(ids, true).then(ok => { if (ok) S.ui.intelSel = {}; }), false); };
+function intelReleaseQueueHtml() {
+  const cd = campaignDate(), sel = S.ui.intelSel || {}, open = S.ui.intelQueue;
+  const rows = list('sitreps').filter(r => !r.released && intelCat(r) !== 'system').sort(intelSort);
+  const n = Object.keys(sel).filter(id => rows.some(r => r.id === id)).length;
+  return `<details class="it-queue" ${open ? 'open' : ''}><summary data-act="intel-queue">Release to players <span class="chip">${rows.length} not released</span></summary>
+    ${rows.length ? `<p class="small muted" style="margin:6px 0">Released reports are open to every player and keep their markings. Tick the ones to release.</p>
+    <ul class="it-qlist">${rows.map(r => { const w = intelWhoSees(r), after = (r.campaignDate || '') > cd;
+      return `<li class="${after ? 'after' : ''}"><label><input type="checkbox" data-act="intel-sel" data-id="${esc(r.id)}" ${sel[r.id] ? 'checked' : ''}>
+        <span class="d">${esc(fmtCampaign(r.campaignDate))}</span><span class="t">${esc(r.title)}</span>${intelClChip(r)}<span class="w small muted">${esc(w.text)}</span></label></li>`; }).join('')}</ul>
+    <div class="btn-row"><button class="btn ghost" data-act="intel-sel-clock">Tick all up to the campaign clock</button><button class="btn ghost" data-act="intel-sel-none">Clear</button><span class="spacer"></span>
+      <button class="btn primary" data-act="intel-rel-sel" ${n ? '' : 'disabled'}>Release ${n ? plural(n, 'report') : 'selected'}</button></div>` : '<p class="small muted">Every report has been released.</p>'}</details>`;
+}
+ACTIONS['intel-queue'] = (d, el, e) => { if (e) e.preventDefault(); S.ui.intelQueue = !S.ui.intelQueue; render(); };
 ACTIONS['intel-release'] = d => { const raw = clone(S.store.sitreps[d.id]); if (!raw) return; raw.releaseEarly = d.v === '1';
   run(async () => { await Data.put('sitreps', d.id, raw); await Data.audit('intel.release', 'sitreps', d.id, `${raw.title}: ${raw.releaseEarly ? 'released ahead of its date' : 'held until its date'}`).catch(() => {}); },
     raw.releaseEarly ? 'Released to cleared players.' : 'Held until its date.'); };
@@ -19383,7 +19430,7 @@ ACTIONS['intel-undo'] = d => { const r = get('sitreps', d.id); if (!r || !S.isOw
 
 /* ---------------------------------------------------------------- the editor */
 const INTEL_BLANK = () => ({ title: '', sub: '', kind: 'gm', category: 'assessment', docType: '', ref: '', dtg: '', period: '', originator: '', distribution: '', caveat: '', campaignDate: campaignDate(), clearance: 1,
-  releaseEarly: false, bluf: { text: '', figure: '', note: '' }, text: '', summary: '', maps: [], world: { adds: [], updates: [] } });
+  releaseEarly: false, released: false, bluf: { text: '', figure: '', note: '' }, text: '', summary: '', maps: [], world: { adds: [], updates: [] } });
 function intelOpen(r, isNew) {
   const c = Object.assign(INTEL_BLANK(), clone(r || {}));
   c.bluf = Object.assign({ text: '', figure: '', note: '' }, c.bluf || {}); c.maps = (c.maps || []).map(m => Object.assign({ title: '', caption: '', bounds: [120, 30, 160, 60], show: {}, features: [] }, m));
@@ -19473,7 +19520,7 @@ DRAWERS_REG('intel-edit', function () {
       <label class="field wide">Caveat on the banner<input type="text" id="ie-cav" data-bind="${P}/caveat" data-norender value="${esc(r.caveat || '')}" placeholder="e.g. NOT RELEASABLE TO SOVIET ALASKAN COMMAND"></label>
       ${intelCat(r) === 'news' ? `<label class="field">Kicker (news)<input type="text" id="ie-kick" data-bind="${P}/kicker" data-norender value="${esc(r.kicker || '')}" placeholder="e.g. The Compact"></label>
       <label class="field">Byline (news)<input type="text" id="ie-by" data-bind="${P}/byline" data-norender value="${esc(r.byline || '')}" placeholder="e.g. From the UNWS Yokohama bureau"></label>` : ''}</div>
-    <label class="small"><input type="checkbox" data-bind="${P}/releaseEarly" ${r.releaseEarly ? 'checked' : ''}> Release to cleared players before its in-world date</label>
+    <label class="small"><input type="checkbox" data-bind="${P}/released" ${r.released ? 'checked' : ''}> Released to all players (every player can read it, whatever its classification or date; the marking stays)</label>
     <h3 style="margin-top:14px">Bottom line</h3><div class="form-grid">
       <label class="field">Headline figure<input type="text" id="ie-bf" data-bind="${P}/bluf/figure" data-norender value="${esc(r.bluf.figure || '')}" placeholder="≈60%"></label>
       <label class="field wide">Under the figure<input type="text" id="ie-bn" data-bind="${P}/bluf/note" data-norender value="${esc(r.bluf.note || '')}" placeholder="assessed losses vs 30% declared"></label></div>
@@ -19515,7 +19562,8 @@ DRAWERS_REG('intel-edit', function () {
 function intelClean(c) {
   const out = clone(c);
   ['title', 'sub', 'docType', 'ref', 'dtg', 'period', 'originator', 'distribution', 'caveat', 'text', 'summary', 'kicker', 'byline'].forEach(k => { out[k] = String(out[k] || '').trim(); if (!out[k] && k !== 'title' && k !== 'text') delete out[k]; });
-  out.clearance = Number(out.clearance) || 0; out.releaseEarly = !!out.releaseEarly;
+  out.clearance = Number(out.clearance) || 0; out.releaseEarly = !!out.releaseEarly; out.released = !!out.released;
+  if (out.released && !out.releasedAt) { out.releasedAt = nowIso(); out.releasedOn = campaignDate(); } if (!out.released) { delete out.releasedAt; delete out.releasedOn; }
   out.bluf = { text: String((out.bluf || {}).text || '').trim(), figure: String((out.bluf || {}).figure || '').trim(), note: String((out.bluf || {}).note || '').trim() };
   if (!out.bluf.text) delete out.bluf;
   out.maps = (out.maps || []).map(m => Object.assign({}, m, { features: (m.features || []).filter(f => (f.points || []).length).map(f => { const g = Object.assign({}, f); ['label', 'sub', 'legend'].forEach(k => { if (!g[k]) delete g[k]; }); return g; }) }));
