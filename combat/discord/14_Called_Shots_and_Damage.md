@@ -16,11 +16,12 @@ Say where you're aiming in your post. A called shot is harder to land, but hits 
 • **Staggered:** everyone **+15** to evade it
 
 **Your own frame**
-Where the BETA hit you matters:
-• **Head** takes ×1.25 damage. Damaged: **−10** to hit. Lost: **−25** to hit, and easier to hit
-• **Arms:** damaged **−5**, lost **−10** to hit, and the weapon in that hand is gone
-• **Legs:** **+5** for the BETA to hit you per damaged leg, **+15** per lost leg
-• **Jump units** take ×1.2 damage. Damaged **+5**, out **+10**
-• **Torso** takes ×0.85 damage. At 50% or less, **−5** both ways. At 0%, the machine is lost
+Each part takes its own share of a hit (head ×1.25, jump units ×1.2, torso ×0.85). At 50% a part is **damaged**; at 0% it's **lost**, and your frame's stats drop:
+• **Head:** accuracy −20 / −40, handling −5 / −15
+• **Each arm:** accuracy −10 / −20, firepower −5 / −15, handling −5 / −10. A lost arm takes the weapon in that hand with it
+• **Each leg:** mobility −15 / −40, handling −5 / −20
+• **Jump units:** mobility −10 / −30, handling −5 / −10. Lost: **no jumping**
+• **Torso:** at 50%, defence −15, durability −20, accuracy −5. At 0% the machine is lost
+Lower stats mean harder to hit with, easier to be hit, more damage taken, worse ejection odds and less ground covered.
 
 -# The GM can also have the BETA aim at one part of your frame. A Grappler going for your arms costs it nothing; aiming anywhere else is harder.

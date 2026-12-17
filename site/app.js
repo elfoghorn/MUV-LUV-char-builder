@@ -275,28 +275,48 @@
   function pc(u, c) { var v = u && u.components ? u.components[c] : null; return v == null ? 100 : Number(v); }
   /* a hand goes with its arm: lose the arm and the weapon in that hand is out of action */
   function armGone(u, hp) { return (hp === 'R_HAND' && pc(u, 'S_ARM_R') <= 0) || (hp === 'L_HAND' && pc(u, 'S_ARM_L') <= 0); }
-  function partHitMods(u, melee) {
-    if (!u || u.noMachine || !u.components) return [];
-    var out = [], hd = pc(u, 'S_HEAD'), arm = Math.min(pc(u, 'S_ARM_L'), pc(u, 'S_ARM_R')), to = pc(u, 'S_TORSO');
-    if (hd <= 0) out.push(['Head lost: no sensors', melee ? -10 : -25]); else if (hd <= 50) out.push(['Head damaged: sensors ' + hd + '%', melee ? -5 : -10]);
-    if (arm <= 0) out.push(['Arm lost', -10]); else if (arm <= 50) out.push(['Arm damaged (' + arm + '%)', -5]);
-    if (to > 0 && to <= 50) out.push(['Torso damaged (' + to + '%)', -5]);
+  /* Damage to a part lowers the machine's statistics: damaged at 50% or less, lost at 0%. Combat reads the lowered
+     statistics (to hit, evasion, damage, damage taken, ejection, movement on the map); checks and manoeuvres keep
+     their own wear penalty and read the undamaged ones. */
+  var PART_STATS = [
+    { codes: ['S_HEAD'], label: 'head', damaged: { accuracy: -20, handling: -5 }, lost: { accuracy: -40, handling: -15 } },
+    { codes: ['S_ARM_L'], label: 'left arm', damaged: { accuracy: -10, firepower: -5, handling: -5 }, lost: { accuracy: -20, firepower: -15, handling: -10 } },
+    { codes: ['S_ARM_R'], label: 'right arm', damaged: { accuracy: -10, firepower: -5, handling: -5 }, lost: { accuracy: -20, firepower: -15, handling: -10 } },
+    { codes: ['S_LEG_L'], label: 'left leg', damaged: { mobility: -15, handling: -5 }, lost: { mobility: -40, handling: -20 } },
+    { codes: ['S_LEG_R'], label: 'right leg', damaged: { mobility: -15, handling: -5 }, lost: { mobility: -40, handling: -20 } },
+    { jump: true, label: 'jump units', damaged: { mobility: -10, handling: -5 }, lost: { mobility: -30, handling: -10 } },
+    { codes: ['S_TORSO'], label: 'torso', damaged: { defence: -15, durability: -20, accuracy: -5 }, lost: null }
+  ];
+  function damageStatList(u) {
+    var out = [];
+    if (!u || u.noMachine || !u.components) return out;
+    PART_STATS.forEach(function (P) {
+      var codes = P.jump ? (u.jumpMounts || []).filter(function (c) { return c !== 'S_LEG_L' && c !== 'S_LEG_R'; }) : P.codes;
+      if (!codes.length) return;
+      var v = Math.round(codes.reduce(function (t, c) { return t + pc(u, c); }, 0) / codes.length);
+      var state = v <= 0 ? 'lost' : v <= 50 ? 'damaged' : null, ch = state && P[state];
+      if (ch) out.push({ part: P.label, state: state, at: v, changes: ch });
+    });
     return out;
   }
-  function partEvadeMods(u) {
-    if (!u || u.noMachine || !u.components) return [];
-    var out = [], legs = ['S_LEG_L', 'S_LEG_R'].map(function (c) { return pc(u, c); }), lv = 0, hd = pc(u, 'S_HEAD'), to = pc(u, 'S_TORSO');
-    legs.forEach(function (v) { lv += v <= 0 ? 15 : v <= 50 ? 5 : 0; });
-    if (lv) out.push(['Legs damaged (left ' + legs[0] + '%, right ' + legs[1] + '%)', lv]);
-    var jm = (u.jumpMounts || []).filter(function (c) { return c !== 'S_LEG_L' && c !== 'S_LEG_R'; });
-    if (jm.length) { var ja = Math.round(jm.reduce(function (t, c) { return t + pc(u, c); }, 0) / jm.length); if (ja <= 0) out.push(['Jump units out', 10]); else if (ja <= 50) out.push(['Jump units damaged (' + ja + '%)', 5]); }
-    if (hd <= 0) out.push(['Head lost: no threat warning', 10]);
-    if (to > 0 && to <= 50) out.push(['Torso damaged (' + to + '%)', 5]);
-    return out;
+  /* idempotent: the undamaged statistics are kept in u.baseStats and the damaged ones worked out from them each time */
+  function applyDamageStats(u) {
+    if (!u || !u.stats) return u;
+    var base = u.baseStats || Object.assign({}, u.stats), list = damageStatList(u), st = Object.assign({}, base);
+    list.forEach(function (d) { Object.keys(d.changes).forEach(function (k) { if (st[k] != null) st[k] = Math.max(1, st[k] + d.changes[k]); }); });
+    u.baseStats = base; u.stats = st; u.dmgStats = list;
+    return u;
+  }
+  var STAT_WORD = { mobility: 'mobility', firepower: 'firepower', defence: 'defence', accuracy: 'accuracy', handling: 'handling', durability: 'durability' };
+  function damageWhy(u, keys) {
+    var list = (u.dmgStats || []).filter(function (d) { return keys.some(function (k) { return d.changes[k]; }); });
+    return list.map(function (d) { return d.part + (d.state === 'lost' ? ' lost' : ' ' + d.at + '%'); }).join(', ');
   }
   function hitChance(u, w, g, range, mods, rules) {
     var t = rules.beta[g.type], melee = w.range === 'melee', parts = [['Base', 50]];
-    parts.push(['TSF accuracy', Math.round((u.stats.accuracy - 50) * 0.5)]);
+    var accB = u.baseStats ? u.baseStats.accuracy : u.stats.accuracy, accNow = u.stats.accuracy;
+    parts.push(['TSF accuracy', Math.round((accB - 50) * 0.5)]);
+    if (accNow !== accB) parts.push(['Machine damage: accuracy ' + accB + ' → ' + accNow + ' (' + damageWhy(u, ['accuracy']) + ')', Math.round((accNow - 50) * 0.5) - Math.round((accB - 50) * 0.5)]);
     parts.push([melee ? 'Pilot close combat' : 'Pilot marksmanship', Math.round(((melee ? u.pilot.close_combat : u.pilot.marksmanship) - 50) * 0.4)]);
     parts.push(['Weapon', w.accuracy || 0]);
     var rd = melee ? null : w.round;
@@ -312,7 +332,6 @@
     if (melee && sp.meleeHit) parts.push(['Specialisation', sp.meleeHit]);
     if (!melee && sp.rangeHit && sp.rangeHit[w.range]) parts.push(['Specialisation', sp.rangeHit[w.range]]);
     if (sp.allHit) parts.push(['Specialisation', sp.allHit]);
-    partHitMods(u, melee).forEach(function (p) { parts.push(p); });
     ((u.tactics && u.tactics.hit) || []).forEach(function (p) { if (p[1]) parts.push([p[0], p[1]]); });
     if (t.evade) { var ev = rd && rd.evadeMult != null ? Math.round(t.evade * rd.evadeMult) : t.evade; parts.push([ev !== t.evade ? 'Target evasion (guided)' : 'Target evasion', -ev]); }
     var total = parts.reduce(function (s, p) { return s + p[1]; }, 0);
@@ -358,7 +377,9 @@
     rules = rules || DEFAULTS;
     var t = rules.beta[type], sp = u.spec || {}, close = ri(range) <= 1, parts = [['BETA accuracy', t.acc]];
     if (t.laser && mods.laser) parts.push(['Laser conditions', mods.laser]);
-    parts.push(['Machine evasion', -Math.round(((u.stats.mobility + u.stats.handling) / 2 - 50) * 0.4)]);
+    var sb = u.baseStats || u.stats, evB = -Math.round(((sb.mobility + sb.handling) / 2 - 50) * 0.4), evNow = -Math.round(((u.stats.mobility + u.stats.handling) / 2 - 50) * 0.4);
+    parts.push(['Machine evasion', evB]);
+    if (evNow !== evB) parts.push(['Machine damage: mobility ' + sb.mobility + ' → ' + u.stats.mobility + ', handling ' + sb.handling + ' → ' + u.stats.handling + ' (' + damageWhy(u, ['mobility', 'handling']) + ')', evNow - evB]);
     parts.push(['Pilot mobility', -Math.round((u.pilot.mobility - 50) * 0.3)]);
     if (u.evading) parts.push(['Evading', -20]);
     if (mods.evade) parts.push(['Conditions', -mods.evade]);
@@ -366,7 +387,6 @@
     if (close && sp.closeEvade) parts.push(['Specialisation (close)', -sp.closeEvade]);
     ((u.tactics && u.tactics.evade) || []).forEach(function (p) { if (p[1]) parts.push([p[0], -p[1]]); });
     if (u.covered) parts.push(['Covered', -10]);
-    partEvadeMods(u).forEach(function (p) { parts.push(p); });
     if ((u.weapons || []).some(function (w) { return w.round && w.round.tracer && (w.ammo == null || w.ammo > 0); })) parts.push(['Tracer rounds loaded', 5]);
     var total = parts.reduce(function (s, p) { return s + p[1]; }, 0);
     return { chance: clamp(total, 5, 95), parts: parts, canFire: !(t.laser && (mods.noLaser || mods.decoy)), decoyed: !!(t.laser && mods.decoy && !mods.noLaser), inReach: ri(range) <= ri(t.reach) };
@@ -429,6 +449,7 @@
   function resolveRound(input, rules) {
     rules = rules || DEFAULTS;
     var s = JSON.parse(JSON.stringify(input)), r = rng((s.seed >>> 0) * 1009 + s.round * 7919), log = [], mods = conditionMods(rules, s.conditions);
+    (s.friendly || []).forEach(applyDamageStats);
     var d100 = function () { return Math.floor(r() * 100) + 1; };
     var alive = function () { return s.enemy.filter(function (g) { return g.count > 0; }); };
     s.round += 1;
@@ -498,7 +519,7 @@
   }
 
   var api = { RANGES: RANGES, DEFAULTS: DEFAULTS, rng: rng, rangeMod: rangeMod, conditionMods: conditionMods, hitChance: hitChance, resolveRound: resolveRound,
-              damagePerHit: damagePerHit, damageAt: damageAt, partTake: partTake, armGone: armGone, partHitMods: partHitMods, partEvadeMods: partEvadeMods, betaChance: betaChance, betaDamage: betaDamage, ejectionChance: ejectionChance, applyToGroup: applyToGroup,
+              damagePerHit: damagePerHit, damageAt: damageAt, partTake: partTake, armGone: armGone, applyDamageStats: applyDamageStats, damageStatList: damageStatList, PART_STATS: PART_STATS, betaChance: betaChance, betaDamage: betaDamage, ejectionChance: ejectionChance, applyToGroup: applyToGroup,
               blastPerHit: blastPerHit, applyHits: applyHits, roundEffect: roundEffect, expireEffects: expireEffects,
               pickComponent: function (u, type, rules, random) { return pickComponent(random || Math.random, u, (rules || DEFAULTS).beta[type]); } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.CombatEngine = api;
@@ -6199,7 +6220,7 @@ const ACTION_TYPES = [['attack', 'Attack'], ['evade', 'Evade'], ['support', 'Sup
 const d100 = () => Math.floor(Math.random() * 100) + 1;
 const isRp = e => e && e.mode === 'rp';
 const engPosts = id => list('rpposts').filter(p => p.engagementId === id);
-const unitOf = (e, tsfId) => e.state.friendly.find(u => u.tsfId === tsfId);
+const unitOf = (e, tsfId) => { const u = e.state.friendly.find(x => x.tsfId === tsfId); if (u) CombatEngine.applyDamageStats(u); return u; };
 const usableWeapons = (u, range) => u.weapons.filter(w => (w.range === 'melee' ? CombatEngine.RANGES.indexOf(range) <= 1 : w.ammo == null || w.ammo > 0) && !(w.hp && (u.components[w.hp] === 0 || CombatEngine.armGone(u, w.hp))));
 function myEngagementUnits(e) { return S.pilotId ? e.state.friendly.filter(u => (get('tsfs', u.tsfId) || {}).ownerPilotId === S.pilotId) : []; }
 function canSeeEngagement(e) { return S.isGm || myEngagementUnits(e).length > 0; }
@@ -13867,7 +13888,7 @@ function conSituation(doc, ground) {
 /* the pilot's attribute, averaged with the matching TSF statistic */
 function conBase(u, code) {
   const [, label, pk, sk, ck, factor] = CON_CHECKS.find(x => x[0] === code) || CON_CHECKS[0];
-  const pv = k => (u.pilot[k] != null ? u.pilot[k] : 50), sv = sk ? u.stats[sk] : null;
+  const pv = k => (u.pilot[k] != null ? u.pilot[k] : 50), sv = sk ? (u.baseStats || u.stats)[sk] : null;
   if (Array.isArray(pk)) {
     const vals = pk.map(pv).concat(sv == null ? [] : [sv]), base = Math.round(vals.reduce((t, x) => t + x, 0) / vals.length);
     return { label, ck, factor, part: [`Pilot ${pk.map(k => `${conAttrName(k)} ${pv(k)}`).join(', ')}${sv == null ? '' : ` and TSF ${sk} ${sv}`}, averaged`, base] };
@@ -14380,7 +14401,7 @@ function conPage(doc) {
         return `<tr class="${e.on ? '' : 'off'} ${e.status === 'down' ? 'down' : ''}"><td><input type="checkbox" id="cr-on-${i}" data-act="con-on" data-i="${i}" ${e.on ? 'checked' : ''} aria-label="${esc(p.callsign || p.fullName)} rolls"></td>
           <td><span class="con-who">${avatarHtml(p, 28)}<span><b>${esc(p.callsign || p.fullName)}</b><br><span class="small muted">${esc(p.fullName)}</span></span></span></td>
           <td>${ms.length ? `<label><span class="sr-only">Machine for ${esc(p.callsign || p.fullName)}</span><select id="cr-t-${i}" data-change="con-tsf" data-i="${i}">${ms.map(t => `<option value="${t.id}" ${e.tsfId === t.id ? 'selected' : ''}>${esc(tsfLabel(t) + ' · ' + t.serial)}</option>`).join('')}<option value="" ${!e.tsfId ? 'selected' : ''}>On foot (no machine)</option></select></label>` : '<span class="small muted">No machine</span>'}</td>
-          <td>${e.status === 'down' ? `<span class="chip bad">${e.pilotOutcome === 'kia' ? 'KIA' : 'EJECTED'}</span>` : cond ? `<span class="small ${cond.worst.v < 40 ? 'bad-text' : cond.worst.v < 70 ? 'warn-text' : ''}">${cond.worst.v === 100 ? 'Undamaged' : `${esc(cond.worst.c.label)} ${cond.worst.v}%`}</span>` : '–'}${(() => { const nL = e.status === 'down' ? 0 : conLauncherCount(e); if (!nL) return '';
+          <td>${e.status === 'down' ? `<span class="chip bad">${e.pilotOutcome === 'kia' ? 'KIA' : 'EJECTED'}</span>` : cond ? `<span class="small ${cond.worst.v < 40 ? 'bad-text' : cond.worst.v < 70 ? 'warn-text' : ''}">${cond.worst.v === 100 ? 'Undamaged' : `${esc(cond.worst.c.label)} ${cond.worst.v}%`}</span>${conDmgStatHtml(e)}` : '–'}${(() => { const nL = e.status === 'down' ? 0 : conLauncherCount(e); if (!nL) return '';
             const pu = e.purged ? conUnit(e) : null;
             return `<br><button class="btn ghost con-purge ${e.purged ? 'on' : ''}" data-act="con-purge" data-i="${i}" title="${e.purged ? `Missiles jettisoned: ${esc(conPurgeText(pu))}. Click to reload them.` : `Jettison ${nL === 1 ? 'the missile launcher' : `all ${nL} missile launchers`}: the weight comes off, the missiles are gone`}">${e.purged ? 'Missiles purged' : `Purge missiles (${nL})`}</button>`; })()}</td>
           ${mvR ? '' : `<td>${conMention(p) ? '<span class="small ok-text">Can ping</span>' : `<span class="small muted" title="Add their Discord user ID in Personnel Administration to ping them">${p.discord ? '@' + esc(String(p.discord).replace(/^@/, '')) : 'No ID'}</span>`}</td>`}
@@ -16419,7 +16440,7 @@ function tmCalc(doc, e, order) {
   }
   if (kind === 'wild') {
     const w = order.wild; if (!w || !w.name) return { na: 'Wild card not built yet' };
-    const attrs = (w.attrs || []).filter(Boolean), pv = k => (u.pilot[k] != null ? u.pilot[k] : 50), sv = w.stat ? u.stats[w.stat] : null;
+    const attrs = (w.attrs || []).filter(Boolean), pv = k => (u.pilot[k] != null ? u.pilot[k] : 50), sv = w.stat ? (u.baseStats || u.stats)[w.stat] : null;
     const vals = attrs.map(pv).concat(sv == null ? [] : [sv]), base = vals.length ? Math.round(vals.reduce((t, x) => t + x, 0) / vals.length) : 50;
     const parts = [[`Pilot ${attrs.map(k => `${conAttrName(k)} ${pv(k)}`).join(', ')}${sv == null ? '' : ` and TSF ${w.stat} ${sv}`}${vals.length > 1 ? ', averaged' : ''}`, base]];
     if (w.diff) parts.push([conDiffName(Number(w.diff)), Number(w.diff)]);
@@ -17017,7 +17038,8 @@ function tmCellClick(doc, c, hit) {
 /* token edits from the side panel */
 const tmTokRun = (id, fn, msg) => conRun(doc => { const t = doc.map && tmTok(doc.map, id); if (!t) return false; return fn(t, doc); }, msg);
 ACTIONS['tm-turn'] = d => tmTokRun(d.id, t => { t.face = (((t.face || 0) + Number(d.by)) % 360 + 360) % 360; });
-ACTIONS['tm-alt'] = d => tmTokRun(d.id, (t, doc) => { if (TacMap.tile(doc.map, t.x, t.y).tunnel && t.alt !== 'air') { toast('No jumping in the tunnel: the ceiling is 30 m.', true); return false; } t.alt = t.alt === 'air' ? 'ground' : 'air'; });
+ACTIONS['tm-alt'] = d => tmTokRun(d.id, (t, doc) => { if (TacMap.tile(doc.map, t.x, t.y).tunnel && t.alt !== 'air') { toast('No jumping in the tunnel: the ceiling is 30 m.', true); return false; }
+  if (t.alt !== 'air' && t.side === 'f') { const e = doc.roster.find(x => x.pid === t.pid); let u = null; try { u = e && conUnit(e); } catch (err) { u = null; } if (u && (u.dmgStats || []).some(x => x.part === 'jump units' && x.state === 'lost')) { toast('Jump units out of action: this frame can’t jump.', true); return false; } } t.alt = t.alt === 'air' ? 'ground' : 'air'; });
 ACTIONS['tm-free'] = d => tmTokRun(d.id, t => { delete t.pinnedBy; t.latched = 0; }, 'Freed.');
 ACTIONS['tm-flag'] = d => tmTokRun(d.id, t => { t[d.k] = !t[d.k]; if (!t[d.k]) delete t[d.k]; });
 ACTIONS['tm-del'] = d => tmTokRun(d.id, (t, doc) => { doc.map.tokens = doc.map.tokens.filter(x => x.id !== t.id); (doc.map.tokens || []).forEach(x => { if (x.pinnedBy === t.id) delete x.pinnedBy; }); tmUi().sel = null; });
@@ -17188,7 +17210,7 @@ function tmPanelHtml(doc) {
   if (t.side === 'f') {
     const e = doc.roster.find(x => x.pid === t.pid), cond = e && conCondition(e); let u = null; try { u = e && conUnit(e); } catch (err) { u = null; }
     return `<h3 style="margin:0">${esc(e ? conName(e) : 'Eishi')}</h3><p class="small muted" style="margin:2px 0 8px">${esc(e ? conMachine(e) : '')} · ${TacMap.cellName(t)}</p>
-      <p class="small" style="margin:0 0 6px">${t.alt === 'air' ? '<b>Jumping</b>: out of reach of ground BETA, exposed to lasers' : '<b>On the ground</b>'} · moves about ${TacMap.allowance(u, t.alt, map)} m a turn${cond ? ` · ${cond.worst.v === 100 ? 'undamaged' : `${esc(cond.worst.c.label)} ${cond.worst.v}%`}` : ''}</p>
+      <p class="small" style="margin:0 0 6px">${t.alt === 'air' ? '<b>Jumping</b>: out of reach of ground BETA, exposed to lasers' : '<b>On the ground</b>'} · moves about ${TacMap.allowance(u, t.alt, map)} m a turn${cond ? ` · ${cond.worst.v === 100 ? 'undamaged' : `${esc(cond.worst.c.label)} ${cond.worst.v}%`}` : ''}</p>${e ? conDmgStatHtml(e, true) : ''}
       ${t.pinnedBy && tmTok(map, t.pinnedBy) ? '<p class="small bad-text" style="margin:0 0 6px"><b>Pinned</b> by a Grappler: −20 to everything until they break free.</p>' : ''}
       ${t.latched ? `<p class="small warn-text" style="margin:0 0 6px"><b>${plural(t.latched, 'Tank class')}</b> latched on: −${5 * t.latched}, and they bite every BETA phase.</p>` : ''}
       ${gm ? `<label class="field">Assigned to<select id="tm-as-${esc(t.pid)}" data-change="tm-assign" data-pid="${esc(t.pid)}"><option value="">No group</option>${map.tokens.filter(b => b.side === 'b' && b.count > 0).map(b => `<option value="${esc(b.id)}" ${(b.engaged || []).indexOf(t.pid) !== -1 ? 'selected' : ''}>${esc(`${tmBetaLabel(b, R)} · ${TacMap.cellName(b)} · ${tmM(map, t, b)} m`)}</option>`).join('')}</select></label>
@@ -17807,7 +17829,7 @@ const PAGE_HELP = {
       ['Tactical map', 'Tactical map', '<p>Lay out the field, place eishi and BETA, give orders and run turns. The map keeps its own orders and combat options.</p><p><b>Big battlefields:</b> pick a <b>Battlefield</b> size (up to 200 × 120 squares, squares up to 500 m) or one of the large random maps. Big maps open showing the whole field; the zoom buttons take you in close, and <b>Pace</b> sets how far everyone moves a turn. On squares wider than 75 m, frames in the next square are in blade reach.</p><p><b>Called shots:</b> an attack order has an <b>Aim</b> under the weapon. A crippled group shows it on the map and in its panel for its next BETA phase.</p>'],
       ['Situation', 'Situation', '<p>Terrain, weather, visibility, range and the enemy type. These change everyone’s numbers, both ways.</p>'],
       ['Roll', 'Roll', '<p>Pick what everyone rolls: a check, a manoeuvre, an attack, a BETA attack, initiative or plain dice. <b>Copy roll call</b> gives players the number each needs; <b>Roll</b> uses their own dice first and rolls the rest. Volleys use the average of the dice.</p>'],
-      ['Eishi', 'Eishi (the roster)', '<p>Who’s rolling. Each eishi has a modifier, an <b>Attack</b> and a <b>Move</b> (paid for from their action points), and boxes for their own rolls and an RP bonus. <b>Actions</b> opens the library to change the numbers and costs.</p><p><b>Aim</b> (on the Attack tab) calls a shot on one part of the BETA: harder to hit, more damage, and some parts cripple it for its next attack (legs, eyes, forelimbs, head). On the BETA attack tab, <b>BETA aim at</b> sends the hits to one part of every frame.</p><p><b>Damaged frames</b> fight worse: a damaged or lost head, arm or torso costs to hit; damaged legs, jump units, head or torso make the eishi easier to hit. It all shows in the Why.</p><p><b>Simulated eishi</b> are NPC friendlies with a stock frame: make one (or a flight of four) from the library, and the console rolls their dice. They never appear in personnel lists and never earn XP.</p><p><b>Support staff</b> (Command Post Controllers, crew chiefs, signals, medics and the rest) pick a support action instead: direct the flight, target intelligence, field repair or medical watch. They roll first, and what they give shows as <b>Support</b> in each eishi’s Why.</p>'],
+      ['Eishi', 'Eishi (the roster)', '<p>Who’s rolling. Each eishi has a modifier, an <b>Attack</b> and a <b>Move</b> (paid for from their action points), and boxes for their own rolls and an RP bonus. <b>Actions</b> opens the library to change the numbers and costs.</p><p><b>Aim</b> (on the Attack tab) calls a shot on one part of the BETA: harder to hit, more damage, and some parts cripple it for its next attack (legs, eyes, forelimbs, head). On the BETA attack tab, <b>BETA aim at</b> sends the hits to one part of every frame.</p><p><b>Damaged frames</b> lose statistics: a part at 50% or less is damaged, at 0% it’s lost. A head costs accuracy, an arm accuracy, firepower and handling, a leg or the jump units mobility and handling, the torso defence, durability and accuracy. The lowered numbers show under Condition and in every Why, and they change hitting, evading, damage taken, ejection and how far the frame moves on the map. With the jump units out, a frame can’t jump. Checks and manoeuvres keep their own wear penalty instead.</p><p><b>Simulated eishi</b> are NPC friendlies with a stock frame: make one (or a flight of four) from the library, and the console rolls their dice. They never appear in personnel lists and never earn XP.</p><p><b>Support staff</b> (Command Post Controllers, crew chiefs, signals, medics and the rest) pick a support action instead: direct the flight, target intelligence, field repair or medical watch. They roll first, and what they give shows as <b>Support</b> in each eishi’s Why.</p>'],
       ['Support assets', 'Support assets', '<p>Artillery, rockets, ships, missiles, tanks, infantry and gunships. Add one from the library or make a new one, then give it a mission: a <b>fire mission</b> rolls with attacks, <b>suppress</b> rolls with BETA attacks (everyone +10 to evade), and an <b>anti-laser barrage</b> lays a heavy-metal cloud for the next 2 rounds (3 on an excellent roll).</p><p>Laser class shoot shells and missiles down (−40 and −50) unless the cloud is up; under the cloud, lasers are −30 against everyone. Firing at blade or close range is danger close (−15). Each mission uses one of the asset’s missions; <b>Restock</b> fills it back up.</p>'],
       ['Rounds', 'Rounds', '<p>Every roll so far, newest first, with each result’s <b>Why</b>. Copy the text or download the image to post on Discord.</p>']] }
 };
@@ -18545,6 +18567,20 @@ conPage = function (doc) {
 };
 
 ;
+/* ---------------------------------------------------------------- machine damage lowers the frame's statistics */
+const _conUnitStats = conUnit;
+conUnit = function () { const u = _conUnitStats.apply(this, arguments); return u && !u.noMachine ? CombatEngine.applyDamageStats(u) : u; };
+const DMG_STAT_NAME = { mobility: 'Mobility', firepower: 'Firepower', defence: 'Defence', accuracy: 'Accuracy', handling: 'Handling', durability: 'Durability' };
+function conDmgStatHtml(e, block) {
+  if (!e || e.status === 'down' || !e.tsfId) return '';
+  let u = null; try { u = conUnit(e); } catch (err) { return ''; }
+  const list = (u && u.dmgStats) || []; if (!list.length) return '';
+  const keys = Object.keys(DMG_STAT_NAME).filter(k => u.stats[k] !== u.baseStats[k]);
+  const stats = keys.map(k => `${DMG_STAT_NAME[k]} ${u.baseStats[k]} → ${u.stats[k]}`).join(', '), why = list.map(d => `${d.part} ${d.state === 'lost' ? 'lost' : d.at + '%'}`).join(', ');
+  const noJump = list.some(d => d.part === 'jump units' && d.state === 'lost');
+  return block ? `<p class="small warn-text" style="margin:0 0 6px"><b>Machine damage</b> (${esc(why)}): ${esc(stats)}.${noJump ? ' <b>Can’t jump.</b>' : ''}</p>`
+    : `<br><span class="small warn-text con-dmgstat" title="${esc(`Machine damage (${why}): ${stats}`)}">${esc(stats)}${noJump ? ' · can’t jump' : ''}</span>`;
+}
 /* ---------------------------------------------------------------- tactical map: zoom on big battlefields */
 /* pace: how far everyone moves in a turn (BETA, charges and eishi together), as a multiple of the 50 m standard */
 function tmPaceHtml(map, gm) {
