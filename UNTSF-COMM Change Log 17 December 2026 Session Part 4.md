@@ -22,15 +22,20 @@ The build number goes from `b85f1a4d63` (Part 3) to `c9a1e5d207`. There is **one
 | 8 | **World map changes.** **Apply to world map** (Administrator) adds the report's zones (stable ids `zone-intel-<report>-<key>`) and sets the listed fields. It keeps the old values, so **Undo** puts the map back. Changes that match the map already are skipped | `site/app.js` |
 | 9 | **Elsewhere.** The menu has Intelligence after Global Situation, for players too, with a new screen switch on Access Control. On Global Situation, report titles open the report and an **All intelligence** button opens the page. Page help covers both pages. A player who signs in from a link lands on the report | `site/app.js` |
 | 10 | **Migration 20:** writing `sitreps` now needs Command Authority or a role that can use an Operations page. It used to be any member | `supabase/migrations/20261217000020_intelligence.sql` |
-| 11 | **Fonts:** IBM Plex Serif and IBM Plex Sans Condensed, for the report document | `site/index.html` |
+| 11 | **Fonts:** IBM Plex Serif and IBM Plex Sans Condensed for the report document; Barlow, Barlow Condensed and Source Serif 4 for news | `site/index.html` |
 | 12 | **Data:** `intelligence/situation-reports-all-import.json` holds the 19 reports, if not loaded yet. `intelligence/intelligence-reports-import.json` adds their types, references and originators, maps for the J4 report, both theatre reports and the 14 March duty log, and the H19 J2 assessment in full, with two maps and its world map changes. `intelligence/Situation Reports.md` is the master copy | `intelligence/` |
-| 13 | SETUP.md: the `DISCORD_WEBHOOK_INTELLIGENCE` webhook, and what the database enforces | `SETUP.md` |
+| 13 | **Page layout like Global Situation.** The top of the page is a theatre picture (Far East, Europe and Africa, or World) with numbered pins for the latest reports and a key. Below, intelligence reports run down the left and a **News stream** down the right. Command Authority can **Post news** from the page, and share it on Discord | `site/app.js`, `site/index.html` |
+| 14 | **J2 document blocks** match the original H19 assessment: numbered sections, KJ- and R- lists, a comparison bar, cards, status grids, notices, checklists and a signature block, written as `::: compare`, `::: cards` and so on in the text | `site/app.js`, `site/index.html` |
+| 15 | **Map detail:** grid references, numbered callouts, towns, exact label positions, hive size and labels, and a box on one map showing where the next map sits. The H19 sector map (Fig. 1B) is now redrawn to match the original, on the right geography | `site/app.js`, `intelligence/` |
+| 16 | **News reports** open as a UN World Service front page, in the style of the Far East edition: masthead, edition number, release stamp, kicker, headline, standfirst, byline, datelines and desk columns. Lantern and other bulletins use the same layout with their own masthead. News posts to Discord go to a news channel if one is set up | `site/app.js`, `site/index.html` |
+| 17 | **World map symbols** match the reports: hives are red diamonds with a dot, bases are blue rectangles, patrols are triangles, and fronts at threat 70 or more are drawn red. The legend and layer switches show the same symbols, on the Campaign Map, Global Situation and everywhere else the world map appears | `site/app.js`, `site/index.html` |
+| 18 | SETUP.md: the `DISCORD_WEBHOOK_INTELLIGENCE` webhook, and what the database enforces | `SETUP.md` |
 
 ## To deploy
 
 1. Unzip over the repo (keep your own `site/config.js`), commit and push. GitHub runs migration 20.
 2. In Cloudflare, add `DISCORD_WEBHOOK_INTELLIGENCE` with the webhook for your intelligence channel.
-3. In System Administration → Restore from backup, keeping "Update only the fields in this file", load `situation-reports-all-import.json` (skip it if it's already loaded), then `intelligence-reports-import.json`.
+3. In System Administration → Restore from backup, keeping "Update only the fields in this file", load `intelligence-all-reports-import.json`. It holds everything in one file. (If you already loaded the earlier files, loading this one on top is safe: it only updates the fields it holds.)
 4. To release the H19 assessment, open it, **Edit report**, and set Classification to Secret. Don't load the old HOLD file: it would put back the shorter text.
 
 ## Tested
@@ -46,6 +51,7 @@ In a browser, against a stand-in database and Discord relay:
 - Copy text and report image download.
 - Apply and undo world map changes.
 - Report links on Global Situation, and page help.
+- The new page layout, news stream and Post news, the UNWS front pages, the H19 sector map, and the restyled symbols on the Campaign Map.
 - Every page for both roles, and a 390 px phone width.
 
 There were no page errors.

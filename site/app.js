@@ -3100,7 +3100,7 @@ function mapLayers(k, withGrid) {
       ? `<path class="beta-zone" fill="url(#${id})" fill-rule="evenodd" d="${f.rings.map(ringPath).join('')}" vector-effect="non-scaling-stroke"><title>${esc(f.name)}</title></path>`
       : `<polygon class="beta-zone" fill="url(#${id})" points="${f.points.map(p => proj(p[0], p[1]).join(',')).join(' ')}" vector-effect="non-scaling-stroke"><title>${esc(f.name)}</title></polygon>`).join('')
     + fronts.filter(f => f.kind === 'line').map(f => { const pts = f.points.map(p => proj(p[0], p[1]).join(',')).join(' ');
-      return `<polyline class="front-halo" points="${pts}" vector-effect="non-scaling-stroke"/><polyline class="front" points="${pts}" vector-effect="non-scaling-stroke"><title>${esc(f.name)}</title></polyline>`; }).join('');
+      return `<polyline class="front-halo" points="${pts}" vector-effect="non-scaling-stroke"/><polyline class="front${Number(f.threat) >= 70 ? ' hot' : ''}" points="${pts}" vector-effect="non-scaling-stroke"><title>${esc(f.name)}</title></polyline>`; }).join('');
   return `<defs><pattern id="${id}" width="${h}" height="${h}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="${h}" height="${h}" class="hatch-bg"/><line x1="0" y1="0" x2="0" y2="${h}" class="hatch" stroke-width="${h * .32}"/></pattern></defs>
     <rect class="sea" x="-1000" y="-500" width="3000" height="1500"/>${withGrid ? `<g class="grat">${grat}</g>` : ''}
     ${k < 0.32 && typeof WORLD_LAND_DETAIL !== 'undefined' ? `<path class="land" d="${WORLD_LAND_DETAIL}"/><path class="borders" d="${WORLD_BORDERS_DETAIL}" vector-effect="non-scaling-stroke"/>`
@@ -3172,7 +3172,7 @@ function mapHtml(mode) {
     const active = (missionsInZone(z.id)).filter(x => x.status === 'briefed' || x.status === 'active').length;
     const showArea = z.type === 'hive' || z.type === 'front' || zoom >= 3 || m.sel === z.id;
     const pin = z.type === 'hive' ? `M${cx} ${cy - s * 1.3}L${cx + s * 1.3} ${cy}L${cx} ${cy + s * 1.3}L${cx - s * 1.3} ${cy}Z`
-      : z.type === 'base' ? `M${cx - s} ${cy - s}h${2 * s}v${2 * s}h${-2 * s}Z`
+      : z.type === 'base' ? `M${cx - s * 1.3} ${cy - s * .9}h${2.6 * s}v${1.8 * s}h${-2.6 * s}Z`
       : z.type === 'patrol' ? `M${cx} ${cy - s * 1.2}L${cx + s * 1.1} ${cy + s * .8}L${cx - s * 1.1} ${cy + s * .8}Z`
       : z.type === 'fleet' ? `M${cx - s * 1.7} ${cy - s * .2}L${cx + s * 1.7} ${cy - s * .2}L${cx + s * 1.15} ${cy + s * .8}L${cx - s * 1.15} ${cy + s * .8}Z M${cx - s * .55} ${cy - s * .2}V${cy - s * 1.05}H${cx + s * .55}V${cy - s * .2}Z`
       : `M${cx - s} ${cy}a${s} ${s} 0 1 0 ${2 * s} 0a${s} ${s} 0 1 0 ${-2 * s} 0`;
@@ -3183,7 +3183,7 @@ function mapHtml(mode) {
       <title>${esc(z.name)} · ${fl ? `strength ${flStr} · ${esc(FLEET_READY[fl.readiness || 'ready'] || '')}` : esc(THREAT_NAMES[z.threat]) + ' threat'}</title>
       ${showArea ? `<ellipse class="area" cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" vector-effect="non-scaling-stroke"/>` : ''}
       ${isSel ? `<ellipse class="ring" cx="${cx}" cy="${cy}" rx="${rx + 4 * k}" ry="${ry + 4 * k}" vector-effect="non-scaling-stroke"/>` : ''}
-      <path class="pin" d="${pin}" vector-effect="non-scaling-stroke"/>
+      <path class="pin" d="${pin}" vector-effect="non-scaling-stroke"/>${z.type === 'hive' ? `<circle class="pin-dot" cx="${cx}" cy="${cy}" r="${s * .3}"/>` : ''}
       ${fl ? `<rect class="fl-bg" x="${cx - s * 1.7}" y="${cy + s * 1.15}" width="${s * 3.4}" height="${s * .55}"/><rect class="fl-str" x="${cx - s * 1.7}" y="${cy + s * 1.15}" width="${s * 3.4 * flStr / 100}" height="${s * .55}"/>` : ''}
       ${active ? `<circle class="badge" cx="${cx + s * 1.4}" cy="${cy - s * 1.4}" r="${s * .9}"/><text class="badge-t" x="${cx + s * 1.4}" y="${cy - s * 1.4 + s * .38}" font-size="${s * 1.1}" text-anchor="middle">${active}</text>` : ''}
       ${lb ? `<text class="lbl" x="${lb.x}" y="${lb.y}" text-anchor="${lb.anchor}" font-size="${fs}" stroke-width="${3 * k}">${esc(z.name)}</text>` : `<text class="lbl peek" x="${cx + s * 1.8}" y="${cy + s * .5}" font-size="${fs}" stroke-width="${3 * k}" aria-hidden="true">${esc(z.name)}</text>`}</g>`;
@@ -3205,8 +3205,8 @@ function mapHtml(mode) {
         <button class="btn primary" data-act="front-finish" ${m.drawing.points.length < (m.drawing.kind === 'line' ? 2 : 3) ? 'disabled' : ''}>Finish</button>
         <button class="btn" data-act="front-undo" ${m.drawing.points.length ? '' : 'disabled'}>Undo point</button><button class="btn ghost" data-act="front-cancel">Cancel</button>` : ''}</div>
     <div class="map-legend"><span><i class="lg t5"></i>Extreme</span><span><i class="lg t4"></i>High</span><span><i class="lg t3"></i>Moderate</span><span><i class="lg t1"></i>Low</span>
-      <span><i class="k-zone"></i>BETA territory</span><span><i class="k-front"></i>Front line</span>
-      ${[['hive', '◆ Hives'], ['front', '● Combat zones'], ['base', '■ Bases'], ['patrol', '▲ Patrols'], ['fleet', '⛴ Fleets']].map(([t, l]) => `<button class="lg-toggle ${hide[t] ? 'off' : ''}" data-act="map-type" data-t="${t}" aria-pressed="${!hide[t]}">${l}</button>`).join('')}
+      <span><i class="k-zone"></i>BETA territory</span><span><i class="k-front"></i>Allied front line</span><span><i class="k-front hot"></i>Front under heavy pressure (threat 70+)</span>
+      ${[['hive', '<i class="mk mk-hive"></i>Hives'], ['front', '<i class="mk mk-zone"></i>Combat zones'], ['base', '<i class="mk mk-base"></i>Bases'], ['patrol', '<i class="mk mk-patrol"></i>Patrols'], ['fleet', '<i class="mk mk-fleet"></i>Fleets']].map(([t, l]) => `<button class="lg-toggle ${hide[t] ? 'off' : ''}" data-act="map-type" data-t="${t}" aria-pressed="${!hide[t]}">${l}</button>`).join('')}
       ${scaleBarHtml(vb, k)}</div></div>`;
 }
 
@@ -18677,6 +18677,36 @@ function intelInline(s) {
   h = h.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
   return h.replace(/\b(High|Moderate|Low) confidence\b/g, (m, l) => `<span class="ib-conf ${l[0].toLowerCase()}">${m}</span>`);
 }
+/* Blocks for the J2 layout: ::: compare (two figures and a bar), ::: cards (outcomes), ::: sign (sign-off). */
+function intelBlock(name, lines) {
+  const rows = lines.map(l => l.trim()).filter(Boolean);
+  if (name === 'compare') {
+    const cells = rows.filter(l => l.indexOf('|') !== -1).map(l => l.split('|').map(x => x.trim())), note = rows.filter(l => l.indexOf('|') === -1);
+    const num = v => { const m = String(v).match(/(\d+(?:\.\d+)?)/); return m ? Number(m[1]) : null; };
+    const bars = cells.map((c, i) => { const v = num(c[1]), rg = String(c[3] || '').match(/(\d+)\s*[–-]\s*(\d+)/); return { label: c[0], v, rg: rg ? [Number(rg[1]), Number(rg[2])] : null, hot: i > 0 }; }).filter(b => b.v != null);
+    const W = 1000, x = v => 20 + v / 100 * (W - 40);
+    const ticks = Array.from({ length: 11 }, (_, i) => `<line x1="${x(i * 10)}" y1="14" x2="${x(i * 10)}" y2="${20 + bars.length * 30}" class="tk"/><text x="${x(i * 10)}" y="10" text-anchor="middle">${i * 10}%</text>`).join('');
+    const svg = bars.length ? `<div class="ib-bar"><svg viewBox="0 0 ${W} ${34 + bars.length * 30}" role="img" aria-label="${esc(bars.map(b => b.label + ' ' + b.v + '%').join(', '))}">${ticks}${bars.map((b, i) => `${b.rg ? `<rect x="${x(b.rg[0])}" y="${22 + i * 30}" width="${x(b.rg[1]) - x(b.rg[0])}" height="18" class="rg"/>` : ''}<rect x="${x(0)}" y="${25 + i * 30}" width="${x(b.v) - x(0)}" height="12" class="${b.hot ? 'hot' : 'cold'}"/><text x="${x(b.v) + 8}" y="${36 + i * 30}" class="bl">${esc(String(b.label).split(/\s[—–-]\s/).pop().toUpperCase())} ${b.v}%${b.rg ? ` (${b.rg[0]}–${b.rg[1]}%)` : ''}</text>`).join('')}</svg></div>` : '';
+    return `<div class="ib-losses">${cells.map((c, i) => `<div class="ib-lcell${i ? ' hot' : ''}"><div class="k">${esc(c[0])}</div><div class="v">${esc(c[1] || '')}</div><div class="r">${intelInline(c[2] || '')}</div></div>`).join('')}${svg ? `<div class="ib-barwrap">${svg}</div>` : ''}</div>${note.length ? `<p class="ib-note">${note.map(intelInline).join('<br>')}</p>` : ''}`;
+  }
+  if (name === 'cards') {
+    const cards = []; let cur = null;
+    rows.forEach(l => { if (l === '---') { cur = null; return; } if (!cur && l.indexOf('|') !== -1) { const c = l.split('|').map(x => x.trim()); cur = { tag: c[0], title: c[1] || '', pr: c[2] || '', text: [] }; cards.push(cur); return; } if (cur) cur.text.push(l); });
+    return `<div class="ib-scen">${cards.map(c => { const d = c.tag[0] === '!'; return `<div class="ib-card${d ? ' dang' : ''}"><div class="t">${esc(c.tag.replace(/^!/, ''))}</div><h3>${esc(c.title)}</h3><p>${c.text.map(intelInline).join(' ')}</p>${c.pr ? `<div class="pr">${esc(c.pr)}</div>` : ''}</div>`; }).join('')}</div>`;
+  }
+  if (name === 'status') {
+    const head = rows.filter(l => l.indexOf('|') === -1), items = rows.filter(l => l.indexOf('|') !== -1).map(l => l.split('|').map(x => x.trim()));
+    return `<aside class="nw-status"><h3>${esc(head[0] || 'Theatre status')}</h3>${head[1] ? `<p class="nw-asof">${esc(head[1])}</p>` : ''}${items.map(c => `<div class="nw-theatre"><h4>${esc(c[0])}</h4><span class="nw-state ${esc(String(c[1] || '').toLowerCase())}">${esc(c[1] || '')}</span>${c[2] ? `<p>${intelInline(c[2])}</p>` : ''}</div>`).join('')}${head[2] ? `<p class="nw-foot">${intelInline(head[2])}</p>` : ''}</aside>`;
+  }
+  if (name === 'notices') return `<div class="nw-notices">${rows.map(l => { const c = l.split('|').map(x => x.trim()), cls = /^correction/i.test(c[0]) ? ' correction' : /^become|^join|^apply/i.test(c[0]) ? ' recruit' : '';
+    return `<div class="nw-notice${cls}"><h3>${esc(c[0])}</h3>${c.slice(1).map(x => `<p>${intelInline(x)}</p>`).join('')}</div>`; }).join('')}</div>`;
+  if (name === 'check') {
+    const head = rows.filter(l => l.indexOf('|') === -1), items = rows.filter(l => l.indexOf('|') !== -1).map(l => l.split('|').map(x => x.trim()));
+    return `<aside class="nw-check"><p class="nw-kicker">Rumour check</p><h3>${esc(head[0] || '')}</h3><dl>${items.map(c => c[0] === '---' ? '</dl><hr><dl>' : `<dt>${esc(c[0])}</dt><dd><p${/^verdict$/i.test(c[0]) ? ' class="nw-verdict"' : ''}>${intelInline(c[1] || '')}</p></dd>`).join('')}</dl></aside>`;
+  }
+  if (name === 'sign') return `<div class="ib-sign">${rows.map(l => { const c = l.split('|').map(x => x.trim()); return `<div class="ln"><b>${esc((c[0] || '').toUpperCase())}</b><br>${c.slice(1).map(esc).join('<br>')}</div>`; }).join('')}</div>`;
+  return '';
+}
 function intelLine(t) {
   let m = t.match(/^(\d{1,2}:\d{2}(?:\s*\([^)]{1,20}\))?):\s*(.*)$/);
   if (m) return `<b class="ib-t">${esc(m[1])}</b> ${intelInline(m[2])}`;
@@ -18686,11 +18716,16 @@ function intelLine(t) {
 }
 /* A line in capitals on its own (parentheses aside) is a section heading: BOTTOM LINE, KEY JUDGEMENTS. */
 const intelCaps = t => t.length <= 80 && !/[.!?,;]$/.test(t) && !/^\d/.test(t) && /[A-Z]{3}/.test(t) && !/[a-z]/.test(t.replace(/\([^)]*\)/g, ''));
-function intelMd(text) {
+function intelMd(text, news) {
   const lines = String(text || '').replace(/\r/g, '').split('\n');
   let out = '', para = [], list = null, table = null, quote = [];
-  const flushP = () => { if (para.length) { out += `<p>${para.map(intelLine).join('<br>')}</p>`; para = []; } };
-  const flushL = () => { if (!list) return; out += `<${list.t} class="ib-list">${list.items.map(i => `<li${list.t === 'ol' ? ` value="${i.n}"` : ''}>${intelInline(i.s)}</li>`).join('')}</${list.t}>`; list = null; };
+  const flushP = () => { if (para.length) { out += `<p>${para.map(l => { const dl = l.match(/^\u0000(.*?)\u0000(.*)$/); return dl ? `<span class="nw-dl">${esc(dl[1].toLowerCase().replace(/(^|[\s-])\S/g, c => c.toUpperCase()))}</span> ${intelInline(dl[2])}` : news ? intelInline(l) : intelLine(l); }).join('<br>')}</p>`; para = []; } };
+  const flushL = () => { if (!list) return;
+    if (list.t === 'ul' && list.items.every(i => /^\*{0,2}[A-Z]{1,3}-\d+\.?\*{0,2}\s/.test(i.s))) {
+      out += `<ul class="ib-kj">${list.items.map(i => { const mm = i.s.match(/^\*{0,2}([A-Z]{1,3}-\d+)\.?\*{0,2}\s+(.*)$/), body = mm[2], cf = body.match(/^(.*?)\s*\b((?:High|Moderate|Low) confidence[^.]*)\.?\s*$/);
+        return `<li><span class="id">${esc(mm[1])}</span><div>${intelInline(cf ? cf[1] : body)}</div>${cf ? `<span class="ib-conf ${cf[2][0].toLowerCase()}">${esc(cf[2])}</span>` : '<span></span>'}</li>`; }).join('')}</ul>`;
+      list = null; return; }
+    out += `<${list.t} class="ib-list">${list.items.map(i => `<li${list.t === 'ol' ? ` value="${i.n}"` : ''}>${intelInline(i.s)}</li>`).join('')}</${list.t}>`; list = null; };
   const flushT = () => {
     if (!table) return;
     const rows = table.map(r => r.replace(/^\||\|$/g, '').split('|').map(c => c.trim())), sep = rows[1] && rows[1].every(c => /^:?-{2,}:?$/.test(c));
@@ -18700,19 +18735,28 @@ function intelMd(text) {
   };
   const flushQ = () => { if (quote.length) { out += `<blockquote>${quote.map(intelInline).join('<br>')}</blockquote>`; quote = []; } };
   const flushAll = () => { flushP(); flushL(); flushT(); flushQ(); };
+  let block = null;
   for (const raw of lines) {
     const t = raw.trim(); let m;
+    if (block) { if (t === ':::') { out += intelBlock(block.name, block.lines); block = null; } else block.lines.push(raw); continue; }
+    if ((m = t.match(/^:::\s*(compare|cards|sign|status|notices|check)\s*$/i))) { flushAll(); block = { name: m[1].toLowerCase(), lines: [] }; continue; }
     if (!t) { flushAll(); continue; }
-    if ((m = t.match(/^(#{1,4})\s+(.*)$/))) { flushAll(); out += m[1].length <= 2 ? `<h2 class="ib-h">${intelInline(m[2])}</h2>` : `<h3 class="ib-h3">${intelInline(m[2])}</h3>`; continue; }
+    if (news && (m = t.match(/^(#{2,4})\s+(.*)$/))) { flushAll();
+      if (m[1].length === 2) out += `<h2 class="nw-desk">${intelInline(m[2])}</h2>`;
+      else { const kk = m[2].split('|').map(x => x.trim()); out += kk.length > 1 ? `<p class="nw-kicker">${esc(kk[0])}</p><h3 class="nw-story">${intelInline(kk[1])}</h3>` : `<h3 class="nw-story">${intelInline(kk[0])}</h3>`; }
+      continue; }
+    if ((m = t.match(/^(#{1,4})\s+(.*)$/))) { flushAll(); const nm = m[2].match(/^(\d+)\.\s+(.*)$/);
+      out += m[1].length <= 2 ? `<h2 class="ib-h">${nm ? `<span class="n">${nm[1]}.</span> ${intelInline(nm[2])}` : intelInline(m[2])}</h2>` : `<h3 class="ib-h3">${intelInline(m[2])}</h3>`; continue; }
     if (/^(-{3,}|\*{3,}|_{3,})$/.test(t)) { flushAll(); out += '<hr>'; continue; }
     if (t[0] === '|') { flushP(); flushL(); flushQ(); (table = table || []).push(t); continue; }
     if ((m = t.match(/^[-•*]\s+(.*)$/))) { flushP(); flushT(); flushQ(); if (!list || list.t !== 'ul') { flushL(); list = { t: 'ul', items: [] }; } list.items.push({ s: m[1] }); continue; }
     if ((m = t.match(/^(\d{1,2})[.)]\s+(.*)$/))) { flushP(); flushT(); flushQ(); if (!list || list.t !== 'ol') { flushL(); list = { t: 'ol', items: [] }; } list.items.push({ n: m[1], s: m[2] }); continue; }
     if ((m = t.match(/^>\s?(.*)$/))) { flushP(); flushL(); flushT(); quote.push(m[1]); continue; }
-    if (intelCaps(t)) { flushAll(); out += `<h2 class="ib-h">${esc(t)}</h2>`; continue; }
+    if (intelCaps(t)) { flushAll(); out += news ? `<h4 class="nw-sub">${esc(t)}</h4>` : `<h2 class="ib-h">${esc(t)}</h2>`; continue; }
+    if (news && !para.length && (m = t.match(/^([A-Z][A-Z’'.-]+(?:\s[A-Z][A-Z’'.-]+)*?)(?::\s+|\s+)(?=(?:[A-Z]?[a-z]|[AI]\s|["“]|(?:UN|US|EU|BETA|TSF)\b))(.*)$/)) && m[1].length >= 3 && !/^(?:UN|UNWS|UNFEC|US|EU|BETA|TSF|JIVES)$/.test(m[1])) { flushL(); flushT(); flushQ(); para.push('\u0000' + m[1] + '\u0000' + m[2]); continue; }
     flushL(); flushT(); flushQ(); para.push(t);
   }
-  flushAll();
+  flushAll(); if (block) out += intelBlock(block.name, block.lines);
   return out;
 }
 /* Plain words for a summary: the bottom line, the report's own summary, or its opening. */
@@ -18720,7 +18764,7 @@ function intelPlain(text) { return String(text || '').replace(/\r/g, '').split('
 function intelSummary(r, max) {
   const paras = String(r.text || '').replace(/\r/g, '').split(/\n\s*\n/);
   while (paras.length > 1 && paras[0].length <= 320 && /RESTRICTED|SECRET|CONFIDENTIAL|Distribution:|\bDTG\b|Cleared for public release|All times JST|Classification/.test(paras[0])) paras.shift();
-  const t = r.summary || (r.bluf && r.bluf.text) || intelPlain(paras.join('\n\n'));
+  const t = r.summary || (r.bluf && r.bluf.text) || (intelCat(r) === 'news' && r.sub) || intelPlain(paras.join('\n\n').replace(/^:::[\s\S]*?^:::$/gm, ''));
   return typeof briefClip === 'function' ? briefClip(t, max || 600) : String(t).slice(0, max || 600);
 }
 
@@ -18735,6 +18779,7 @@ const INTEL_F = [
   ['beta', 'BETA movement', 'line', 'hostile', true], ['convoy', 'Convoy route', 'line', 'un', true], ['sealift', 'Sealift', 'line', 'un', false], ['airbridge', 'Air bridge', 'line', 'air', true], ['river', 'River', 'line', 'river', false],
   ['emergence', 'BETA emergence from below ground', 'point', 'hostile', false], ['hostile', 'BETA contact', 'point', 'hostile', false], ['position', 'Friendly HQ, base or position', 'point', 'fr', false],
   ['warning', 'Warning', 'point', 'warn', false], ['laser', 'Laser cover', 'circle', 'warn', false], ['area', 'Contested zone', 'circle', 'fr', false], ['target', 'Objective', 'circle', 'hostile', false],
+  ['town', 'Town', 'point', 'city', false], ['callout', 'Callout (point, then label position)', 'callout', 'plain', false], ['box', 'Inset box (south-west, north-east corners)', 'box', 'plain', false],
   ['label', 'Label', 'text', 'plain', false]];
 const intelF = t => INTEL_F.find(x => x[0] === t) || INTEL_F[0];
 let intelSeq = 0;
@@ -18746,7 +18791,8 @@ function intelFrame(map) {
   const lat0 = (s + n) / 2, c = Math.max(0.3, Math.cos(lat0 * intelRad)), u = MAP_W / 360;
   let vw = (e - w) * u * c, vh = (n - s) * u;
   const aspect = vw / vh;
-  if (aspect > 2.2) { const add = (vw / 2.2 - vh) / u / 2; s -= add; n += add; vh = (n - s) * u; }
+  const maxA = Number(map.maxAspect) || 2.2;
+  if (aspect > maxA) { const add = (vw / maxA - vh) / u / 2; s -= add; n += add; vh = (n - s) * u; }
   if (aspect < 1.05) { const add = (vh * 1.05 - vw) / (u * c) / 2; w -= add; e += add; vw = (e - w) * u * c; }
   const X = lon => (lon + 180) * u * c, Y = lat => (90 - lat) * u;
   return { w, s, e, n, c, X, Y, x0: X(w), y0: Y(n), vw, vh, k: vw / 1000, lat0 };
@@ -18772,7 +18818,8 @@ const INTEL_SYM = {
   position: () => `<g class="im-pos"><rect x="-9" y="-6" width="18" height="12"/><path d="M-9,-6L9,6M-9,6L9,-6"/></g>`,
   emergence: () => `<g class="im-burst"><path d="M0,-12L3,-4L11,-6L5,1L10,9L1,5L-4,12L-4,4L-12,3L-5,-2L-9,-10L-1,-5Z"/></g>`,
   hostile: () => `<g class="im-hostile"><path d="M0,-8L8,0L0,8L-8,0Z"/></g>`,
-  warning: () => `<g class="im-warn"><path d="M0,-9L9,7H-9Z"/><text y="5" text-anchor="middle">!</text></g>`
+  warning: () => `<g class="im-warn"><path d="M0,-9L9,7H-9Z"/><text y="5" text-anchor="middle">!</text></g>`,
+  town: () => `<g class="im-town"><circle r="3"/></g>`
 };
 const intelLegendSym = (key, extra) => {
   const LW = { axis: [6], withdraw: [3, '6 3'], beta: [3, '4 3'], line: [3], 'line-adv': [1.6, '2 3'], 'line-hot': [3.2], convoy: [2.2, '8 4'], sealift: [1.6, '2 3'], airbridge: [1.6, '6 3'], river: [2.4] };
@@ -18785,6 +18832,7 @@ const intelLegendSym = (key, extra) => {
     case 'hive': return pt(INTEL_SYM.hive(''));
     case 'hive-cleared': return pt(INTEL_SYM.hive('cleared'));
     case 'base': return pt(INTEL_SYM.base());
+    case 'pin': return `<svg width="20" height="22" viewBox="-10 -28 20 29" aria-hidden="true"><g class="im-pin"><path d="M0,0C-5,-7 -10,-11 -10,-17A10,10 0 1 1 10,-17C10,-11 5,-7 0,0Z"/><text y="-13.5" text-anchor="middle">1</text></g></svg>`;
     case 'circle-laser': return `<svg width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="8" class="im-laser" stroke-width="1.3" stroke-dasharray="4 3"/></svg>`;
     case 'circle-area': return `<svg width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="8" class="im-area" stroke-width="1.2" stroke-dasharray="3 2"/></svg>`;
     case 'circle-target': return `<svg width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="8" class="im-target" stroke-width="1.6" stroke-dasharray="3 2"/></svg>`;
@@ -18842,6 +18890,12 @@ function intelMapSvg(map, opts) {
         return true; } }
     return false;
   };
+  /* a label at an exact place (f.lp), as the report's author set it */
+  const fixed = (x, y, l1, l2, cls, anchor) => {
+    const f1 = 12 * k, f2 = 10.5 * k, w = Math.max((l1 || '').length * f1 * 0.56, (l2 || '').length * f2 * 0.5) + 6 * k, h = (l2 ? f1 + f2 + 3 * k : f1) + 2 * k;
+    const bx = anchor === 'start' ? x : anchor === 'end' ? x - w : x - w / 2; boxes.push([bx, y - f1, bx + w, y - f1 + h]);
+    labels.push(`<text class="im-lbl ${cls}" text-anchor="${anchor || 'middle'}" x="${x.toFixed(3)}" y="${y.toFixed(3)}" stroke-width="${px(3)}"><tspan class="l1" font-size="${f1.toFixed(3)}">${esc(l1 || '')}</tspan>${l2 ? `<tspan class="l2" x="${x.toFixed(3)}" dy="${(f2 + 3 * k).toFixed(3)}" font-size="${f2.toFixed(3)}">${esc(l2)}</tspan>` : ''}</text>`);
+  };
   /* scale bar and north arrow, kept clear of labels */
   const kmW = (F.e - F.w) * 111.32 * Math.cos(F.lat0 * intelRad), nice = [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000].find(v => v >= kmW / 6) || 2000;
   const sbW = nice / kmW * F.vw, sx = F.x0 + 14 * k, sy = F.y0 + F.vh - 16 * k, nx = F.x0 + F.vw - 22 * k, ny = F.y0 + 16 * k;
@@ -18851,12 +18905,29 @@ function intelMapSvg(map, opts) {
   let under = '', mid = '', top = '';
   const sym = (s, x, y, scale) => `<g transform="translate(${x.toFixed(3)},${y.toFixed(3)}) scale(${(k * (scale || 1)).toFixed(4)})">${s}</g>`;
   feats.forEach(f => {
-    const ft = intelF(f.type), pts = f.points.map(p => intelPt(p, F)), legendText = f.legend || ft[1];
+    const ft = intelF(f.type), pts = f.points.map(p => intelPt(p, F)), legendText = f.legend || ft[1], addF = (key, text) => { if (f.legend !== '-') addL(key, text); };
+    const cls = 'tone-' + ft[3] + (f.ls ? ' ' + f.ls : '');
+    const lab = (x, y, gap, force, at) => { if (!f.label) return; if (Array.isArray(f.lp) && f.lp.length === 2) { const q = intelPt(f.lp, F); fixed(q[0], q[1], f.label, f.sub, cls, f.la || 'middle'); } else place(x, y, f.label, f.sub, cls, gap, force, at); };
+    if (ft[2] === 'callout') {
+      if (pts.length < 2) return;
+      const [a, b] = pts, anchor = b[0] < a[0] ? 'end' : 'start';
+      top += `<g class="im-callout"><line x1="${a[0].toFixed(3)}" y1="${a[1].toFixed(3)}" x2="${b[0].toFixed(3)}" y2="${(b[1] - 4 * k).toFixed(3)}" stroke-width="${px(1)}"/><circle cx="${a[0].toFixed(3)}" cy="${a[1].toFixed(3)}" r="${px(3.5)}" stroke-width="${px(1.4)}"/></g>`;
+      boxes.push([a[0] - 5 * k, a[1] - 5 * k, a[0] + 5 * k, a[1] + 5 * k]);
+      if (f.label) fixed(b[0] + (anchor === 'start' ? 3 : -3) * k, b[1], f.label, f.sub, 'tone-callout', anchor);
+      return;
+    }
+    if (ft[2] === 'box') {
+      if (pts.length < 2) return;
+      const x = Math.min(pts[0][0], pts[1][0]), y = Math.min(pts[0][1], pts[1][1]), w = Math.abs(pts[1][0] - pts[0][0]), h = Math.abs(pts[1][1] - pts[0][1]);
+      top += `<rect class="im-box" x="${x.toFixed(3)}" y="${y.toFixed(3)}" width="${w.toFixed(3)}" height="${h.toFixed(3)}" stroke-width="${px(1.2)}" stroke-dasharray="${px(5)} ${px(3)}"/>`;
+      if (f.label) fixed(x, y - 5 * k, f.label, f.sub, 'tone-plain mono', 'start');
+      return;
+    }
     if (ft[2] === 'circle') {
       const [x, y] = pts[0], lat = Number(f.points[0][1]), ry = (Number(f.radiusKm) || 50) / 111.32 * (MAP_W / 360), rx = ry * F.c / Math.max(0.2, Math.cos(lat * intelRad));
       under += `<ellipse class="im-${f.type === 'laser' ? 'laser' : f.type === 'target' ? 'target' : 'area'}${f.heavy ? ' heavy' : ''}" cx="${x.toFixed(3)}" cy="${y.toFixed(3)}" rx="${rx.toFixed(3)}" ry="${ry.toFixed(3)}" stroke-width="${px(f.heavy ? 1.8 : 1.3)}" stroke-dasharray="${f.heavy ? 'none' : px(6) + ' ' + px(4)}"/>`;
-      addL('circle-' + (f.type === 'laser' ? 'laser' : f.type === 'target' ? 'target' : 'area'), legendText);
-      if (f.label) place(x, y - ry, f.label, f.sub, 'tone-' + ft[3], 2, false, 'above');
+      addF('circle-' + (f.type === 'laser' ? 'laser' : f.type === 'target' ? 'target' : 'area'), legendText);
+      lab(x, y - ry, 2, false, 'above');
       return;
     }
     if (ft[2] === 'text') {
@@ -18878,29 +18949,39 @@ function intelMapSvg(map, opts) {
       const pathSvg = f.type === 'corridor' ? `<path class="im-corr-cas" d="${d}" stroke-width="${px(7)}"/><path class="im-corr" d="${d}" stroke-width="${px(3)}"/>`
         : `<path class="im-${f.type}" d="${d}" stroke-width="${px(sw)}"${dash ? ` stroke-dasharray="${dash.map(px).join(' ')}"` : ''}/>`;
       if (f.type === 'river' || f.type === 'corridor') under += pathSvg + headSvg; else mid += pathSvg + headSvg;
-      addL(f.type, legendText);
+      addF(f.type, legendText);
       if (f.label) { const at = f.labelAt === 'start' ? pts[0] : f.labelAt === 'end' ? pts[pts.length - 1] : pts[Math.floor((pts.length - 1) / 2)] .map((v, i) => pts.length % 2 ? v : (v + pts[pts.length / 2][i]) / 2);
-        place(at[0] + (Number(f.lx) || 0) * k, at[1] + (Number(f.ly) || 0) * k, f.label, f.sub, 'tone-' + ft[3], 6, true, f.labelSide); }
+        lab(at[0] + (Number(f.lx) || 0) * k, at[1] + (Number(f.ly) || 0) * k, 6, true, f.labelSide); }
       return;
     }
     /* points */
     pts.forEach((p, i) => {
       top += sym((INTEL_SYM[f.type] || INTEL_SYM.position)(), p[0], p[1]);
       boxes.push([p[0] - 9 * k, p[1] - 9 * k, p[0] + 9 * k, p[1] + 9 * k]);
-      if (i === 0 && f.label) place(p[0] + (Number(f.lx) || 0) * k, p[1] + (Number(f.ly) || 0) * k, f.label, f.sub, 'tone-' + ft[3], 12, true, f.labelSide);
+      if (i === 0) lab(p[0] + (Number(f.lx) || 0) * k, p[1] + (Number(f.ly) || 0) * k, f.type === 'town' ? 7 : 12, true, f.labelSide);
     });
-    addL(f.type, legendText);
+    addF(f.type, legendText);
+  });
+  /* report pins on the Intelligence page's theatre picture; pins that land on each other step aside */
+  let pins = ''; const pinAt = [];
+  (opts.pins || []).forEach(pn => { if (!intelIn(pn.lon, pn.lat, F)) return; let [x, y] = intelPt([pn.lon, pn.lat], F);
+    while (pinAt.some(q => Math.abs(q[0] - x) < 15 * k && Math.abs(q[1] - y) < 15 * k)) x += 17 * k;
+    pinAt.push([x, y]);
+    pins += `<g class="im-pin cat-${pn.cat}" data-act="intel-open" data-id="${esc(pn.id)}" role="button" tabindex="0" aria-label="${esc(pn.title)}" transform="translate(${x.toFixed(3)},${y.toFixed(3)}) scale(${k.toFixed(4)})"><title>${esc(pn.title)}</title>
+      <path d="M0,0C-5,-7 -10,-11 -10,-17A10,10 0 1 1 10,-17C10,-11 5,-7 0,0Z"/><text y="-13.5" text-anchor="middle">${esc(pn.n)}</text></g>`;
+    boxes.push([x - 10 * k, y - 28 * k, x + 10 * k, y]);
+    addL('pin', 'Report: choose a pin to read it');
   });
   /* zones from the world map: hives and bases inside the frame */
   const zones = list('zones').filter(z => z.status !== 'archived' && z.lat != null && z.lon != null && intelIn(z.lon, Number(z.lat), F));
   let zsvg = '';
   if (show.hives) zones.filter(z => z.type === 'hive').sort((a, b) => (a.status === 'cleared') - (b.status === 'cleared')).forEach(z => {
     const [x, y] = intelPt([z.lon, z.lat], F), cl = z.status === 'cleared';
-    zsvg += sym(INTEL_SYM.hive(cl ? 'cleared' : ''), x, y); boxes.push([x - 9 * k, y - 9 * k, x + 9 * k, y + 9 * k]);
+    const hs = Number(show.hiveSize) || 1; zsvg += sym(INTEL_SYM.hive(cl ? 'cleared' : ''), x, y, hs); boxes.push([x - 9 * hs * k, y - 9 * hs * k, x + 9 * hs * k, y + 9 * hs * k]);
     addL(cl ? 'hive-cleared' : 'hive', cl ? 'Cleared hive' : 'Active hive');
   });
   if (show.bases) zones.filter(z => z.type === 'base').forEach(z => { const [x, y] = intelPt([z.lon, z.lat], F); zsvg += sym(INTEL_SYM.base(), x, y, 0.75); boxes.push([x - 7 * k, y - 5 * k, x + 7 * k, y + 5 * k]); addL('base', 'Friendly base'); });
-  if (show.hives) zones.filter(z => z.type === 'hive').forEach(z => { const [x, y] = intelPt([z.lon, z.lat], F), m = String(z.name).match(/^(.*?)\s*Hive\s*\((H\d+)\)/i);
+  if (show.hives && show.hiveLabels !== false) zones.filter(z => z.type === 'hive').forEach(z => { const [x, y] = intelPt([z.lon, z.lat], F), m = String(z.name).match(/^(.*?)\s*Hive\s*\((H\d+)\)/i);
     place(x, y, m ? `${m[2]} ${m[1]}` : z.name, '', z.status === 'cleared' ? 'tone-cleared' : 'tone-hostile', 10, false); });
   if (show.bases) zones.filter(z => z.type === 'base').forEach(z => { const [x, y] = intelPt([z.lon, z.lat], F); place(x, y, z.name, '', 'tone-city', 8, false); });
   /* scale bar and north arrow */
@@ -18922,9 +19003,21 @@ function intelMapSvg(map, opts) {
     <defs><pattern id="${id}h" width="${hatch}" height="${hatch}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="${hatch}" height="${hatch}" class="im-hatch-bg"/><line x1="0" y1="0" x2="0" y2="${hatch}" class="im-hatch-ln" stroke-width="${hatch * 0.22}"/></pattern>
       <clipPath id="${id}c"><rect x="${F.x0}" y="${F.y0}" width="${F.vw}" height="${F.vh}"/></clipPath></defs>
     <rect class="im-sea" x="${F.x0}" y="${F.y0}" width="${F.vw}" height="${F.vh}"/>
-    <g clip-path="url(#${id}c)">${world}<g class="im-grat" stroke-width="${px(0.6)}" stroke-dasharray="${px(2)} ${px(3)}">${grid}</g>${under}${zsvg}${mid}${top}${labels.filter(Boolean).join('')}${scale}${north}</g>
-    <rect class="im-frame" x="${F.x0}" y="${F.y0}" width="${F.vw}" height="${F.vh}" stroke-width="${px(1.5)}"/>${legSvg}</svg>`;
+    <g clip-path="url(#${id}c)">${world}<g class="im-grat" stroke-width="${px(0.6)}" stroke-dasharray="${px(2)} ${px(3)}">${grid}</g>${under}${zsvg}${mid}${top}${pins}${labels.filter(Boolean).join('')}${scale}${north}</g>
+    <rect class="im-frame" x="${F.x0}" y="${F.y0}" width="${F.vw}" height="${F.vh}" stroke-width="${px(1.5)}"/>${show.gridref ? intelGridRef(F) : ''}${legSvg}</svg>`;
   return { svg, legend, frame: F, height: (F.vh + legH) / k };
+}
+/* Grid references around the frame, A–M across (no I) and 1–n down, as on a staff map. */
+function intelGridRef(F) {
+  const k = F.k, cols = 'ABCDEFGHJKLM', rows = Math.max(3, Math.round(cols.length * F.vh / F.vw)), cw = F.vw / cols.length, rh = F.vh / rows, fs = (9 * k).toFixed(3), lw = k.toFixed(3);
+  let g = '';
+  for (let i = 0; i < cols.length; i++) { const x = F.x0 + cw * (i + 0.5);
+    g += `<text x="${x.toFixed(3)}" y="${(F.y0 + 10 * k).toFixed(3)}" font-size="${fs}" text-anchor="middle">${cols[i]}</text><text x="${x.toFixed(3)}" y="${(F.y0 + F.vh - 4 * k).toFixed(3)}" font-size="${fs}" text-anchor="middle">${cols[i]}</text>`;
+    if (i) g += `<line x1="${(F.x0 + cw * i).toFixed(3)}" y1="${F.y0}" x2="${(F.x0 + cw * i).toFixed(3)}" y2="${(F.y0 + 5 * k).toFixed(3)}" stroke-width="${lw}"/><line x1="${(F.x0 + cw * i).toFixed(3)}" y1="${(F.y0 + F.vh - 5 * k).toFixed(3)}" x2="${(F.x0 + cw * i).toFixed(3)}" y2="${F.y0 + F.vh}" stroke-width="${lw}"/>`; }
+  for (let j = 0; j < rows; j++) { const y = F.y0 + rh * (j + 0.5) + 3 * k;
+    g += `<text x="${(F.x0 + 5 * k).toFixed(3)}" y="${y.toFixed(3)}" font-size="${fs}" text-anchor="middle">${j + 1}</text><text x="${(F.x0 + F.vw - 5 * k).toFixed(3)}" y="${y.toFixed(3)}" font-size="${fs}" text-anchor="middle">${j + 1}</text>`;
+    if (j) g += `<line x1="${F.x0}" y1="${(F.y0 + rh * j).toFixed(3)}" x2="${(F.x0 + 5 * k).toFixed(3)}" y2="${(F.y0 + rh * j).toFixed(3)}" stroke-width="${lw}"/><line x1="${(F.x0 + F.vw - 5 * k).toFixed(3)}" y1="${(F.y0 + rh * j).toFixed(3)}" x2="${F.x0 + F.vw}" y2="${(F.y0 + rh * j).toFixed(3)}" stroke-width="${lw}"/>`; }
+  return `<g class="im-gridref">${g}</g>`;
 }
 function intelLegendHtml(legend, id) {
   return legend.length ? `<div class="ib-legend">${legend.map(L => `<span>${intelLegendSym(L.sym, id + L.sym)}${esc(L.text)}</span>`).join('')}</div>` : '';
@@ -18936,8 +19029,45 @@ function intelFigureHtml(map, i, opts) {
 }
 
 /* ---------------------------------------------------------------- the document */
+/* News is set as a newspaper page, in the house style of the UN World Service, whatever the publication. */
+const INTEL_PAPERS = [[/world service|unws/i, 'Official news service of the United Nations. Far East edition.', 'Yokohama'], [/lantern/i, 'Bulletin of the 77th Tactical Evaluation Battalion. Issued by the adjutant’s office.', 'UN Yokohama Base'],
+  [/nhk|imperial broadcasting/i, 'Imperial Broadcasting Corporation. National news.', 'Tokyo'], [/eu information|london/i, 'European Union Information Service.', 'London'], [/alaska|soviet/i, 'Soviet Alaskan state news.', 'Anchorage'], [/unified front|taipei/i, 'Unified Front news service.', 'Taipei']];
+const INTEL_EMBLEM = `<svg class="nw-emblem" viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="37" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="40" cy="40" r="26" fill="none" stroke="currentColor" stroke-width="2"/><ellipse cx="40" cy="40" rx="11" ry="26" fill="none" stroke="currentColor" stroke-width="1.6"/><line x1="40" y1="14" x2="40" y2="66" stroke="currentColor" stroke-width="1.6"/><line x1="14" y1="40" x2="66" y2="40" stroke="currentColor" stroke-width="1.6"/><line x1="17" y1="28" x2="63" y2="28" stroke="currentColor" stroke-width="1.2"/><line x1="17" y1="52" x2="63" y2="52" stroke="currentColor" stroke-width="1.2"/><path d="M8 62 Q40 80 72 62" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>`;
+/* Desks (## Japan) hold stories (### Kicker | Headline), each kept together in its own column. */
+function intelNewsDesks(text) {
+  let html = '', desk = null, story = null, inBlock = false;
+  const flushStory = () => { if (story && story.lines.join('').trim()) desk.items.push(`<article class="nw-art${story.block ? ' block' : ''}">${intelMd(story.lines.join('\n'), true)}</article>`); story = null; };
+  const flushDesk = () => { flushStory(); if (desk && desk.items.length) html += `<section class="nw-section">${desk.title ? `<h2 class="nw-desk">${intelInline(desk.title)}</h2>` : ''}<div class="nw-stories">${desk.items.join('')}</div></section>`; desk = null; };
+  String(text || '').replace(/\r/g, '').split('\n').forEach(l => { const t = l.trim();
+    if (inBlock) { story.lines.push(l); if (t === ':::') { inBlock = false; flushStory(); } return; }
+    if (/^##\s/.test(t)) { flushDesk(); desk = { title: t.replace(/^##\s+/, ''), items: [] }; return; }
+    if (!desk) desk = { title: '', items: [] };
+    if (/^###\s/.test(t)) { flushStory(); story = { lines: [l] }; return; }
+    if (/^:::\s*\w+/.test(t)) { flushStory(); story = { lines: [l], block: true }; inBlock = true; return; }
+    if (!story) story = { lines: [] }; story.lines.push(l); });
+  flushDesk();
+  return html;
+}
+function intelNewsDocHtml(r, opts) {
+  opts = opts || {};
+  const cl = intelCl(r), pub = r.originator || 'UN World Service', paper = INTEL_PAPERS.find(x => x[0].test(pub)) || [null, '', 'Yokohama'], maps = (r.maps || []).filter(m => m && m.bounds);
+  const body = String(r.text || ''), split = body.match(/^([\s\S]*?)(\n##\s[\s\S]*)$/), leadText = split ? split[1] : body, rest = split ? split[2] : '';
+  const statusAt = leadText.search(/^:::\s*status\s*$/m), lead = statusAt === -1 ? leadText : leadText.slice(0, statusAt), aside = statusAt === -1 ? '' : leadText.slice(statusAt);
+  const figs = maps.map((m, i) => opts.images && opts.images[i] ? `<figure class="ib-fig nw-fig"><div class="ib-figcap"><b>${esc(m.title || 'Map')}</b>${m.caption ? `<span>${esc(m.caption)}</span>` : ''}</div><div class="ib-mapwrap"><img src="${opts.images[i]}" alt="" style="width:100%;display:block"></div></figure>` : `<div class="intel-doc nw-fig">${intelFigureHtml(m, i)}</div>`).join('');
+  return `<article class="news-doc">
+    <header class="nw-mast"><div class="nw-mast-inner">${INTEL_EMBLEM}<div><h1 class="nw-title">${esc(pub)}</h1>${paper[1] ? `<p class="nw-tag">${esc(paper[1])}</p>` : ''}</div>
+      <div class="nw-meta"><p><strong>${esc(typeof wxDateLong === 'function' ? wxDateLong(r.campaignDate) : fmtCampaign(r.campaignDate))}</strong></p>${r.ref ? `<p>${esc(r.ref)}</p>` : ''}<p>Printed at ${esc(r.place || paper[2])}</p></div></div></header>
+    <div class="nw-wrap">
+      <div class="nw-clear"><span class="nw-stamp">${cl ? esc(clearanceName(cl)) + ' · not for publication' : 'Cleared for public release'}</span>${r.dtg || r.caveat ? `<span>${esc([r.dtg, r.caveat].filter(Boolean).join(' · '))}</span>` : ''}</div>
+      <section class="nw-front${aside ? '' : ' solo'}"><div class="nw-lead">${r.kicker ? `<p class="nw-kicker">${esc(r.kicker)}</p>` : ''}<h2>${esc(r.title || 'Untitled')}</h2>${r.sub ? `<p class="nw-standfirst">${esc(r.sub)}</p>` : ''}
+        ${r.byline ? `<p class="nw-byline">${esc(r.byline)}</p>` : ''}<div class="nw-body">${intelMd(lead, true)}</div></div>${aside ? intelMd(aside, true) : ''}</section>
+      ${figs}${rest ? intelNewsDesks(rest) : ''}
+    </div>
+    <footer class="nw-foot-bar"><span>${esc(pub)}${r.ref ? ' · ' + esc(r.ref) : ''}</span><span>Held in ${esc(BRAND.code)}. Released ${esc(fmtCampaign(r.campaignDate))}.</span></footer></article>`;
+}
 function intelDocHtml(r, opts) {
   opts = opts || {};
+  if (intelCat(r) === 'news') return intelNewsDocHtml(r, opts);
   const cl = intelCl(r), cat = intelCatInfo(r), clName = intelClName(r), maps = (r.maps || []).filter(m => m && m.bounds);
   const banner = `${clName}${r.caveat ? ' // ' + esc(String(r.caveat).toUpperCase()) : ''}`;
   const ctrl = [['In-world date', fmtCampaign(r.campaignDate)], ['Date-time group', r.dtg], ['Period covered', r.period], ['Originator', r.originator], ['Distribution', r.distribution]].filter(x => x[1]);
@@ -18974,14 +19104,67 @@ function intelRow(r, gm) {
     <span class="it-main"><span class="it-kick">${esc(cat.doc.toUpperCase())}${r.ref ? ' · ' + esc(r.ref) : ''}${r.originator ? ' · ' + esc(r.originator) : ''}</span><b class="it-title">${esc(r.title || 'Untitled report')}</b>
       <span class="it-sum">${esc(intelSummary(r, 190))}</span></span><span class="it-side">${side.filter(Boolean).join('')}</span></button></li>`;
 }
+/* The theatre picture: the world map with a pin for each report that has a map. A report's pin sits on its most
+   detailed map, at its first marked place (or r.pin: [lon, lat]). */
+const INTEL_VIEWS = [['fareast', 'Far East', [95, 10, 205, 68]], ['europe', 'Europe and Africa', [-26, -2, 66, 72]], ['world', 'World', [-180, -58, 180, 82]]];
+function intelPinOf(r) {
+  if (Array.isArray(r.pin) && r.pin.length === 2) return r.pin;
+  const maps = (r.maps || []).filter(m => m && m.bounds); if (!maps.length) return null;
+  const m = maps.slice().sort((a, b) => (a.bounds[2] - a.bounds[0]) * (a.bounds[3] - a.bounds[1]) - (b.bounds[2] - b.bounds[0]) * (b.bounds[3] - b.bounds[1]))[0];
+  const f = (m.features || []).find(x => (x.points || []).length && ['point', 'circle'].indexOf(intelF(x.type)[2]) !== -1);
+  return f ? f.points[0] : [(m.bounds[0] + m.bounds[2]) / 2, (m.bounds[1] + m.bounds[3]) / 2];
+}
+function intelOverviewHtml(reports) {
+  const v = INTEL_VIEWS.find(x => x[0] === S.ui.intelView) || INTEL_VIEWS[0];
+  const pinned = reports.filter(r => intelPinOf(r)).sort(intelSort).reverse().slice(0, 12);
+  const pins = pinned.map((r, i) => { const pt = intelPinOf(r); return { id: r.id, lon: Number(pt[0]), lat: Number(pt[1]), n: String(i + 1), cat: intelCat(r), title: `${fmtCampaign(r.campaignDate)}: ${r.title}` }; });
+  const m = intelMapSvg({ title: 'Theatre picture', bounds: v[2], maxAspect: v[0] === 'world' ? 2.6 : 2.2, show: { bases: false, hiveLabels: v[0] !== 'world', grid: true } }, { pins });
+  const key = pinned.length ? `<ol class="ip-key">${pinned.map((r, i) => `<li><button class="linkish" data-act="intel-open" data-id="${esc(r.id)}"><b>${i + 1}</b> ${esc(fmtCampaign(r.campaignDate))} · ${esc(r.title)}</button></li>`).join('')}</ol>` : '';
+  return `<section class="plate ip-map"><div class="record-head"><h2>Theatre picture</h2><div class="btn-row" role="group" aria-label="Map view">${INTEL_VIEWS.map(x => `<button class="btn ${x[0] === v[0] ? 'primary' : 'ghost'}" data-act="intel-view" data-v="${x[0]}">${esc(x[1])}</button>`).join('')}</div></div>
+    <div class="intel-doc ip-mapwrap"><div class="ib-mapwrap">${m.svg}</div>${intelLegendHtml(m.legend, 'ipm')}</div>${key}</section>`;
+}
+ACTIONS['intel-view'] = d => { S.ui.intelView = d.v; render(); };
+/* The news stream: news and bulletins, newest first. */
+const INTEL_SOURCES = ['UN World Service', 'UNFEC Public Information Office', 'The Lantern (77th TEB)', 'Imperial Broadcasting (NHK)', 'EU Information Service, London', 'Voice of Alaska (Soviet)', 'Unified Front News, Taipei'];
+function intelNewsHtml(gm) {
+  const all = list('sitreps').filter(r => intelCat(r) === 'news').sort(intelSort).reverse(), more = S.ui.intelNewsAll, items = more ? all : all.slice(0, 8);
+  const f = S.ui.form.inews || (S.ui.form.inews = { title: '', text: '', source: INTEL_SOURCES[0], date: '', clearance: '0', discord: false });
+  const compose = gm ? `<details class="ip-compose" ${f.open ? 'open' : ''}><summary data-act="intel-news-toggle">${icon('plus', 14)} Post news</summary>
+      <div class="form-grid"><label class="field wide">Headline<input type="text" id="in-t" data-bind="ui/form/inews/title" data-norender value="${esc(f.title)}" placeholder="e.g. Rail service on the San'in line suspended west of Yonago"></label>
+        <label class="field">Source<input type="text" id="in-s" list="in-src" data-bind="ui/form/inews/source" data-norender value="${esc(f.source)}"><datalist id="in-src">${INTEL_SOURCES.map(x => `<option value="${esc(x)}">`).join('')}</datalist></label>
+        <label class="field">In-world date<input type="date" id="in-d" data-bind="ui/form/inews/date" data-norender value="${esc(f.date || campaignDate())}"></label>
+        <label class="field">Classification${sel('in-c', 'ui/form/inews/clearance', String(f.clearance), CLEARANCE.map(c => [String(c[0]), c[1]]))}</label></div>
+      <label class="field wide"><span class="sr-only">Story</span><textarea id="in-x" rows="4" data-bind="ui/form/inews/text" data-norender placeholder="The story, a paragraph or two. Same formatting as reports.">${esc(f.text)}</textarea></label>
+      <div class="btn-row"><label class="small"><input type="checkbox" data-bind="ui/form/inews/discord" ${f.discord ? 'checked' : ''}> Post to Discord too</label><span class="spacer"></span><button class="btn primary" data-act="intel-news-post">Post</button></div></details>` : '';
+  return `<section class="plate ip-news"><div class="record-head"><h2>News</h2><span class="small muted">${plural(all.length, 'item')}</span></div>${compose}
+    ${items.length ? `<div class="ip-stream">${items.map(r => `<article class="ip-item${intelCl(r) ? ' cl' : ''}">${r.kicker ? `<p class="ip-kick">${esc(r.kicker)}</p>` : ''}<p class="ip-src">${esc((r.originator || 'News').toUpperCase())} · ${esc(fmtCampaign(r.campaignDate))}${intelCl(r) ? ' · ' + intelClChip(r) : ''}${gm && intelHeld(r) ? ' <span class="chip warn">Ahead of the clock</span>' : ''}</p>
+      <h3><button class="linkish" data-act="intel-open" data-id="${esc(r.id)}">${esc(r.title)}</button></h3><p>${esc(intelSummary(r, 260))}</p></article>`).join('')}</div>
+      ${all.length > items.length || more ? `<button class="btn ghost" data-act="intel-news-all">${more ? 'Show the latest only' : `Show all ${all.length}`}</button>` : ''}` : `<p class="small muted">${gm ? 'No news yet. <b>Post news</b> adds a story.' : 'No news yet.'}</p>`}</section>`;
+}
+ACTIONS['intel-news-all'] = () => { S.ui.intelNewsAll = !S.ui.intelNewsAll; render(); };
+ACTIONS['intel-news-toggle'] = (d, el, e) => { if (e) e.preventDefault(); const f = S.ui.form.inews; f.open = !f.open; render(); };
+ACTIONS['intel-news-post'] = () => {
+  const f = S.ui.form.inews, title = String(f.title || '').trim(), text = String(f.text || '').trim(), date = f.date || campaignDate();
+  if (!title) { toast('Give the story a headline.', true); return; }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { toast('Give the story an in-world date.', true); return; }
+  const id = newId('sit'), rec = { kind: 'gm', category: 'news', docType: 'News', title, text, originator: String(f.source || '').trim() || INTEL_SOURCES[0], campaignDate: date, clearance: Number(f.clearance) || 0, at: nowIso() };
+  const toDiscord = !!f.discord;
+  run(async () => {
+    await Data.put('sitreps', id, rec);
+    await Data.audit('intel.news', 'sitreps', id, `News posted: ${title} (${fmtCampaign(date)})`).catch(() => {});
+    S.ui.form.inews = { title: '', text: '', source: rec.originator, date: '', clearance: String(rec.clearance), discord: toDiscord, open: true };
+  }, 'News posted.').then(ok => { if (!ok || !toDiscord) return;
+    S.ui.intelPost = { id, mode: 'summary', map: false, channel: '' };
+    intelPost(id, false).then(x => toast(`News posted, and on Discord (${x.ch}).`)).catch(e => toast(`News posted, but Discord didn’t take it: ${(e && e.message) || e}`, true)); });
+};
 route('intel', 'Intelligence', function () {
   const gm = S.isGm && !S.ui.previewAs, f = S.ui.intelF || (S.ui.intelF = { cat: '', q: '', log: false, newest: true }), cd = campaignDate(), st = intelSettings();
-  const all = list('sitreps').filter(r => f.log || intelCat(r) !== 'system');
+  const visible = list('sitreps'), all = visible.filter(r => intelCat(r) !== 'news' && (f.log || intelCat(r) !== 'system'));
   const counts = {}; all.forEach(r => { const c = intelCat(r); counts[c] = (counts[c] || 0) + 1; });
   const q = String(f.q || '').trim().toLowerCase();
   let rows = all.filter(r => (!f.cat || intelCat(r) === f.cat) && (!q || [r.title, r.text, r.ref, r.originator, r.summary].join(' ').toLowerCase().indexOf(q) !== -1)).sort(intelSort);
   if (f.newest) rows.reverse();
-  const held = gm ? list('sitreps').filter(intelHeld) : [];
+  const held = gm ? visible.filter(intelHeld) : [];
   /* months, with the campaign clock marked where it falls */
   let body = '', month = '', clockDone = false;
   const clock = `<li class="it-clock"><span>${icon('pulse', 14)} Campaign clock · ${esc(fmtCampaign(cd))}</span></li>`;
@@ -18997,15 +19180,16 @@ route('intel', 'Intelligence', function () {
     ${INTEL_CATS.filter(c => counts[c[0]]).map(c => `<button class="chip-btn ${f.cat === c[0] ? 'on' : ''}" data-act="intel-cat" data-c="${c[0]}">${c[3]} ${esc(c[1])} <span>${counts[c[0]]}</span></button>`).join('')}</div>`;
   const tools = `<div class="it-tools"><label class="field it-search"><span class="sr-only">Search reports</span><input type="search" id="it-q" data-bind="ui/intelF/q" data-rerender="1" value="${esc(f.q || '')}" placeholder="Search titles, references and text"></label>
     <button class="btn ghost" data-act="intel-order">${f.newest ? 'Newest first' : 'Oldest first'}</button>
-    <label class="small"><input type="checkbox" data-act="intel-log" ${f.log ? 'checked' : ''}> Include campaign log entries</label></div>`;
+    <label class="small"><input type="checkbox" data-act="intel-log" ${f.log ? 'checked' : ''}> Campaign log</label></div>`;
   const gmPanel = gm ? `<section class="plate it-gm"><h2>Command Authority <span class="sub">Only you see this panel.</span></h2>
       <p class="small" style="margin:0 0 8px">${st.holdFuture !== false ? `Players see a report once the campaign clock reaches its date${held.length ? `: <b>${plural(held.length, 'report')}</b> ${held.length === 1 ? 'is' : 'are'} ahead of the clock and hidden from them` : ''}. Clearance applies as well.` : 'Players see every report their clearance allows, whatever its date.'}</p>
       <div class="btn-row"><button class="btn primary" data-act="intel-new">${icon('plus', 16)} New report</button>
         <button class="btn" data-act="intel-hold" data-v="${st.holdFuture !== false ? '0' : '1'}">${st.holdFuture !== false ? 'Show future-dated reports to players' : 'Hold reports until their date'}</button></div></section>` : '';
+  const reports = `<section class="plate ip-reports"><div class="record-head"><h2>Intelligence reports</h2><span class="small muted">${plural(rows.length, 'report')}</span></div>${chips}${tools}
+    ${rows.length ? `<ol class="it-list">${body}</ol>` : `<div class="empty">${all.length ? 'No reports match.' : gm ? 'No reports yet. <b>New report</b> writes one, or load reports with System Administration → Restore from backup.' : 'No reports have been released to you yet.'}</div>`}</section>`;
   return `<div class="page-head"><div><p class="kicker">OPERATIONS · J2</p><h1>Intelligence</h1>
-      <p>Situation reports, assessments and bulletins in in-world order. The campaign clock stands at <b>${esc(fmtCampaign(cd))}</b>.${gm ? '' : ' You see what your clearance allows.'}</p></div></div>
-    ${gmPanel}${chips}${tools}
-    ${rows.length ? `<ol class="it-list">${body}</ol>` : `<div class="empty">${all.length ? 'No reports match.' : gm ? 'No reports yet. <b>New report</b> writes one, or load reports with System Administration → Restore from backup.' : 'No reports have been released to you yet.'}</div>`}`;
+      <p>The theatre picture, intelligence reports and the news, as the campaign clock stands at <b>${esc(fmtCampaign(cd))}</b>.${gm ? '' : ' You see what your clearance allows.'}</p></div></div>
+    ${gmPanel}${intelOverviewHtml(visible.filter(r => intelCat(r) !== 'system'))}<div class="ip-grid">${reports}${intelNewsHtml(gm)}</div>`;
 }, { shared: true, dept: 'OPS' });
 ACTIONS['intel-cat'] = d => { S.ui.intelF.cat = d.c; render(); };
 ACTIONS['intel-order'] = () => { S.ui.intelF.newest = !S.ui.intelF.newest; render(); };
@@ -19044,14 +19228,15 @@ route('intel-report', 'Intelligence report', function () {
 const intelPostState = id => S.ui.intelPost && S.ui.intelPost.id === id ? S.ui.intelPost : (S.ui.intelPost = { id, mode: null, map: true, channel: '' });
 const intelHash = t => { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36) + '.' + t.length; };
 const intelSig = (r, mode, map) => intelHash(JSON.stringify([r.title, r.text, r.summary, r.bluf, r.ref, r.dtg, r.clearance, r.campaignDate, r.originator, r.maps, mode, map]));
-function intelChannel(chans) {
-  const want = intelSettings().channel; if (want && chans.indexOf(want) !== -1) return want;
+function intelChannel(chans, r) {
+  const news = r && intelCat(r) === 'news', st = intelSettings(), want = news ? st.newsChannel : st.channel; if (want && chans.indexOf(want) !== -1) return want;
+  if (news) { const n = chans.find(c => /news|unws|bulletin|announce/.test(c)); if (n) return n; }
   return chans.find(c => /intel/.test(c)) || chans.find(c => /sitrep|situation|briefing|news|announce/.test(c)) || chans.find(c => c === 'default') || chans[0] || 'default';
 }
 function intelGmPanel(r) {
   const ds = S.discordState || {}, dc = r.discord || {}, ps = intelPostState(r.id), cl = intelCl(r), hasMap = (r.maps || []).some(m => m && m.bounds);
   const mode = ps.mode || dc.mode || (cl >= 2 ? 'notice' : 'summary'), withMap = hasMap && mode === 'summary' && ps.map !== false;
-  const chans = ds.status === 'ready' ? ds.channels : [], ch = ps.channel || intelChannel(chans), busy = S.ui.intelBusy;
+  const chans = ds.status === 'ready' ? ds.channels : [], ch = ps.channel || intelChannel(chans, r), busy = S.ui.intelBusy;
   const stale = dc.messageId && dc.sig !== intelSig(r, mode, withMap);
   const held = intelHeld(r), future = (r.campaignDate || '') > campaignDate();
   const discord = ds.status === 'ready' ? `<div class="ir-discord"><div class="form-grid">
@@ -19078,7 +19263,7 @@ function intelGmPanel(r) {
 ACTIONS['intel-release'] = d => { const raw = clone(S.store.sitreps[d.id]); if (!raw) return; raw.releaseEarly = d.v === '1';
   run(async () => { await Data.put('sitreps', d.id, raw); await Data.audit('intel.release', 'sitreps', d.id, `${raw.title}: ${raw.releaseEarly ? 'released ahead of its date' : 'held until its date'}`).catch(() => {}); },
     raw.releaseEarly ? 'Released to cleared players.' : 'Held until its date.'); };
-CHANGES['intel-channel'] = v => { intelPostState(S.ui.intelId).channel = v; const s = intelSettings(); delete s.id; s.channel = v; Data.put('settings', 'intel', s).then(() => render()).catch(e => toast((e && e.message) || 'Couldn’t save the channel.', true)); };
+CHANGES['intel-channel'] = v => { intelPostState(S.ui.intelId).channel = v; const s = intelSettings(), r = get('sitreps', S.ui.intelId); delete s.id; s[r && intelCat(r) === 'news' ? 'newsChannel' : 'channel'] = v; Data.put('settings', 'intel', s).then(() => render()).catch(e => toast((e && e.message) || 'Couldn’t save the channel.', true)); };
 CHANGES['intel-mode'] = v => { intelPostState(S.ui.intelId).mode = v; render(); };
 ACTIONS['intel-post-map'] = (d, el) => { intelPostState(S.ui.intelId).map = !!el.checked; render(); };
 ACTIONS['intel-delete'] = d => { const r = get('sitreps', d.id); if (!r) return;
@@ -19118,7 +19303,7 @@ async function intelPost(id, fresh) {
   const r = get('sitreps', id); if (!r) throw new Error('That report is gone.');
   const ps = intelPostState(id), dc = r.discord || {}, mode = ps.mode || dc.mode || (intelCl(r) >= 2 ? 'notice' : 'summary');
   const map = mode === 'summary' && ps.map !== false ? (r.maps || []).find(m => m && m.bounds) : null;
-  const api = S.discordApi || await window.claude.use('discord'), chans = (S.discordState && S.discordState.channels) || await api.channels(), ch = ps.channel && chans.indexOf(ps.channel) !== -1 ? ps.channel : intelChannel(chans);
+  const api = S.discordApi || await window.claude.use('discord'), chans = (S.discordState && S.discordState.channels) || await api.channels(), ch = ps.channel && chans.indexOf(ps.channel) !== -1 ? ps.channel : intelChannel(chans, r);
   const file = map ? { blob: await intelMapBlob(map, 1400), name: 'intel-map.png' } : null;
   const payload = { username: BRAND.code, content: '', embeds: [intelEmbed(r, mode, !!file)] };
   let res = null, edited = false;
@@ -19246,7 +19431,7 @@ CHANGES['intel-upd-target'] = (v, d) => { const u = S.ui.intel.r.world.updates[N
 CHANGES['intel-upd-field'] = (v, d) => { const u = S.ui.intel.r.world.updates[Number(d.i)]; u.field = v; const rec = S.store[u.col] && S.store[u.col][u.id]; u.value = rec && rec[v] != null ? rec[v] : v === 'threat' ? 3 : v === 'trend' ? 'holding' : 'active'; render(); };
 ACTIONS['intel-dtg'] = () => { const r = S.ui.intel.r; r.dtg = intelDtg(r.campaignDate, '0900'); render(); };
 function intelEditMap(m, i) {
-  const P = `ui/intel/r/maps/${i}`, pick = S.ui.intel.pick, show = Object.assign({ territory: true, fronts: true, hives: true, bases: true, grid: true }, m.show || {});
+  const P = `ui/intel/r/maps/${i}`, pick = S.ui.intel.pick, show = Object.assign({ territory: true, fronts: true, hives: true, bases: true, grid: true, gridref: false }, m.show || {});
   const zones = list('zones').filter(z => z.status !== 'archived').sort((a, b) => a.name.localeCompare(b.name));
   const preview = intelMapSvg(m, { pick: !!pick && pick.m === i, m: i });
   const frow = (f, j) => { const ft = intelF(f.type), on = pick && pick.m === i && pick.f === j, P2 = `${P}/features/${j}`;
@@ -19263,7 +19448,7 @@ function intelEditMap(m, i) {
       <label class="field wide">Caption<input type="text" id="im-c-${i}" data-bind="${P}/caption" data-norender value="${esc(m.caption || '')}" placeholder="What the map shows, and as at when"></label>
       <label class="field">Bounds (W S E N)<input type="text" id="im-b-${i}" data-change="intel-bounds" data-m="${i}" value="${esc((m.bounds || []).join(' '))}"></label>
       <label class="field">Frame on a zone<select id="im-z-${i}" data-change="intel-frame" data-m="${i}"><option value="">Choose…</option>${zones.map(z => `<option value="${esc(z.id)}">${esc(z.name)}</option>`).join('')}</select></label></div>
-    <div class="ie-show small">${[['territory', 'BETA territory'], ['fronts', 'Front lines'], ['hives', 'Hives'], ['bases', 'Bases'], ['grid', 'Grid']].map(([k, l]) => `<label><input type="checkbox" data-act="intel-show" data-m="${i}" data-k="${k}" ${show[k] ? 'checked' : ''}> ${l}</label>`).join('')}
+    <div class="ie-show small">${[['territory', 'BETA territory'], ['fronts', 'Front lines'], ['hives', 'Hives'], ['bases', 'Bases'], ['grid', 'Grid'], ['gridref', 'Grid references']].map(([k, l]) => `<label><input type="checkbox" data-act="intel-show" data-m="${i}" data-k="${k}" ${show[k] ? 'checked' : ''}> ${l}</label>`).join('')}
       <span class="muted">East of 180° is fine: 120 30 200 70 runs past the date line to Alaska.</span></div>
     <div class="ie-preview intel-doc">${pick && pick.m === i ? `<p class="ie-pickhint">Click the map to add points to feature ${pick.f + 1} (${esc(intelF(m.features[pick.f].type)[1].toLowerCase())}).</p>` : ''}${preview.svg}${intelLegendHtml(preview.legend, 'ie' + i)}</div>
     <div class="scroll-x"><table class="data ie-feats"><thead><tr><th>Symbol</th><th>Label</th><th>Legend</th><th>Points (longitude latitude)</th><th></th></tr></thead><tbody>${(m.features || []).map(frow).join('') || '<tr><td colspan="5" class="small muted">No features yet: the map shows the world map’s territory, fronts, hives and bases.</td></tr>'}</tbody></table></div>
@@ -19285,7 +19470,9 @@ DRAWERS_REG('intel-edit', function () {
       <label class="field">Period covered<input type="text" id="ie-per" data-bind="${P}/period" data-norender value="${esc(r.period || '')}" placeholder="03–14 MAR 2012"></label>
       <label class="field">Originator<input type="text" id="ie-org" data-bind="${P}/originator" data-norender value="${esc(r.originator || '')}" placeholder="UN General Staff J2, Far East Assessment Cell"></label>
       <label class="field wide">Distribution<input type="text" id="ie-dist" data-bind="${P}/distribution" data-norender value="${esc(r.distribution || '')}"></label>
-      <label class="field wide">Caveat on the banner<input type="text" id="ie-cav" data-bind="${P}/caveat" data-norender value="${esc(r.caveat || '')}" placeholder="e.g. NOT RELEASABLE TO SOVIET ALASKAN COMMAND"></label></div>
+      <label class="field wide">Caveat on the banner<input type="text" id="ie-cav" data-bind="${P}/caveat" data-norender value="${esc(r.caveat || '')}" placeholder="e.g. NOT RELEASABLE TO SOVIET ALASKAN COMMAND"></label>
+      ${intelCat(r) === 'news' ? `<label class="field">Kicker (news)<input type="text" id="ie-kick" data-bind="${P}/kicker" data-norender value="${esc(r.kicker || '')}" placeholder="e.g. The Compact"></label>
+      <label class="field">Byline (news)<input type="text" id="ie-by" data-bind="${P}/byline" data-norender value="${esc(r.byline || '')}" placeholder="e.g. From the UNWS Yokohama bureau"></label>` : ''}</div>
     <label class="small"><input type="checkbox" data-bind="${P}/releaseEarly" ${r.releaseEarly ? 'checked' : ''}> Release to cleared players before its in-world date</label>
     <h3 style="margin-top:14px">Bottom line</h3><div class="form-grid">
       <label class="field">Headline figure<input type="text" id="ie-bf" data-bind="${P}/bluf/figure" data-norender value="${esc(r.bluf.figure || '')}" placeholder="≈60%"></label>
@@ -19327,7 +19514,7 @@ DRAWERS_REG('intel-edit', function () {
 });
 function intelClean(c) {
   const out = clone(c);
-  ['title', 'sub', 'docType', 'ref', 'dtg', 'period', 'originator', 'distribution', 'caveat', 'text', 'summary'].forEach(k => { out[k] = String(out[k] || '').trim(); if (!out[k] && k !== 'title' && k !== 'text') delete out[k]; });
+  ['title', 'sub', 'docType', 'ref', 'dtg', 'period', 'originator', 'distribution', 'caveat', 'text', 'summary', 'kicker', 'byline'].forEach(k => { out[k] = String(out[k] || '').trim(); if (!out[k] && k !== 'title' && k !== 'text') delete out[k]; });
   out.clearance = Number(out.clearance) || 0; out.releaseEarly = !!out.releaseEarly;
   out.bluf = { text: String((out.bluf || {}).text || '').trim(), figure: String((out.bluf || {}).figure || '').trim(), note: String((out.bluf || {}).note || '').trim() };
   if (!out.bluf.text) delete out.bluf;
@@ -19344,7 +19531,7 @@ ACTIONS['intel-save'] = d => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(c.campaignDate || '')) { toast('Give the report an in-world date.', true); E.tab = 'report'; render(); return; }
   const id = E.isNew || !c.id ? newId('sit') : c.id, prev = (S.store.sitreps || {})[id] || {};
   const clean = intelClean(c), next = Object.assign({}, prev, clean, { at: prev.at || nowIso(), editedAt: nowIso() });
-  ['bluf', 'maps', 'world', 'sub', 'docType', 'ref', 'dtg', 'period', 'originator', 'distribution', 'caveat', 'summary'].forEach(k => { if (!(k in clean)) delete next[k]; });
+  ['bluf', 'maps', 'world', 'sub', 'docType', 'ref', 'dtg', 'period', 'originator', 'distribution', 'caveat', 'summary', 'kicker', 'byline'].forEach(k => { if (!(k in clean)) delete next[k]; });
   run(async () => {
     await Data.put('sitreps', id, next);
     await Data.audit('intel.save', 'sitreps', id, `Report ${E.isNew ? 'written' : 'edited'}: ${next.title} (${fmtCampaign(next.campaignDate)}, ${clearanceName(next.clearance)})`).catch(() => {});
@@ -19377,8 +19564,8 @@ ROUTES.situation.view = function () {
 /* Help for both pages. */
 if (typeof PAGE_HELP !== 'undefined') {
   PAGE_HELP.intel = { title: 'Intelligence', intro: 'Every situation report, assessment and bulletin, in the order things happened in the story.',
-    steps: ['Reports are listed by their <b>in-world date</b>, with the campaign clock marked where we are now.', 'Choose a report to read it in full, with its maps.', 'Use the type buttons or the search to find one. What you see depends on your clearance.'],
-    sections: [['Command Authority', 'Command Authority panel', '<p><b>New report</b> writes one. Reports dated after the campaign clock stay hidden from players until the clock gets there; the other button shows them anyway.</p>', true]] };
+    steps: ['The <b>theatre picture</b> shows where things are happening: choose a numbered pin, or its line under the map, to read that report.', '<b>Intelligence reports</b> are listed by their in-world date, with the campaign clock marked where we are now. Use the type buttons or the search to find one.', '<b>News</b> has the latest public stories. What you see depends on your clearance.'],
+    sections: [['Theatre picture', 'Theatre picture', '<p>The world map as it stands, with a pin for each report that has a map. Switch between the Far East, Europe and Africa, and the whole world.</p>'], ['Intelligence reports', 'Intelligence reports', '<p>Every report in in-world order. Choose one to read it in full.</p>'], ['News', 'News', '<p>Public news from the UN World Service and others, newest first. Choose a headline for the whole story.</p>'], ['Command Authority', 'Command Authority panel', '<p><b>New report</b> writes one. Reports dated after the campaign clock stay hidden from players until the clock gets there; the other button shows them anyway. <b>Post news</b> in the News panel adds a story, and can post it to Discord.</p>', true]] };
   PAGE_HELP['intel-report'] = { title: 'Intelligence report', intro: 'One report in full: its bottom line, maps and text. The arrows at the top step through the timeline.',
     steps: ['Read the <b>bottom line</b> first: it’s the short version.', 'The maps use the legend under each one: blue is friendly, red is BETA, amber is a warning.', '<b>Copy link</b> gives you a link to this report to share in Discord.'],
     sections: [['Command Authority', 'Command Authority panel', '<p>Edit the report, post a summary to Discord (posting again updates the same message), download it as an image, release it early, and apply its world map changes.</p>', true]] };
