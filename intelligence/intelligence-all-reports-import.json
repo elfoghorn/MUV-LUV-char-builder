@@ -2,25 +2,175 @@
  "system": "UNTSF-COMM",
  "exportedAt": "2026-12-17T11:30:00.000Z",
  "importMode": "merge",
- "note": "All intelligence reports, news and maps for the Intelligence page (17 December 2026). Load with \"Update only the fields in this file\".",
+ "note": "All intelligence reports, news and maps for the Intelligence page (17 December 2026), with the fuller texts, bottom lines, summaries and maps for the earlier reports. Load with \"Update only the fields in this file\".",
  "collections": {
   "sitreps": {
    "sit-intel-volkova-debrief": {
     "kind": "gm",
     "title": "Debrief: Blagoveshchensk (Volkova patrol)",
-    "text": "Soviet Army, Siberian Front. Reconnaissance debrief, Snr Lt Volkova D. A., 41st Independent Reconnaissance Squadron. Obtained by UNFEC J2 through liaison. Translated.\n\n- Patrol reached 4 km from the H19 monument. No BETA seen, not even Soldier class. No laser fire. Monument cold, with frost on it.\n- Two visible entrances closed, not collapsed: filled with fresh hive-wall material.\n- A regular hum felt through the frame on landing, \"like standing on top of a ship's engine room\".\n- Pilot's assessment: \"It isn't empty. It's busy somewhere we can't see. I would not move the front up to it.\"\n\nJ2 note: Siberian Front command cited this patrol on 25 September as confirming H19 \"inactive and approachable\". Volkova's assessment was left out.",
+    "text": "## 1. Patrol details\n\n| | |\n| --- | --- |\n| Unit | 41st Independent Reconnaissance Squadron, Siberian Front |\n| Patrol | Two frames: Senior Lieutenant Volkova D. A. (lead) and her wingman (name withheld in the source) |\n| Date | 19 September 2011, launched before dawn |\n| Launch point | Forward landing ground north of Svobodny, on the Rassvet corridor |\n| Profile | Nap of the earth, about 12 m, inside expected laser cover the whole way |\n| Closest approach | About 4 km from the H19 monument |\n| On station | About 25 minutes, with one landing to take samples |\n| Interviewer | A major of the Siberian Front intelligence staff (name withheld in the source) |\n\n## 2. Transcript\n\n**Q:** Your patrol reached the hive?\n\n**A:** Within four kilometres of the monument. Closer than anyone has been in fifteen years.\n\n**Q:** Describe what you saw.\n\n**A:** Nothing moving. No BETA at all, not even Soldier class at the perimeter. We flew in at twelve metres the whole way, waiting for the Lasers. Nothing. No lock warnings, not once. The monument is cold. You could see frost on it.\n\n**Q:** The entrances?\n\n**A:** The two we could see were closed. Not collapsed. Closed. The openings had been filled with the same material as the hive walls, and it looked new. Smooth. Collapsed ground has rubble round it. This had none.\n\n**Q:** Anything else?\n\n**A:** The ground. When we set down to take samples you could feel it through the frame. Not a tremor, a hum, very regular. My wingman said it was like standing on top of a ship's engine room. It didn't change the whole time we were down.\n\n**Q:** The samples?\n\n**A:** Soil from where we set down, and a scraping from the nearest entrance. Handed to the regiment's chemist at Svobodny the same afternoon.\n\n**Q:** Your assessment?\n\n**A:** Comrade Major, I'm a reconnaissance pilot. I report what I see.\n\n**Q:** For the record.\n\n**A:** It isn't empty. It's busy somewhere we can't see. I would not move the front up to it.\n\n## 3. J2 notes\n\n- **What Moscow was told.** Siberian Front command cited this patrol in its report of 25 September 2011 to the Soviet government as confirming that the hive was \"inactive and approachable\". Senior Lieutenant Volkova's final assessment was not included. The same phrase was used to justify the assault of 3 March 2012.\n- **The hum.** The Deep Seismic Array station in Alaska recorded continuous low-frequency activity under the Amur basin from July 2011 (ORS-11/212). Volkova's report is the only account from someone standing on the ground above it.\n- **The samples.** J2 asked for the results through liaison in November 2011 and again in January 2012. No reply has been received.\n- **The entrances.** Fresh sealing material at H19 was confirmed from orbit in September 2011, with two sites in China.\n- **Source grading.** B2. Experienced reconnaissance eishi, first-hand observation. The transcript shows pressure from the interviewer to soften the assessment, which she did not do.\n\n## 4. Volkova\n\nThe 41st Independent Reconnaissance Squadron was withdrawn to Anadyr in December 2011 to refit. J2 does not know whether Senior Lieutenant Volkova is still serving with it.",
     "campaignDate": "2011-09-19",
     "at": "2026-12-17T11:00:00.000Z",
     "clearance": 2,
     "category": "recon",
-    "docType": "Reconnaissance debrief",
-    "ref": "41 IRS debrief, 19 SEP 11",
-    "originator": "Soviet Army, Siberian Front (via UNFEC J2 liaison)"
+    "docType": "Reconnaissance debrief (translated transcript)",
+    "ref": "41 IRS debrief, 19 SEP 11 · J2 liaison file LN/SU/11-088",
+    "originator": "Soviet Army, Siberian Front (via UNFEC J2 liaison)",
+    "distribution": "UNFEC J2; J2 liaison cell, Anchorage",
+    "caveat": "Soviet-origin material. Not releasable to Soviet Alaskan Command without J2 approval",
+    "sub": "A Soviet patrol flies to within 4 km of the Blagoveshchensk Hive during the Silence and finds it sealed, cold and humming.",
+    "bluf": {
+     "figure": "4 km",
+     "note": "closest approach to H19 in fifteen years",
+     "text": "A two-frame Soviet patrol reached **4 km from the H19 monument** on 19 September 2011 without seeing a single BETA or drawing laser fire. The entrances were **sealed with fresh material**, the monument was cold, and the ground **hummed** under the frames. The pilot's verdict: \"It isn't empty. It's busy somewhere we can't see.\" Siberian Front command reported the hive as \"inactive and approachable\" and left her verdict out."
+    },
+    "summary": "A Soviet recon patrol got within 4 km of H19 in September 2011: no BETA, no lasers, entrances sealed with fresh material and the ground humming underfoot. The pilot, Snr Lt Volkova, warned it was \"busy somewhere we can't see\". Her command reported it as \"inactive and approachable\" and left her warning out.",
+    "maps": [
+     {
+      "title": "Figure 1 — Volkova patrol, 19 September 2011",
+      "caption": "Route reconstructed from the transcript. Laser cover is the UN planning figure for H19.",
+      "bounds": [
+       124.553,
+       49.542,
+       131.253,
+       51.692
+      ],
+      "show": {
+       "bases": false,
+       "fronts": false,
+       "gridref": true,
+       "hiveSize": 2.2,
+       "hiveLabels": false
+      },
+      "features": [
+       {
+        "type": "laser",
+        "points": [
+         [
+          127.53,
+          50.27
+         ]
+        ],
+        "label": "EXPECTED LASER COVER ≈ 55 KM",
+        "legend": "Expected laser cover",
+        "radiusKm": 55,
+        "ls": "mono",
+        "lp": [
+         127.53,
+         49.716
+        ]
+       },
+       {
+        "type": "target",
+        "points": [
+         [
+          127.53,
+          50.27
+         ]
+        ],
+        "legend": "-",
+        "radiusKm": 9
+       },
+       {
+        "type": "axis",
+        "points": [
+         [
+          128.13,
+          51.38
+         ],
+         [
+          127.95,
+          50.95
+         ],
+         [
+          127.7,
+          50.55
+         ],
+         [
+          127.56,
+          50.31
+         ]
+        ],
+        "label": "PATROL ROUTE",
+        "sub": "two frames at about 12 m",
+        "legend": "Patrol route",
+        "ls": "mono",
+        "lp": [
+         129.6,
+         50.9
+        ]
+       },
+       {
+        "type": "position",
+        "points": [
+         [
+          128.13,
+          51.38
+         ]
+        ],
+        "label": "SVOBODNY",
+        "sub": "Forward landing ground",
+        "legend": "Friendly HQ / base / position",
+        "la": "start",
+        "lp": [
+         128.176,
+         51.375
+        ]
+       },
+       {
+        "type": "callout",
+        "points": [
+         [
+          127.56,
+          50.31
+         ],
+         [
+          126.203,
+          50.1
+         ]
+        ],
+        "label": "CLOSEST APPROACH ≈ 4 KM",
+        "sub": "Set down for samples · hum felt through the frame"
+       },
+       {
+        "type": "callout",
+        "points": [
+         [
+          127.53,
+          50.27
+         ],
+         [
+          129.08,
+          49.912
+         ]
+        ],
+        "label": "ENTRANCES SEALED",
+        "sub": "Fresh material · no rubble · monument frosted"
+       },
+       {
+        "type": "label",
+        "points": [
+         [
+          127.53,
+          50.096
+         ]
+        ],
+        "label": "H19 BLAGOVESHCHENSK HIVE",
+        "style": "hive",
+        "size": 13
+       }
+      ]
+     }
+    ],
+    "pin": [
+     127.56,
+     50.4
+    ]
    },
    "sit-intel-ors-11-212": {
     "kind": "gm",
     "title": "Orbital Reconnaissance Summary ORS-11/212",
-    "text": "UN Space Command, Orbital Reconnaissance Directorate. UN SECRET. Covers BETA inactivity from 9 February 2011. Sources: reconnaissance constellation, Deep Seismic Array (Britain, Rhineland, Korea, Japan, Taiwan, Alaska), long-range TSF patrols.\n\n- Feb: surface movement stops at every monitored hive within 48 hours.\n- Mar: hive monument heat output falls 30–60%, most at the Successor (southern Urals).\n- Apr–May: tunnelling below 4 km at the Successor, deeper than ever recorded.\n- Jun: main halls of several European and Chinese hives partly empty. BETA mass near the surface down by more than half; the rest unaccounted for.\n- Jul: low-frequency activity spreading outward from hives at 1–2 km depth on new routes.\n- Aug: movement beneath the Sea of Japan and the Bohai Sea, confirmed by navy sonar.\n- Sep: entrances sealed with fresh material at Blagoveshchensk and two sites in China.\n\nAnalyst comment: the July routes lead to no front line. They run beneath transport routes behind human lines, including two Compact rail corridors and the approaches to three ports. Recommend passing to logistics commands urgently.\nDirectorate note: assessed as a probable artefact of the seismic model. Not forwarded. Review Q1 2012.",
+    "text": "## 1. Sources\n\n| Source | Coverage | Notes |\n| --- | --- | --- |\n| Reconnaissance constellation | Imagery, thermal and radar mapping of every known hive, at least twice a day | Cloud over the Urals cost 11 days of thermal data in March and April |\n| Deep Seismic Array | Stations in Britain, the Rhineland, Korea, Japan, Taiwan and Alaska | Resolves activity to about 2 km depth near a station, 4 km at best |\n| Navy sonar | Sea of Japan and Bohai Sea patrols | From August only |\n| Long-range TSF patrols | Where available | Soviet material through UNFEC J2 liaison |\n\n## 2. Observations by month\n\n| Period | Observation |\n| --- | --- |\n| Feb 2011 | Surface movement ceases at all monitored hives within 48 hours. No BETA observed above ground outside hive perimeters |\n| Mar | Thermal output at hive monuments falls by 30–60%. The Successor in the southern Urals falls furthest |\n| Apr–May | Tunnelling detected at depths not previously recorded, below 4 km at the Successor |\n| Jun | Radar passes show the main halls of several European and Chinese hives partly empty. Estimated BETA mass near the surface falls by more than half. Location of the remainder unknown |\n| Jul | Low-frequency activity spreading outward from hives at 1–2 km depth, along routes not previously used |\n| Aug | Activity beneath the Sea of Japan and the Bohai Sea. Navy sonar confirms movement on the seabed |\n| Sep | Long-range patrols report hive entrances sealed with fresh material at Blagoveshchensk and two sites in China |\n| Oct | Mapping of the July routes completed. See section 4 and the analyst comment |\n\n## 3. Hives in the Far East and the Urals\n\n| Hive | Surface movement | Thermal output | Deep activity | Entrances |\n| --- | --- | --- | --- | --- |\n| The Successor (H27) | None since 10 Feb | Down 58% | Tunnelling below 4 km from April | Not observed |\n| Chongqing (H16) | None since 10 Feb | Down 49% | Outward routes from July | Sealed (Sep) |\n| Ulan Bator (H18) | None since 11 Feb | Down 37% | Deepening | Open |\n| Blagoveshchensk (H19) | None since 10 Feb | Down 41% | Continuous hum at 1.5–2 km | Sealed (Sep, Soviet patrol) |\n| Cheorwon (H20) | None since 11 Feb | Down 44% | Outward routes from July | Not observed |\n| Olyokminsk (H23) | None since 10 Feb | Down 35% | Deepening | Open |\n| Verkhoyansk (H25) | None since 11 Feb | Down 33% | Deepening | Open |\n| Evensk (H26) | None since 11 Feb | Down 30% | Low | Open |\n\nThe hives are not dying. They are digging. Nothing in the record suggests a hive running down: they have gone below where we can see.\n\n## 4. Routes mapped July to October\n\n| Route | From | Depth | Runs beneath | Mapped |\n| --- | --- | --- | --- | --- |\n| 1 | Cheorwon (H20) area | 1–2 km, rising to under 1 km offshore | The floor of the Sea of Japan, towards the coast between Maizuru and Hamada | ≈ 520 km |\n| 2 | Chinese interior | 1–2 km | The Bohai Sea, towards the rail corridor and the approaches to two ports of the Shandong pocket | ≈ 610 km |\n| 3 | Blagoveshchensk (H19) | 1.5–2 km | Northward along the Rassvet corridor towards Tynda | ≈ 400 km |\n\nWhere the routes can be traced, none leads towards a front line. All three run beneath or alongside transport routes behind human lines: two Compact rail corridors and the approaches to three ports.\n\n## 5. Analyst comment\n\nThe tunnel routes mapped from July onward do not lead towards any front line. Where they can be traced, they run beneath or alongside major transport routes behind human lines, including two Compact rail corridors and the approaches to three ports. I cannot explain why the BETA would route tunnels this way. I recommend this finding is passed to logistics commands urgently.\n\nDuty analyst, Seismic Interpretation Section\n\n## 6. Directorate note\n\nAssessed as a probable artefact of the seismic model. Not forwarded. Review in Q1 2012.\n\n## 7. UNFEC J2 annotation, February 2012\n\nORS-11/212 reached UNFEC J2 on 21 November 2011, sixteen days after the Silence ended. On the night of 4 to 5 November the BETA cut the Siberian corridor, struck the rail lines to the Shandong ports and undermined the San'in line, within six hours of each other. All three attacks fell on or near the routes in section 4.",
     "campaignDate": "2011-10-30",
     "at": "2026-12-17T11:00:01.000Z",
     "clearance": 3,
@@ -28,35 +178,200 @@
     "docType": "Orbital reconnaissance summary",
     "ref": "ORS-11/212",
     "originator": "UN Space Command, Orbital Reconnaissance Directorate",
-    "period": "9 FEB – 30 OCT 2011"
+    "period": "9 FEB – 30 OCT 2011",
+    "dtg": "301200Z OCT 11",
+    "distribution": "UN Space Command; UN General Staff J2 (not forwarded to theatre commands)",
+    "sub": "Nine months of the Silence from orbit and from the seismic array: the hives are not dying, they are digging, and the new tunnels lead behind human lines.",
+    "bluf": {
+     "figure": ">50%",
+     "note": "of BETA mass near the surface unaccounted for",
+     "text": "The hives went quiet within 48 hours in February 2011, then **dug**: below 4 km at the Successor, and outward from July on new routes 1–2 km down. More than half the BETA near the surface has gone somewhere we can't see. The July routes **lead to no front line**. They run under two Compact corridors and the approaches to three ports. The analyst asked for this to go to logistics commands. **It was not forwarded.**"
+    },
+    "summary": "Orbital and seismic watch through the Silence: the hives cooled and dug deeper, more than half the BETA near the surface vanished, and from July new tunnels ran 1–2 km down under two Compact rail corridors and three port approaches, not towards any front. The analyst's warning was filed as a model artefact and not forwarded. It reached UNFEC 16 days after those exact routes were hit.",
+    "maps": [
+     {
+      "title": "Figure 1 — Seismic routes mapped July to October 2011",
+      "caption": "Approximate. Depth 1–2 km. From the Deep Seismic Array and navy sonar.",
+      "bounds": [
+       108,
+       32,
+       152,
+       55
+      ],
+      "show": {
+       "bases": false
+      },
+      "features": [
+       {
+        "type": "beta",
+        "points": [
+         [
+          127.2,
+          38.2
+         ],
+         [
+          129.6,
+          37.6
+         ],
+         [
+          132.2,
+          36.6
+         ],
+         [
+          134.0,
+          35.75
+         ]
+        ],
+        "label": "ROUTE 1",
+        "sub": "under the Sea of Japan",
+        "legend": "Seismic route (BETA)",
+        "labelAt": "start",
+        "labelSide": "left"
+       },
+       {
+        "type": "beta",
+        "points": [
+         [
+          113.5,
+          36.2
+         ],
+         [
+          117.0,
+          37.9
+         ],
+         [
+          119.6,
+          38.3
+         ],
+         [
+          121.2,
+          37.4
+         ]
+        ],
+        "label": "ROUTE 2",
+        "sub": "under the Bohai Sea",
+        "legend": "Seismic route (BETA)",
+        "labelAt": "start",
+        "labelSide": "left"
+       },
+       {
+        "type": "beta",
+        "points": [
+         [
+          127.53,
+          50.27
+         ],
+         [
+          128.1,
+          51.6
+         ],
+         [
+          126.6,
+          53.8
+         ]
+        ],
+        "label": "ROUTE 3",
+        "sub": "along the Rassvet corridor",
+        "legend": "Seismic route (BETA)",
+        "labelAt": "end",
+        "labelSide": "left"
+       },
+       {
+        "type": "warning",
+        "points": [
+         [
+          134.3,
+          35.55
+         ]
+        ],
+        "label": "SAN'IN COAST",
+        "sub": "Maizuru to Hamada",
+        "legend": "Route ends behind human lines",
+        "labelSide": "below"
+       },
+       {
+        "type": "warning",
+        "points": [
+         [
+          121.6,
+          36.9
+         ]
+        ],
+        "label": "SHANDONG PORTS",
+        "sub": "and rail corridor",
+        "legend": "Route ends behind human lines",
+        "labelSide": "below"
+       },
+       {
+        "type": "warning",
+        "points": [
+         [
+          127.6,
+          52.6
+         ]
+        ],
+        "label": "RASSVET CORRIDOR",
+        "legend": "Route ends behind human lines",
+        "labelSide": "right"
+       },
+       {
+        "type": "label",
+        "points": [
+         [
+          136.5,
+          40.5
+         ]
+        ],
+        "label": "SEA OF JAPAN",
+        "style": "sea",
+        "size": 12
+       }
+      ]
+     }
+    ]
    },
    "sit-j2-12014": {
     "kind": "gm",
     "title": "J2 Assessment 12/014: The Silence and After",
-    "text": "UN Far East Command, J2 (Intelligence). UNFEC SECRET. Distribution: Commander UNFEC; CO 77th Tactical Evaluation Battalion; [redacted].\n\nKEY JUDGEMENTS\n\n1. The cessation of BETA offensive activity between February and November 2011 was coordinated across every known hive and began within a 48-hour window. High confidence. This is not consistent with the post-2002 model of an uncoordinated hive network.\n\n2. Five previously unknown BETA strains have been confirmed since November 2011. All appear designed for attacks on infrastructure. None has been observed engaging TSF units by choice. High confidence.\n\n3. Deliveries under the Reconstruction Compact to the Eurasian front fell by approximately 55% between November 2011 and January 2012. In Japan, the San'in line has been cut on eleven separate occasions in the same period. High confidence.\n\n4. BETA target selection correlates with the operational value of a target rather than its exposure. Repeatedly, a lightly guarded site of low importance has been bypassed in favour of a better-guarded site on which more depends. Moderate confidence. J2 does not currently have an explanation for how the BETA are making this distinction.\n\n5. Several eishi reports describe a large BETA form, distinct from known classes, holding position away from engagements. J2 has designated it Conductor for reporting purposes. Low confidence. No photograph or remains exist.\n\nCOMMENT\n\nJ2 cannot rule out that BETA targeting is being informed by human sources, directly or otherwise. This line of inquiry was raised in Assessment 11/229 and has since been restricted at the request of [redacted]. J2 notes the restriction for the record.\n\nRECOMMENDATION\n\nA dedicated evaluation unit should be formed to engage the new strains under controlled conditions, recover specimens and develop counter-doctrine. Yokohama is the obvious location. See activation order UNFEC/OPS/2012/003.",
+    "text": "## 1. Key judgements\n\n- **KJ-1** **The cessation of BETA offensive activity between February and November 2011 was coordinated across every known hive and began within a 48-hour window.** This is not consistent with the post-2002 model of an uncoordinated hive network. J2 assesses that the order originated with the Successor Hive in the southern Urals. High confidence.\n- **KJ-2** **Five previously unknown BETA strains have been confirmed since November 2011.** All appear designed for attacks on infrastructure. None has been observed engaging TSF units by choice. High confidence.\n- **KJ-3** **Deliveries under the Reconstruction Compact to the Eurasian front fell by approximately 55% between November 2011 and January 2012.** In Japan, the San'in line has been cut on eleven separate occasions in the same period. High confidence.\n- **KJ-4** **BETA target selection correlates with the operational value of a target rather than its exposure.** Repeatedly, a lightly guarded site of low importance has been bypassed in favour of a better-guarded site on which more depends. J2 does not currently have an explanation for how the BETA are making this distinction. Moderate confidence.\n- **KJ-5** **Several eishi reports describe a large BETA form, distinct from known classes, holding position away from engagements.** J2 has designated it Conductor for reporting purposes. No photograph or remains exist. Low confidence.\n\n## 2. The Silence\n\nContact stopped on every front between 9 and 11 February 2011. The German front, Korea and the Shandong pocket all reported normal contact on the 8th and none by the 11th. A change that fast, everywhere at once, needs a single source.\n\nThe Successor is the most likely one. Its thermal output fell furthest and first (ORS-11/212), and it was the first hive to tunnel below 4 km. It is the only Reactor-class hive confirmed since the Original Hive fell. The sub-controller form that grew into it near Chelyabinsk between 2002 and 2004 is the only precedent we have for a hive taking command of others.\n\nORS-11/212 recorded tunnels being mapped from July under two Compact corridors and three port approaches. It was not forwarded, and reached UNFEC on 21 November 2011.\n\n## 3. The new strains\n\n| Designation | First confirmed | Where | Role |\n| --- | --- | --- | --- |\n| Gleaner | November 2011 | Shandong corridor | Cuts rail, cable and pipeline in many places at once |\n| Borer | November 2011 | Shandong corridor | Tunnels beneath track beds and defended sites |\n| Hush | December 2011 | San'in line, inferred from sensor records | Masks tunnelling from seismic sensors |\n| Raider | November 2011 | Kolyma road (Soviet report) | Fast attacks on road convoys |\n| Siphon | December 2011 | Shandong, depot at Weifang | Consumes fuel, metal and stores |\n| Conductor | Unconfirmed | See section 6 | Unknown |\n\nFull descriptions will follow in UNFEC Threat Bulletin 12-03.\n\n## 4. The supply campaign\n\n| Month | Deliveries to the Eurasian front (% of plan) | Recorded attacks on supply | San'in line cuts |\n| --- | --- | --- | --- |\n| November 2011 | 68% | 41 | 3 |\n| December 2011 | 54% | 63 | 4 |\n| January 2012 | 45% | 77 | 4 |\n\nNo fortified front-line position anywhere in the theatre has been attacked since 5 November. Every attack has fallen behind the lines.\n\n## 5. Target selection\n\n| Date | Attacked | Left alone | What depended on it |\n| --- | --- | --- | --- |\n| 18 Nov 2011 | Linyi junction, Shandong (two TSF platoons on guard) | Unguarded branch line 6 km away | All ammunition traffic to the pocket's western sector |\n| 22 Dec 2011 | Ust-Nera fuel depot, Kolyma road (garrisoned) | Three road camps on the same stretch | The corridor's winter fuel reserve |\n| 9 Jan 2012 | San'in line, km 214–231 west of Yonago | Coastal halts on either side | Every train to Izumo and Hamada |\n| 14 Jan 2012 | Busan main line, night freight | Daytime passenger services | Night freight carried the front's ammunition |\n\nA random or exposure-led pattern would hit the easy targets. These are not the easy targets.\n\n## 6. The Conductor\n\n| Date | Place | Reported by | What was seen |\n| --- | --- | --- | --- |\n| 26 Nov 2011 | Shandong corridor, near Linyi | Unified Front eishi | A large shape on a ridge about 3 km from the fighting, not moving. Gone when the flight turned towards it |\n| 19 Jan 2012 | North of Wonsan, Korea | Korean Army eishi | Large form at the edge of sensor range during a raid on a depot. Gun camera failed |\n| 2 Feb 2012 | Coast near Maizuru | Imperial Homeland Defence Army eishi | Large form in the surf line while Gleaners worked the track. Submerged when illuminated |\n\nAll three accounts describe something larger than a Fort class that keeps away from the fighting. None is supported by footage.\n\n## 7. Comment\n\nJ2 cannot rule out that BETA targeting is being informed by human sources, directly or otherwise. This line of inquiry was raised in Assessment 11/229 and has since been restricted at the request of [redacted]. J2 notes the restriction for the record.\n\n## 8. Recommendation\n\nA dedicated evaluation unit should be formed to engage the new strains under controlled conditions, recover specimens and develop counter-doctrine. Yokohama is the obvious location. See activation order UNFEC/OPS/2012/003.\n\n## 9. Intelligence gaps\n\n- How the Successor passes orders to the other hives, and how fast.\n- Where the BETA mass that left the surface in 2011 has gone.\n- How the BETA tell a valuable target from an exposed one.\n- Whether the Conductor exists, and what it does.\n- No intact specimen of any new strain has been recovered.\n\n::: sign\nPrepared | Senior analyst, Far East desk | UN Far East Command, J2\nApproved | Assistant Chief of Staff, J2 | UN Far East Command\n:::",
     "campaignDate": "2012-02-09",
     "at": "2026-12-17T11:00:02.000Z",
     "clearance": 3,
     "category": "assessment",
     "ref": "UNFEC J2 12/014",
     "originator": "UN Far East Command, J2 (Intelligence)",
-    "distribution": "Commander UNFEC; CO 77th Tactical Evaluation Battalion; [redacted]"
+    "distribution": "Commander UNFEC; CO 77th Tactical Evaluation Battalion; [redacted]",
+    "docType": "Intelligence assessment",
+    "dtg": "091200I FEB 12",
+    "period": "FEB 2011 – JAN 2012",
+    "sub": "What the Silence was, the five new strains, the campaign against supply, how the BETA choose their targets, and the Conductor.",
+    "bluf": {
+     "figure": "≈55%",
+     "note": "fall in deliveries to the Eurasian front, Nov–Jan",
+     "text": "The Silence was **ordered**, almost certainly from the Successor, and it ended in a campaign against supply. **Five new strains** built for attacking infrastructure have been confirmed. Deliveries to the Eurasian front have fallen by about 55%, and the San'in line has been cut eleven times. The BETA are picking targets **by their value, not their exposure**, and J2 cannot explain how. A new unit is needed to fight the new strains: Yokohama."
+    },
+    "summary": "J2's assessment of the Silence and after: the pause was coordinated from the Successor, five new infrastructure-killing strains have appeared, deliveries to the front are down about 55% and the San'in line has been cut eleven times. The BETA are choosing high-value targets over easy ones and J2 can't say how. A line of inquiry into human sources has been restricted. J2 recommends the evaluation unit that became Lantern."
    },
    "sit-tb-1203": {
     "kind": "gm",
     "title": "Threat Bulletin 12-03: New BETA Strains",
-    "text": "UNFEC Threat Bulletin 12-03. All sizes estimated from eishi reports and partial remains.\n\nThe following strains have been confirmed since November 2011. Effective counter-tactics have not yet been established. All sightings are to be reported to Yokohama with gun-camera footage where available.\n\n• Gleaner (3 m; groups of 50–200): cuts rail, pipelines and cables at many points in one night. Too small and numerous for 120 mm fire. Disperses when engaged.\n• Borer (25 m): tunnels beneath track beds and defended sites. Rarely surfaces. Tunnel collapses are usually the first sign.\n• Hush (8 m): rhythmic ground-striking that masks seismic detection. Always found near Borer activity.\n• Raider (6 m): fast attacks on road convoys; withdraws before reinforcements arrive. Faster than the Destroyer class over open ground.\n• Siphon (15 m): consumes fuel, metal and stores at depots. Heavily armoured. Leaves nothing recoverable.\n• Conductor (size unknown): reported holding position away from engagements. UNCONFIRMED. Designation for reporting purposes only.",
+    "text": "All sizes estimated from eishi reports and partial remains.\n\nThe following strains have been confirmed since November 2011. Effective counter-tactics have not yet been established. All sightings are to be reported to Yokohama with gun-camera footage where available.\n\n## 1. Confirmed strains\n\n| Designation | Est. size | Observed behaviour | Notes |\n| --- | --- | --- | --- |\n| Gleaner | 3 m; groups of 50–200 | Cuts rail, pipelines and cables at many points in one night | Too small and numerous for 120 mm fire. Disperses when engaged |\n| Borer | 25 m | Tunnels beneath track beds and defended sites | Rarely surfaces. Tunnel collapses are usually the first sign |\n| Hush | 8 m | Rhythmic ground-striking that masks seismic detection | Always found near Borer activity |\n| Raider | 6 m | Fast attacks on road convoys; withdraws before reinforcements arrive | Faster than the Destroyer class over open ground |\n| Siphon | 15 m | Consumes fuel, metal and stores at depots | Heavily armoured. Leaves nothing recoverable |\n| Conductor | Unknown | Reported holding position away from engagements | **Unconfirmed.** Designation for reporting purposes only |\n\n## 2. Recognition\n\n- **Gleaner.** Low, flat, pale and eight-legged, with a pair of shear-like forelimbs. Comes in swarms. A full description follows in Supplement A.\n- **Borer.** Long, segmented, grey-brown and seldom seen. The ground giving way is usually the first anyone knows of it. A full description follows in Supplement B.\n- **Hush.** Squat and heavy, with two thick forelimbs that strike the ground in a steady beat, about once a second. Makes no other sound. Seismic sensors read it as traffic or distant artillery, and anything quieter goes unnoticed underneath it.\n- **Raider.** Long-legged and narrow, built for speed. Hunts in groups of six to twelve along roads. Hits the head and tail of a column, then whatever stops in between. Gone within five minutes.\n- **Siphon.** Broad, armoured and slow, with a wide jaw. Comes up inside depots through tunnels and swallows fuel, ammunition and vehicles whole. Leaves bare hardstanding.\n- **Conductor.** No agreed description. Reports describe something larger than a Fort class standing well back from the fighting.\n\n## 3. How they work together\n\n| Combination | Pattern |\n| --- | --- |\n| Borer, Hush, Gleaner | Borer digs a chamber under the target. Hush masks the last minutes. The ground collapses and Gleaners pour out |\n| Borer, Siphon | Borer tunnels into a depot. Siphon follows it in |\n| Raider alone | Road convoys between railheads and units, usually at night |\n\n## 4. Reporting\n\nReport every sighting by the fastest means as a STRAIN report, in this order:\n\n1. STRAIN and the designation, or UNKNOWN.\n2. Grid reference and time.\n3. Estimated number.\n4. What it was doing.\n5. Gun-camera footage held: yes or no.\n\nFootage and any remains go to J2, Yokohama, by the next transport. Do not wait for a full after-action report.\n\n## 5. Supplements\n\nSupplements describing each strain in full will follow as information allows. Supplement A (Gleaner) and Supplement B (Borer) are in preparation.",
     "campaignDate": "2012-02-20",
     "at": "2026-12-17T11:00:03.000Z",
     "clearance": 1,
     "category": "threat",
     "ref": "TB 12-03",
-    "originator": "UN Far East Command"
+    "originator": "UN Far East Command",
+    "docType": "Threat bulletin",
+    "dtg": "200900I FEB 12",
+    "distribution": "All UN and allied units in the theatre",
+    "sub": "Five new BETA strains and an unconfirmed sixth: how to recognise them, how they work together, and how to report them.",
+    "summary": "The theatre's first bulletin on the new strains: Gleaner (3 m swarms that cut rail and cable), Borer (25 m tunneller), Hush (masks seismic sensors), Raider (fast convoy attacks), Siphon (eats depots) and the unconfirmed Conductor. No counter-tactics yet. Report every sighting as a STRAIN report with footage to Yokohama."
    },
    "sit-log-j4-12-07": {
     "kind": "interdiction",
     "title": "J4 Situation Report 12/07: The Starving War",
-    "text": "UN Far East Command J4 (Logistics). UNFEC RESTRICTED.\n\nSince 5 November 2011 the BETA have attacked the supply system behind every front in the theatre and not one fortified position. It is working.\n\nPattern: rail undermined from below (Borer) and cut in many places at once (Gleaner), 3–6 days to repair a section; depots entered from below and emptied (Siphon); convoys hit at speed (Raider); BETA come ashore from the seabed at harbour approaches (3 ships lost at anchor in the Bohai Sea); substations and cables cut hours before a depot is struck.\n\nBy theatre\n- Japan: San'in line cut 11 times, San'yō 4. Reclamation zones on reduced rations since January. Landings between Maizuru and Hamada.\n- Korea: front intact. Rail from Busan at about 60%.\n- Shandong pocket: sea supply only, 2 of 3 ports damaged, about 5 weeks of ammunition.\n- Siberia: corridor cut repeatedly. Forces east of Yakutsk live on air supply. Soviet losses not shared.\n- Europe: outside this command. EU reports rail attacks in France and on the Channel ports.\n\nEffect: front-line units get about 45% of planned deliveries. Training flights down to two a week. Spares worst of all; frames kept flying by stripping damaged ones.\nFailed countermeasures: more escorts (arrive late), more seismic sensors (masked by Hush), decoy trains (ignored), air supply (limited by lasers and fuel).\nForecast: units fall below minimum operating stocks by September 2012. New doctrine is needed; Lantern is the theatre's only dedicated effort.",
+    "text": "## 1. Summary\n\nSince 5 November 2011, BETA forces have conducted a sustained campaign against the supply system that feeds every front in this theatre. In that time they have not attacked a single fortified front-line position. The campaign is working.\n\n## 2. Pattern of attack\n\n- **Rail.** Track beds are undermined from below (Borer class) and lines are cut at many points in one night (Gleaner class). Repairs take three to six days per section, and most sections have been hit more than once.\n- **Depots.** Fuel and ammunition depots are entered from below. Stores are consumed (Siphon class) rather than destroyed, so nothing can be salvaged.\n- **Road convoys.** Columns between railheads and units are attacked at speed (Raider class), and the attackers withdraw before reinforcements arrive.\n- **Ports and shipping.** BETA come ashore from the seabed at harbour approaches. Three supply ships have been lost at anchor in the Bohai Sea.\n- **Power and communications.** Substations and cable lines are cut, often a few hours before a depot is struck.\n\n## 3. Attacks recorded, 5 November 2011 to 23 February 2012\n\n| Type | Japan | Korea | Shandong | Siberia | Total |\n| --- | --- | --- | --- | --- | --- |\n| Rail and road cuts | 15 | 6 | 14 | 19 or more | 54 or more |\n| Depots entered | 2 | 1 | 3 | 4 or more | 10 or more |\n| Convoys attacked | 0 | 3 | 5 | 9 or more | 17 or more |\n| Ships lost | 0 | 0 | 3 | 0 | 3 |\n| Power and cable cuts | 7 | 4 | 9 | not known | 20 or more |\n\nSiberian figures are inferred from air-bridge traffic. Soviet figures are not shared.\n\n## 4. Situation by theatre\n\n| Theatre | Situation |\n| --- | --- |\n| Japan | San'in line cut eleven times, San'yō line four times. Reclamation zones on reduced rations since January. BETA landings on the coast between Maizuru and Hamada |\n| Korea | Front line intact. Rail supply from Busan running at about 60%. Night freight suspended since 3 February |\n| Shandong pocket | Supplied entirely by sea. Two of three ports damaged. Ammunition for about five weeks of normal operations |\n| Siberia (Soviet) | Siberian corridor cut repeatedly since 5 November. Soviet forces east of Yakutsk depend on air supply through the winter. Soviet loss figures not shared |\n| Europe | Outside this command. The EU reports attacks on rail in France and on the Channel ports |\n\n## 5. Deliveries\n\n| Month | Deliveries to front-line units (% of plan) |\n| --- | --- |\n| November 2011 | 68% |\n| December 2011 | 54% |\n| January 2012 | 45% |\n| February 2012 (to the 23rd) | 44% |\n\n## 6. Effect on fighting units\n\nFront-line units in the theatre are receiving about 45% of planned deliveries. Training flights are down to two a week. Spare parts are the worst shortage, and TSFs are being kept serviceable by stripping damaged frames. No unit has been defeated in battle. They are being worn down without one.\n\n| Stocks held (weeks of normal operations) | Ammunition | Fuel | TSF spares |\n| --- | --- | --- | --- |\n| Western Japan | 9 | 6 | 3 |\n| Korea | 7 | 5 | 3 |\n| Shandong pocket | 5 | 4 | 2 |\n| Siberia (Soviet) | not known | not known | not known |\n\n## 7. Countermeasures tried\n\n| Measure | Result |\n| --- | --- |\n| More escorts | Escorts arrive after the attack. The BETA withdraw before contact |\n| More seismic sensors | Readings are masked by Hush-class activity |\n| Decoy trains and false schedules | Ignored. The BETA continue to hit the genuine priority shipments |\n| Air supply | Effective but limited by Laser-class coverage and fuel |\n\n## 8. Assessment\n\nAt the current rate, front-line units in this theatre will fall below minimum operating stocks by September 2012. The supply system cannot be defended by doing more of what we already do. New doctrine is required, and the 77th Tactical Evaluation Battalion, activated in January, is currently the theatre's only dedicated effort to produce it.\n\n## 9. Requests\n\n- **R-1** Priority for the 77th Tactical Evaluation Battalion on TSF spares and jump-unit parts.\n- **R-2** Two further repair companies for the San'in line, based at Yonago and Fukuchiyama.\n- **R-3** Floodlighting and ground-listening posts on every section of the San'in line cut more than once.\n- **R-4** Naval escorts for the Bohai crossing, as requested by the Unified Front.\n- **R-5** Soviet loss and supply figures for the Rassvet corridor, through any available channel.",
     "campaignDate": "2012-02-24",
     "at": "2026-12-17T11:00:04.000Z",
     "clearance": 1,
@@ -201,12 +516,23 @@
        }
       ]
      }
-    ]
+    ],
+    "docType": "Logistics situation report",
+    "dtg": "241800I FEB 12",
+    "period": "5 NOV 11 – 23 FEB 12",
+    "distribution": "Commander UNFEC; J2; J3; theatre logistics commands; CO 77th TEB",
+    "sub": "Four months of BETA attacks on supply across the Far East, what they have cost, and why doing more of the same will not work.",
+    "bluf": {
+     "figure": "≈45%",
+     "note": "of planned deliveries reaching the front",
+     "text": "Since 5 November the BETA have attacked the supply system behind every front in the theatre, and **not one fortified position**. It is working: front-line units get about **45% of planned deliveries**, spares are the worst shortage, and Shandong has about five weeks of ammunition. Escorts, sensors, decoy trains and air supply have all failed. At this rate units fall below minimum stocks by **September 2012**."
+    },
+    "summary": "J4's account of the Starving War: since November the BETA have hit rail, depots, convoys, ports and power behind every front and never a fortified line. Deliveries are down to about 45% of plan, spares are worst, and Shandong has about five weeks of ammunition left. Every countermeasure tried has failed. Units fall below minimum stocks by September unless new doctrine comes, and Lantern is the only effort to make it."
    },
    "sit-theatre-global": {
     "kind": "gm",
     "title": "Theatre Report, Part Two: Global Status",
-    "text": "UN Far East Command, J2: Operational Theatre Report.\n\nAfter the Original Hive fell in December 2001, the BETA withdrew into Russia. A subordinate controlling form near the ruins of Chelyabinsk grew into a full Reactor, confirmed in 2004 and designated the Successor (H27). J2 assesses that the order for the Silence came from there. Tunnelling below four kilometres was recorded under it in 2011. In the west, France, the Low Countries and Iberia have been retaken and the Lyon Hive destroyed, but most of the retaken land is empty. The Rhine and Saar line has held since 2005 and now has three defensive belts. Germany, Switzerland, Italy and Scandinavia remain occupied. The African Union holds the southern Mediterranean shore against occupied Sicily, Greece and Crete. Malta, Pantelleria and the canal crossings at El Qantara are the hottest points in that theatre. Bab-el-Mandeb remains the most dangerous transit at sea.\n\nIn Asia the picture is worse. The BETA retook the Chinese interior a second time in 2006–07. The Unified Front now holds only Taiwan, the Fujian coast and the Shandong pocket. Shandong has been supplied entirely by sea since its railways were cut in November 2011. Two of its three ports are damaged, three supply ships have been lost at anchor, and it has about five weeks of ammunition. Korea holds the Pyongyang–Wonsan line, but rail freight from Busan is running at about 60 per cent. Japan has had its first coastal landings in ten years. Since November, BETA have come ashore from the seabed between Maizuru and Hamada, cutting the San'in line eleven times and the San'yō line four times. Izumo has been on reduced rations since January. At Yonago, the seismic sensors read quiet before each of the four collapses at km 214–231. The pattern is the same on every front: since the Silence ended, no fortified position has been attacked. The BETA are going under the lines, not through them, and they are going for supply routes.",
+    "text": "## 1. The Successor\n\nAfter the Original Hive fell in December 2001, the BETA withdrew into Russia. A subordinate controlling form near the ruins of Chelyabinsk grew into a full Reactor, confirmed in 2004 and designated the Successor (H27). J2 assesses that the order for the Silence came from there. Tunnelling below four kilometres was recorded under it in 2011. Nothing near it can be reached.\n\n## 2. Europe\n\nFrance, the Low Countries and Iberia have been retaken and the Lyon Hive destroyed, but most of the retaken land is empty. The Rhine and Saar line has held since 2005 and now has three defensive belts. Germany, Switzerland, Italy and Scandinavia remain occupied. The EU governs from Britain, and the French and German remnant populations are rebuilding west of the line. Since November the attacks have come behind it, on the French railways and the Channel ports.\n\n## 3. The Mediterranean and Africa\n\nThe African Union holds the southern Mediterranean shore against occupied Sicily, Greece and Crete. Malta, Pantelleria and the canal crossings at El Qantara are the hottest points in that theatre. Bab-el-Mandeb remains the most dangerous transit at sea.\n\n## 4. Asia\n\nIn Asia the picture is worse. The BETA retook the Chinese interior a second time in 2006–07. The Unified Front now holds only Taiwan, the Fujian coast and the Shandong pocket. Shandong has been supplied entirely by sea since its railways were cut in November 2011. Two of its three ports are damaged, three supply ships have been lost at anchor, and it has about five weeks of ammunition.\n\nKorea holds the Pyongyang–Wonsan line, but rail freight from Busan is running at about 60 per cent. Japan has had its first coastal landings in ten years. Since November, BETA have come ashore from the seabed between Maizuru and Hamada, cutting the San'in line eleven times and the San'yō line four times. Izumo has been on reduced rations since January. At Yonago, the seismic sensors read quiet before each of the four collapses at km 214–231.\n\n## 5. Fronts at a glance\n\n| Front | Threat | Trend | Note |\n| --- | --- | --- | --- |\n| Sea of Japan | 74 | Receding | Landings between Maizuru and Hamada; San'in line the main target |\n| Rassvet salient (Kolyma) | 72 | Holding | See Part One |\n| Kamchatka line | 68 | Advancing | Quiet at the front; sea lanes behind it at risk |\n| Suez and Levant | 63 | Holding | El Qantara crossings |\n| Norwegian Sea | 62 | Holding | Convoy routes to Britain |\n| South China Sea and Indochina | 61 | Holding | Fujian coast and Taiwan |\n| Mediterranean (North Africa) | 60 | Holding | Malta and Pantelleria |\n| Channel and North Sea | 58 | Holding | Attacks on French rail and the Channel ports |\n\nThreat is the UNTSF-COMM index (0–100). Trend is the direction of BETA pressure over the last 30 days.\n\n## 6. The pattern\n\nThe pattern is the same on every front: since the Silence ended, no fortified position has been attacked. The BETA are going under the lines, not through them, and they are going for supply routes.",
     "campaignDate": "2012-03-01",
     "at": "2026-12-17T11:00:05.000Z",
     "clearance": 1,
@@ -361,12 +687,20 @@
        }
       ]
      }
-    ]
+    ],
+    "ref": "UNFEC J2 theatre report 12/03, Part Two",
+    "dtg": "011200I MAR 12",
+    "bluf": {
+     "figure": "0",
+     "note": "fortified positions attacked anywhere since November",
+     "text": "The Successor in the Urals is assessed to have ordered the Silence. Europe holds the Rhine and Saar line, Africa holds the southern Mediterranean, and Asia is worst: the Unified Front is down to Taiwan, Fujian and the Shandong pocket, Korea's rail runs at about 60%, and Japan has had its **first coastal landings in ten years**. On every front the pattern is the same: the BETA go **under the lines**, for the supply routes."
+    },
+    "summary": "The world in March 2012: the Successor hive in the Urals behind the Silence; Europe holding the Rhine and Saar line but losing its railways behind it; Africa holding the Mediterranean shore; and Asia worst of all, with Shandong on sea supply, Korea's rail at 60% and the first BETA landings on Japan's coast in ten years. Nowhere has a fortified position been attacked. The BETA are going under the lines."
    },
    "sit-theatre-rassvet": {
     "kind": "gm",
     "title": "Theatre Report, Part One: Operation Rassvet and H19",
-    "text": "UN Far East Command, J2: Operational Theatre Report.\n\nOperation Rassvet was launched from Alaska in May 2011, during the Silence and against UN advice. Soviet forces landed at Magadan and retook Petropavlovsk-Kamchatsky, then pushed inland along the Kolyma road. The advance split in two. The western arm reached the Lena opposite Yakutsk, and the southern arm reached the Amur, within sight of the Blagoveshchensk Hive (H19). On the way they passed the Evensk Hive (H26) without making contact. H19 has been cold since the Silence, but it is not dormant. A Soviet patrol in September 2011 found its entrances sealed with fresh material and the ground humming underneath. J2 notes that the Olyokminsk (H23) and Verkhoyansk (H25) hives, on either side of the salient, have shown low surface activity while tunnelling goes deeper. This pattern matches every hive the BETA reinforced after falling back into Russia.\n\nSince 5 November 2011 the salient has not been attacked at the front. It has been bled from behind instead. The corridor down the Kolyma road has been cut again and again. Forces east of Yakutsk now live on the air bridge from Alaska through Anadyr, and the Amur positions have been supplied entirely by air through the winter. The Kamchatka line in the north has been quiet since November. Its risk is to the sea lanes behind it, which the Soviet Bering Squadron is stretched to cover. Moscow does not share its figures, but Alaska's population is visibly strained by the effort. Command's assessment is that the Rassvet salient is in the same position as every other Allied front since the Silence ended. The line itself is intact, but it is overextended and depends on a supply route the enemy has already learned to find. Its threat rating is 72, the highest of any Allied-held line.",
+    "text": "## 1. The advance\n\nOperation Rassvet was launched from Alaska in May 2011, during the Silence and against UN advice. Soviet forces crossed the Bering Strait into Chukotka, landed at Magadan and retook Petropavlovsk-Kamchatsky, then pushed inland along the Kolyma road. They met nothing. The advance split in two. The western arm reached the Lena opposite Yakutsk, and the southern arm reached the Amur, within sight of the Blagoveshchensk Hive (H19). On the way they passed the Evensk Hive (H26) without making contact. Soviet newspapers call it the Return.\n\n| Date | Event |\n| --- | --- |\n| May 2011 | Rassvet launched from Alaska. Crossings into Chukotka |\n| June 2011 | Landings at Magadan. Petropavlovsk-Kamchatsky retaken |\n| July–August 2011 | Advance along the Kolyma road. Evensk Hive (H26) bypassed |\n| September 2011 | Volkova patrol reaches 4 km from H19 and finds it sealed |\n| October 2011 | Western arm on the Lena opposite Yakutsk. Southern arm on the Amur |\n| 5 November 2011 | The Silence ends. The corridor is cut behind both arms within hours |\n| Winter 2011–12 | Forces east of Yakutsk and on the Amur supplied by air from Alaska |\n\nBy autumn a quarter of the Soviet Army's front-line strength was in Siberia, spread across thousands of kilometres of empty country.\n\n## 2. The hives around the salient\n\n| Hive | Position | State |\n| --- | --- | --- |\n| Blagoveshchensk (H19) | Southern tip, facing the Amur Positions | Cold since the Silence. Entrances sealed with fresh material, ground humming beneath (September 2011) |\n| Olyokminsk (H23) | West of the corridor | Low surface activity, tunnelling deeper |\n| Verkhoyansk (H25) | North of the western arm | Low surface activity, tunnelling deeper |\n| Evensk (H26) | North coast of the Sea of Okhotsk | Bypassed in 2011. No contact |\n\nH19 has been cold since the Silence, but it is not dormant. J2 notes that H23 and H25 match every hive the BETA reinforced after falling back into Russia.\n\n## 3. Supply\n\nSince 5 November 2011 the salient has not been attacked at the front. It has been bled from behind instead. The corridor down the Kolyma road has been cut again and again. Forces east of Yakutsk now live on the air bridge from Alaska through Anadyr, and the Amur positions have been supplied entirely by air through the winter.\n\nThe Kamchatka line in the north has been quiet since November. Its risk is to the sea lanes behind it, which the Soviet Bering Squadron is stretched to cover. Moscow does not share its figures, but Alaska's population is visibly strained by the effort.\n\n## 4. Indicators\n\nOrbital passes since 20 February show heavier traffic on the air bridge into the Amur Positions, and new vehicle parks and TSF hardstanding behind the start line. A baseline count was taken on 26 February. J2 assesses that a Soviet attack towards H19 is being prepared. Soviet liaison has not said so. Moderate confidence.\n\n## 5. Assessment\n\nCommand's assessment is that the Rassvet salient is in the same position as every other Allied front since the Silence ended. The line itself is intact, but it is overextended and depends on a supply route the enemy has already learned to find. Its threat rating is 72, the highest of any Allied-held line.\n\nAn attack on H19 would be made on the strength of a patrol report from September, against a hive whose entrances are sealed and whose approaches have not been surveyed below ground.",
     "campaignDate": "2012-03-01",
     "at": "2026-12-17T11:00:06.000Z",
     "clearance": 1,
@@ -575,17 +909,231 @@
        }
       ]
      }
-    ]
+    ],
+    "ref": "UNFEC J2 theatre report 12/03, Part One",
+    "dtg": "011200I MAR 12",
+    "bluf": {
+     "figure": "72",
+     "note": "threat rating, highest of any Allied-held line",
+     "text": "Operation Rassvet took eastern Siberia back during the Silence, against UN advice, and reached the Amur opposite **H19**. Since November the salient has been **bled from behind**: the Kolyma road is cut again and again, and the Amur Positions live on an air bridge from Alaska. H19 is sealed and humming, not dormant. Orbital passes show a **Soviet attack on H19 being prepared**."
+    },
+    "summary": "The Rassvet salient two days before the H19 assault: a Soviet advance from Alaska that reached the Amur during the Silence, now intact at the front but starved from behind, with the Kolyma road cut repeatedly and the Amur Positions on air supply. H19 is sealed and humming, not dormant. Orbital passes since 20 February show the Soviets massing for an attack on it."
    },
    "sit-ru-h19-d0": {
     "kind": "gm",
     "title": "Soviet assault on the Blagoveshchensk Hive (H19) begins",
-    "text": "Operation Rassvet. Soviet forces attack out of the Amur Positions, at the southern tip of the Rassvet salient, on two axes towards H19. Air support is held back behind the start line because of laser cover. The attack follows the Siberian Front's September 2011 report that the hive was \"inactive and approachable\".",
+    "text": "UN Far East Command, Operations Centre. Summary for UN and allied units in the theatre. Unclassified.\n\n## 1. What is known\n\nAt first light on 3 March, Soviet forces attacked out of the Amur Positions, at the southern tip of the Rassvet salient, on two axes towards the Blagoveshchensk Hive (H19). TSF regiments are leading on both axes, with armour following. Air support is being held back behind the start line because of laser cover, which UN planning puts at about 55 km around the hive, with a heavy-laser belt at about 25 km.\n\n| | |\n| --- | --- |\n| Operation | Rassvet (Soviet Alaskan Command) |\n| Start line | The Amur Positions |\n| Objective | Blagoveshchensk Hive (H19) |\n| Axes | Two, west and east |\n| Air support | Held behind the start line |\n| UN involvement | None. Soviet liaison informed UNFEC about two hours before the attack began |\n\n## 2. Background\n\nH19 has been cold since the Silence. The attack follows the Siberian Front's September 2011 report that the hive was \"inactive and approachable\". Soviet state news has called the operation \"the liberation of Blagoveshchensk\".\n\nThe Amur Positions have been supplied entirely by air through the winter, and the Kolyma road behind them has been cut repeatedly since November.\n\n## 3. UN position\n\nUN Far East Command was not consulted and has no observers with the Soviet force. A spokesman said Command \"wishes the Soviet forces well and stands ready to help if asked\".\n\n## 4. For units in the theatre\n\nNo change to UN tasks or readiness. Further summaries will follow as information allows.",
     "campaignDate": "2012-03-03",
     "at": "2026-12-17T11:00:07.000Z",
     "clearance": 0,
     "category": "report",
-    "originator": "UN Far East Command"
+    "originator": "UN Far East Command, Operations Centre",
+    "docType": "Operations summary",
+    "ref": "UNFEC OPSUM 12/062",
+    "dtg": "031200I MAR 12",
+    "distribution": "All UN and allied units in the theatre",
+    "summary": "Soviet forces attacked out of the Amur Positions at first light on 3 March, on two axes towards H19, with TSF regiments leading and air support held back by laser cover. The UN wasn't consulted and has no observers. The attack rests on a September patrol report calling the hive \"inactive and approachable\".",
+    "maps": [
+     {
+      "title": "Figure 1 — Amur sector, 3 March 2012",
+      "caption": "Soviet axes as announced. Laser cover is the UN planning figure.",
+      "bounds": [
+       124.553,
+       49.542,
+       131.253,
+       51.692
+      ],
+      "show": {
+       "bases": false,
+       "fronts": false,
+       "gridref": true,
+       "hiveSize": 2.2,
+       "hiveLabels": false
+      },
+      "features": [
+       {
+        "type": "laser",
+        "points": [
+         [
+          127.53,
+          50.27
+         ]
+        ],
+        "label": "LASER COVER ≈ 55 KM",
+        "legend": "Laser cover",
+        "radiusKm": 55,
+        "ls": "mono",
+        "lp": [
+         127.53,
+         49.716
+        ]
+       },
+       {
+        "type": "laser",
+        "points": [
+         [
+          127.53,
+          50.27
+         ]
+        ],
+        "label": "HEAVY-LASER BELT ≈ 25 KM",
+        "legend": "-",
+        "radiusKm": 25,
+        "heavy": true,
+        "ls": "mono",
+        "lp": [
+         127.53,
+         49.991
+        ]
+       },
+       {
+        "type": "target",
+        "points": [
+         [
+          127.53,
+          50.27
+         ]
+        ],
+        "legend": "-",
+        "radiusKm": 9
+       },
+       {
+        "type": "line",
+        "points": [
+         [
+          126.567,
+          50.99
+         ],
+         [
+          127.025,
+          50.885
+         ],
+         [
+          127.554,
+          50.806
+         ],
+         [
+          128.082,
+          50.802
+         ],
+         [
+          128.552,
+          50.862
+         ],
+         [
+          128.945,
+          50.93
+         ]
+        ],
+        "label": "START LINE",
+        "legend": "Start line",
+        "ls": "mono",
+        "la": "end",
+        "lp": [
+         126.532,
+         51.032
+        ],
+        "smooth": true
+       },
+       {
+        "type": "axis",
+        "points": [
+         [
+          127.113,
+          51.032
+         ],
+         [
+          127.231,
+          50.772
+         ],
+         [
+          127.407,
+          50.455
+         ]
+        ],
+        "label": "WEST AXIS",
+        "legend": "Soviet assault axis",
+        "ls": "mono",
+        "lp": [
+         126.908,
+         50.866
+        ]
+       },
+       {
+        "type": "axis",
+        "points": [
+         [
+          128.552,
+          50.862
+         ],
+         [
+          128.153,
+          50.636
+         ],
+         [
+          127.759,
+          50.443
+         ]
+        ],
+        "label": "EAST AXIS",
+        "legend": "Soviet assault axis",
+        "ls": "mono",
+        "lp": [
+         127.982,
+         50.726
+        ]
+       },
+       {
+        "type": "position",
+        "points": [
+         [
+          127.9,
+          50.904
+         ]
+        ],
+        "label": "AMUR POSITIONS",
+        "sub": "Soviet · supplied by air",
+        "legend": "Friendly HQ / base / position",
+        "lp": [
+         127.906,
+         51.07
+        ]
+       },
+       {
+        "type": "town",
+        "points": [
+         [
+          128.13,
+          51.38
+         ]
+        ],
+        "label": "Svobodny",
+        "legend": "-",
+        "la": "start",
+        "lp": [
+         128.176,
+         51.375
+        ]
+       },
+       {
+        "type": "label",
+        "points": [
+         [
+          127.53,
+          50.096
+         ]
+        ],
+        "label": "H19 BLAGOVESHCHENSK HIVE",
+        "style": "hive",
+        "size": 13
+       }
+      ]
+     }
+    ],
+    "pin": [
+     127.7,
+     50.8
+    ]
    },
    "sit-tb-1203-a": {
     "kind": "gm",
@@ -596,61 +1144,676 @@
     "clearance": 1,
     "category": "threat",
     "ref": "TB 12-03 Supplement A",
-    "originator": "UN Far East Command, J2 (Intelligence)"
+    "originator": "UN Far East Command, J2 (Intelligence)",
+    "docType": "Threat bulletin supplement",
+    "dtg": "040900I MAR 12",
+    "distribution": "All TSF units, engineer companies, rail security",
+    "bluf": {
+     "figure": "30–40",
+     "note": "cuts per kilometre of track in 2–6 minutes",
+     "text": "The Gleaner is a 3 m, eight-legged BETA that comes up through a Borer's breach in swarms of 50–200 and **cuts rail, cable and pipeline in dozens of places in minutes**. It does not fight: it scatters when engaged and comes back once units move on. **Guard the target, not the enemy.** Use short 36 mm bursts, not 120 mm."
+    },
+    "summary": "Supplement A on the Gleaner: 3 m, pale, eight-legged, with shear-like forelimbs, in swarms of 50–200 that come up through Borer breaches and cut a kilometre of track in 30–40 places in a few minutes. They ignore TSFs, scatter when engaged and come back. Guard the target, use 36 mm, and secure any intact specimen."
    },
    "sit-ru-kolyma-cut": {
     "kind": "interdiction",
     "title": "Kolyma road cut again (Rassvet corridor)",
-    "text": "The Kolyma road, the Rassvet salient's main land route, has been cut again far from the fighting at H19. It fits the pattern since November of BETA striking supply rather than fronts. The southern end of the salient depends on the air bridge through Anadyr.",
+    "text": "UN Far East Command, J4 (Logistics). Interdiction report. UNFEC RESTRICTED.\n\n## 1. What happened\n\nThe Kolyma road, the Rassvet salient's main land route, has been cut again, far from the fighting at H19. Soviet road patrols found the damage at first light on 5 March between Susuman and Ust-Nera, about 1,500 km from the Amur Positions.\n\n| | |\n| --- | --- |\n| Where | Kolyma road between Susuman and Ust-Nera |\n| Found | First light, 5 March, by a Soviet road patrol |\n| Damage | Road embankment collapsed in at least four places over about 9 km. The fuel pipeline beside the road cut in many more |\n| Method | Collapse from below, then many small cuts. Consistent with Borer and Gleaner activity |\n| Contact | None. No BETA seen |\n| Repair | Soviet engineers estimate 6–9 days. The ground is starting to thaw, which slows the work |\n| Source | Soviet liaison, Anchorage. Not independently confirmed |\n\n## 2. Why it matters\n\nIt fits the pattern since November of BETA striking supply rather than fronts. It is the ninth cut on this stretch that Soviet liaison has mentioned since November. The others have not been described.\n\nEverything south of Ust-Nera, including the Amur Positions and the assault on H19, now depends on the air bridge from Alaska through Anadyr. The air bridge is already carrying the assault's resupply, so every load of fuel flown in for the road garrisons is one fewer for the Amur.\n\n## 3. Assessment\n\nThe cut came two days into the assault on H19, on a stretch the assault depends on but cannot defend. J4 assesses that Soviet forces on the Amur will be short of fuel within a week if the road stays closed. Moderate confidence.",
     "campaignDate": "2012-03-05",
     "at": "2026-12-17T11:00:09.000Z",
     "clearance": 1,
     "category": "logistics",
-    "originator": "UN Far East Command, J4"
+    "originator": "UN Far East Command, J4",
+    "docType": "Interdiction report",
+    "ref": "UNFEC J4 INTREP 12/019",
+    "dtg": "051500I MAR 12",
+    "distribution": "J2; J3; Soviet liaison cell",
+    "summary": "Two days into the H19 assault, the Kolyma road and its fuel pipeline were collapsed and cut over about 9 km between Susuman and Ust-Nera, 1,500 km behind the fighting. Six to nine days to repair. Everything south, including the assault, now depends on the air bridge, and J4 expects the Amur forces to run short of fuel within a week.",
+    "maps": [
+     {
+      "title": "Figure 1 — Kolyma road cut, 5 March 2012",
+      "caption": "From Soviet liaison. Not independently confirmed.",
+      "bounds": [
+       118,
+       46,
+       170,
+       68
+      ],
+      "show": {
+       "bases": false
+      },
+      "features": [
+       {
+        "type": "corridor",
+        "points": [
+         [
+          150.8,
+          59.56
+         ],
+         [
+          148.15,
+          62.78
+         ],
+         [
+          143.24,
+          64.56
+         ],
+         [
+          135.6,
+          62.65
+         ],
+         [
+          129.73,
+          62.03
+         ],
+         [
+          125.39,
+          58.6
+         ],
+         [
+          124.72,
+          55.15
+         ],
+         [
+          128.13,
+          51.38
+         ],
+         [
+          127.75,
+          51.2
+         ]
+        ],
+        "label": "RASSVET CORRIDOR",
+        "sub": "Kolyma road",
+        "legend": "Rassvet corridor (Kolyma road)",
+        "labelAt": "start",
+        "labelSide": "left"
+       },
+       {
+        "type": "airbridge",
+        "points": [
+         [
+          177.5,
+          64.73
+         ],
+         [
+          150,
+          61.5
+         ],
+         [
+          127.75,
+          51.2
+         ]
+        ],
+        "label": "AIR BRIDGE",
+        "sub": "from Anadyr",
+        "legend": "Soviet air bridge",
+        "labelAt": "start",
+        "labelSide": "right"
+       },
+       {
+        "type": "hostile",
+        "points": [
+         [
+          145.9,
+          63.7
+         ]
+        ],
+        "label": "ROAD CUT",
+        "sub": "5 MAR · ≈9 km · 6–9 days to repair",
+        "legend": "BETA attack on supply",
+        "labelSide": "above"
+       },
+       {
+        "type": "target",
+        "points": [
+         [
+          127.53,
+          50.27
+         ]
+        ],
+        "legend": "-",
+        "radiusKm": 60
+       },
+       {
+        "type": "position",
+        "points": [
+         [
+          127.75,
+          51.2
+         ]
+        ],
+        "label": "AMUR POSITIONS",
+        "sub": "assault on H19 since 3 MAR · air supply only",
+        "legend": "Friendly HQ / base / position",
+        "la": "start",
+        "lp": [
+         131.5,
+         53.2
+        ]
+       },
+       {
+        "type": "label",
+        "points": [
+         [
+          147.5,
+          55.5
+         ]
+        ],
+        "label": "SEA OF OKHOTSK",
+        "style": "sea",
+        "size": 12
+       }
+      ]
+     }
+    ],
+    "pin": [
+     145.9,
+     63.7
+    ]
    },
    "sit-ru-h19-emergence": {
     "kind": "gm",
     "title": "H19: BETA surface behind the Soviet assault",
-    "text": "Soviet lead units reach their furthest point, about 25 km from H19 at the edge of the heavy-laser belt, and report the hive entrances still sealed. From 04:00, BETA surface from tunnels 10–30 km behind both Soviet axes. This is the first BETA attack on a fighting force in the Far East since the Silence ended.",
+    "text": "UN Far East Command, Operations Centre. UNFEC RESTRICTED. Compiled from orbital imagery and Soviet radio traffic.\n\n## 1. Summary\n\nSoviet lead units reached their furthest point overnight, about 25 km from H19 at the edge of the heavy-laser belt, and report the hive entrances still sealed. From 04:00, BETA surfaced from tunnels 10–30 km behind both Soviet axes. This is the first BETA attack on a fighting force in the Far East since the Silence ended.\n\n## 2. Timeline (local time)\n\n01:30: Both axes report reaching the edge of the heavy-laser belt. Lead TSF elements hold there. No laser fire from the hive.\n03:10: Lead elements report the hive entrances still sealed. No BETA on the surface around the monument.\n04:00: \"Contact rear\" on the west axis, then on the east axis within minutes.\n04:20: Soviet traffic reports BETA among the armour and supply columns on both axes, coming from the ground.\n06:45: Orbital pass images at least six emergence points between the furthest advance and the start line.\n09:00: Soviet traffic orders lead TSF units back towards the columns. The advance has stopped.\n\n## 3. What the imagery shows\n\n| | |\n| --- | --- |\n| Emergence points | At least six, 10–30 km north of the hive, behind both axes |\n| Hive | No change to the surface structures. Entrances sealed |\n| BETA numbers | Not known. Several thousand by heat signature at 06:45 |\n| Strains | Not identified. Soviet traffic mentions Destroyer and Grappler classes, and \"small ones\" in great numbers |\n\n## 4. What it means\n\nSince November every BETA attack in this theatre has fallen on supply lines, behind the front. This one fell behind a fighting force, set off by an attack on a hive. The tunnels must have been dug in advance, under ground the Soviets would have to cross.\n\nThe hive did not open. Whatever is inside it has not been seen.",
     "campaignDate": "2012-03-06",
     "at": "2026-12-17T11:00:10.000Z",
     "clearance": 1,
     "category": "report",
-    "originator": "UN Far East Command"
+    "originator": "UN Far East Command, Operations Centre",
+    "docType": "Operations summary",
+    "ref": "UNFEC OPSUM 12/065",
+    "dtg": "061200I MAR 12",
+    "distribution": "UNFEC J2; J3; CO 77th TEB",
+    "summary": "The Soviet axes stopped 25 km from H19 with its entrances still sealed. At 04:00 BETA came up out of the ground 10–30 km behind both axes, among the armour and supply columns, from at least six emergence points. It is the first BETA attack on a fighting force in the Far East since the Silence, and the hive never opened.",
+    "maps": [
+     {
+      "title": "Figure 1 — Amur sector, 6 March 2012 (D+3)",
+      "caption": "Orbital pass at 06:45 local and Soviet radio traffic.",
+      "bounds": [
+       124.553,
+       49.542,
+       131.253,
+       51.692
+      ],
+      "show": {
+       "bases": false,
+       "fronts": false,
+       "gridref": true,
+       "hiveSize": 2.2,
+       "hiveLabels": false
+      },
+      "features": [
+       {
+        "type": "laser",
+        "points": [
+         [
+          127.53,
+          50.27
+         ]
+        ],
+        "label": "HEAVY-LASER BELT ≈ 25 KM",
+        "legend": "Heavy-laser belt",
+        "radiusKm": 25,
+        "heavy": true,
+        "ls": "mono",
+        "lp": [
+         127.53,
+         49.991
+        ]
+       },
+       {
+        "type": "target",
+        "points": [
+         [
+          127.53,
+          50.27
+         ]
+        ],
+        "legend": "-",
+        "radiusKm": 9
+       },
+       {
+        "type": "line",
+        "points": [
+         [
+          126.567,
+          50.99
+         ],
+         [
+          127.025,
+          50.885
+         ],
+         [
+          127.554,
+          50.806
+         ],
+         [
+          128.082,
+          50.802
+         ],
+         [
+          128.552,
+          50.862
+         ],
+         [
+          128.945,
+          50.93
+         ]
+        ],
+        "label": "START LINE",
+        "legend": "Start line",
+        "ls": "mono",
+        "la": "end",
+        "lp": [
+         126.532,
+         51.032
+        ],
+        "smooth": true
+       },
+       {
+        "type": "line-adv",
+        "points": [
+         [
+          126.702,
+          50.628
+         ],
+         [
+          127.025,
+          50.523
+         ],
+         [
+          127.495,
+          50.462
+         ],
+         [
+          128.023,
+          50.511
+         ],
+         [
+          128.493,
+          50.625
+         ],
+         [
+          128.804,
+          50.73
+         ]
+        ],
+        "legend": "Furthest advance (D+3)",
+        "smooth": true
+       },
+       {
+        "type": "axis",
+        "points": [
+         [
+          127.113,
+          51.032
+         ],
+         [
+          127.231,
+          50.772
+         ],
+         [
+          127.407,
+          50.455
+         ]
+        ],
+        "label": "WEST AXIS",
+        "legend": "Soviet assault axis",
+        "ls": "mono",
+        "lp": [
+         126.908,
+         50.866
+        ]
+       },
+       {
+        "type": "axis",
+        "points": [
+         [
+          128.552,
+          50.862
+         ],
+         [
+          128.153,
+          50.636
+         ],
+         [
+          127.759,
+          50.443
+         ]
+        ],
+        "label": "EAST AXIS",
+        "legend": "Soviet assault axis",
+        "ls": "mono",
+        "lp": [
+         127.982,
+         50.726
+        ]
+       },
+       {
+        "type": "emergence",
+        "points": [
+         [
+          127.054,
+          50.666
+         ],
+         [
+          127.201,
+          50.757
+         ],
+         [
+          126.937,
+          50.741
+         ],
+         [
+          128.299,
+          50.692
+         ],
+         [
+          128.405,
+          50.749
+         ],
+         [
+          128.188,
+          50.741
+         ]
+        ],
+        "legend": "BETA emergence from below ground"
+       },
+       {
+        "type": "position",
+        "points": [
+         [
+          127.9,
+          50.904
+         ]
+        ],
+        "label": "AMUR POSITIONS",
+        "legend": "Friendly HQ / base / position",
+        "lp": [
+         127.906,
+         51.07
+        ]
+       },
+       {
+        "type": "callout",
+        "points": [
+         [
+          127.054,
+          50.666
+         ],
+         [
+          126.438,
+          50.436
+         ]
+        ],
+        "label": "04:00 · CONTACT REAR",
+        "sub": "Surfaced behind the west axis"
+       },
+       {
+        "type": "callout",
+        "points": [
+         [
+          128.299,
+          50.692
+         ],
+         [
+          128.975,
+          50.945
+         ]
+        ],
+        "label": "04:00 · CONTACT REAR",
+        "sub": "Surfaced behind the east axis"
+       },
+       {
+        "type": "callout",
+        "points": [
+         [
+          127.495,
+          50.462
+         ],
+         [
+          126.203,
+          50.1
+         ]
+        ],
+        "label": "FURTHEST ADVANCE",
+        "sub": "≈ 25 km from the hive · entrances sealed"
+       },
+       {
+        "type": "label",
+        "points": [
+         [
+          127.53,
+          50.096
+         ]
+        ],
+        "label": "H19 BLAGOVESHCHENSK HIVE",
+        "style": "hive",
+        "size": 13
+       }
+      ]
+     }
+    ],
+    "pin": [
+     127.7,
+     50.75
+    ]
    },
    "sit-ru-h19-declared": {
     "kind": "gm",
     "title": "Soviet Alaskan Command declares about 30% losses at H19",
-    "text": "Surviving Soviet units are back on the Amur Positions. No ground was held. Soviet Alaskan Command has declared losses of \"about 30%\" of the committed force, with no breakdown. The figures have not been passed to UN liaison.",
+    "text": "UN Far East Command, Public Information Office. Summary for UN and allied units in the theatre. Unclassified.\n\n## 1. The Soviet statement\n\nSurviving Soviet units are back on the Amur Positions. No ground was held. In a statement from Anchorage on 8 March, Soviet Alaskan Command declared losses of \"about 30%\" of the committed force, with no breakdown.\n\n> \"The forces of the Return carried the fight to the enemy's door and returned in good order. Our losses, about thirty per cent, are grievous and honourable. Every position taken in the Return is held.\"\n\n## 2. What is known\n\n| | |\n| --- | --- |\n| Assault | 3–8 March, two axes from the Amur Positions towards H19 |\n| Furthest advance | About 25 km from the hive, on 6 March |\n| Ground held | None |\n| Declared losses | \"About 30%\" of the committed force |\n| Breakdown | None given. Not passed to UN liaison |\n| Positions | Soviet forces hold the Amur Positions, supplied by air from Alaska |\n\n## 3. UN position\n\nUN Far East Command has asked Soviet liaison for a breakdown of the losses and for the Soviet record of the BETA attack of 6 March. Neither has been received. A Command spokesman said: \"Our thoughts are with the Soviet soldiers and their families. We have offered whatever help is needed.\"\n\n## 4. For units in the theatre\n\nNo change to UN tasks or readiness. UN units should treat Soviet loss figures as provisional until a breakdown is available.",
     "campaignDate": "2012-03-08",
     "at": "2026-12-17T11:00:11.000Z",
     "clearance": 0,
     "category": "report",
-    "originator": "UN Far East Command"
+    "originator": "UN Far East Command, Public Information Office",
+    "docType": "Public information summary",
+    "ref": "UNFEC PIO 12/071",
+    "dtg": "081800I MAR 12",
+    "summary": "The H19 assault is over. Soviet forces are back on the Amur Positions with no ground held, and Anchorage has declared losses of \"about 30%\" with no breakdown. UN Far East Command has asked for the figures and the Soviet record of the 6 March attack, and has had neither."
    },
    "sit-jp-sanin-relaid": {
     "kind": "gm",
     "title": "San'in line: km 214–231 relaid",
-    "text": "Imperial Railways, Western District. The San'in section between km 214 and km 231 west of Yonago has been relaid after its fourth undermining since November. Floodlights have now been fitted along the section. The line between Yonago and Izumo is not yet open to regular traffic.",
+    "text": "Imperial Railways, Western District. Notice to staff and to the military authorities.\n\n## 1. The work\n\nThe San'in section between km 214 and km 231 west of Yonago has been relaid after its fourth undermining since November. The work was done by the Yonago maintenance depot under Track Foreman Ishida, with an Imperial Army engineer platoon.\n\n| | |\n| --- | --- |\n| Section | San'in line, km 214–231, west of Yonago |\n| Length relaid | 17 km of track, with 3.2 km of embankment rebuilt |\n| Crews | Yonago maintenance depot (three gangs), Imperial Army engineers (one platoon) |\n| Worked | 1–9 March, day and night |\n| Speed limit | 40 km/h until further notice |\n\n## 2. Previous damage to this section\n\n| Date | Damage | Out of service |\n| --- | --- | --- |\n| 5 November 2011 | Embankment collapsed over 400 m, rails cut in many places | 6 days |\n| 4 December 2011 | Collapse at the km 219 culvert | 5 days |\n| 9 January 2012 | Collapse over 1.1 km, signal cables cut along the section | 8 days |\n| 1 February 2012 | Collapse over 2.3 km. Relaying stopped pending a decision from the District | 5 weeks |\n\nOn each occasion the track bed collapsed overnight without any warning from the seismic sensors. The Army has tested the sensors twice and reports that they are working.\n\n## 3. New measures\n\n- Floodlights have now been fitted along the whole section, about every 40 m, lit from dusk to dawn.\n- Ground-listening posts have been set up by the Army engineers at km 216, km 222 and km 228.\n- The section will be walked by a patrol every night before the first train.\n- Any settling of the ground, cracked ballast or track out of level is to be reported to the depot at once. Do not wait for the morning.\n\n## 4. Traffic\n\nThe line between Yonago and Izumo is not yet open to regular traffic. Military and escorted supply trains only, by arrangement with UN Far East Command, until the District Office gives notice. The next escorted supply working to Izumo and Hamada is expected within the week.\n\n## 5. Staff\n\nOvertime owed for the November and December repairs will be paid by the end of March. The District Office thanks the Yonago crews for their work in difficult conditions.\n\nDistrict Engineer, Western District",
     "campaignDate": "2012-03-09",
     "at": "2026-12-17T11:00:12.000Z",
     "clearance": 0,
     "category": "logistics",
-    "originator": "Imperial Railways, Western District"
+    "originator": "Imperial Railways, Western District",
+    "docType": "Railway notice",
+    "ref": "IR Western District notice 12/044",
+    "dtg": "091600I MAR 12",
+    "distribution": "Yonago and Fukuchiyama depots; UN Far East Command; Imperial Army, Western Area",
+    "summary": "The 17 km San'in section west of Yonago (km 214–231) has been relaid after its fourth undermining since November, each one with no warning from the seismic sensors. It is now floodlit, has Army listening posts and is walked every night. Military and escorted trains only for now, at 40 km/h. The next escorted supply run to Izumo and Hamada is due within the week.",
+    "maps": [
+     {
+      "title": "Figure 1 — San'in line, km 214–231, 9 March 2012",
+      "caption": "Section relaid west of Yonago. Floodlit and patrolled nightly.",
+      "bounds": [
+       132.7,
+       35.25,
+       133.5,
+       35.6
+      ],
+      "show": {
+       "bases": false,
+       "hives": false,
+       "territory": false
+      },
+      "features": [
+       {
+        "type": "corridor",
+        "points": [
+         [
+          133.38,
+          35.43
+         ],
+         [
+          133.25,
+          35.44
+         ],
+         [
+          133.07,
+          35.46
+         ],
+         [
+          132.95,
+          35.42
+         ],
+         [
+          132.75,
+          35.37
+         ]
+        ],
+        "label": "SAN'IN LINE",
+        "sub": "Yonago to Izumo",
+        "legend": "San'in line",
+        "labelAt": "end"
+       },
+       {
+        "type": "line",
+        "points": [
+         [
+          133.3,
+          35.437
+         ],
+         [
+          133.22,
+          35.444
+         ],
+         [
+          133.14,
+          35.452
+         ]
+        ],
+        "label": "KM 214–231",
+        "sub": "relaid 1–9 March · floodlit",
+        "legend": "Section relaid",
+        "lp": [
+         133.22,
+         35.5
+        ]
+       },
+       {
+        "type": "position",
+        "points": [
+         [
+          133.27,
+          35.44
+         ]
+        ],
+        "legend": "Army listening post"
+       },
+       {
+        "type": "position",
+        "points": [
+         [
+          133.2,
+          35.446
+         ]
+        ],
+        "legend": "Army listening post"
+       },
+       {
+        "type": "position",
+        "points": [
+         [
+          133.15,
+          35.451
+         ]
+        ],
+        "legend": "Army listening post"
+       },
+       {
+        "type": "callout",
+        "points": [
+         [
+          133.2,
+          35.446
+         ],
+         [
+          133.24,
+          35.36
+         ]
+        ],
+        "label": "ARMY LISTENING POSTS",
+        "sub": "km 216, 222 and 228"
+       },
+       {
+        "type": "label",
+        "points": [
+         [
+          133.37,
+          35.405
+         ]
+        ],
+        "label": "YONAGO",
+        "style": "plain",
+        "size": 11
+       },
+       {
+        "type": "label",
+        "points": [
+         [
+          133.07,
+          35.49
+         ]
+        ],
+        "label": "MATSUE",
+        "style": "plain",
+        "size": 10
+       },
+       {
+        "type": "label",
+        "points": [
+         [
+          132.78,
+          35.35
+         ]
+        ],
+        "label": "IZUMO",
+        "style": "plain",
+        "size": 11
+       },
+       {
+        "type": "label",
+        "points": [
+         [
+          133.0,
+          35.56
+         ]
+        ],
+        "label": "SEA OF JAPAN",
+        "style": "sea",
+        "size": 12
+       }
+      ]
+     }
+    ],
+    "pin": [
+     133.22,
+     35.445
+    ]
    },
    "sit-lantern-no8": {
     "kind": "gm",
-    "title": "The Lantern, No. 8: Kagaribi stands up",
-    "text": "77th TEB adjutant's office bulletin.\n\n- Kagaribi Squadron has been forming under Capt. Tōdō Akari since 15 January, with eishi arriving from several theatres. Its flights are Flare, Ember, Wick and Spark.\n- The battalion holds 36 frames: Kagaribi 16, Shade Company 12 and the HQ Flight with spares 8. Frames are still arriving and in acceptance, including two HX-41s for field evaluation.\n- The Lantern Train is running loading drills.\n- Exercise FIRST LIGHT was flown on 5 March in JIVES Simulator Bay 3. Exercise EMBER BLADE is scheduled for 19 March.",
+    "title": "Kagaribi Squadron is nearly sixteen",
+    "text": "Eight weeks ago Kagaribi Squadron was sixteen empty lines on a board outside the squadron office. On Friday the last flight lead's name went up, and every flight now has someone in charge of it.\n\nCaptain Tōdō Akari reported to Yokohama on 15 January and took command the same afternoon, in an office with no desk, two chairs and a kettle borrowed from Lamplighter. Eishi have arrived in ones and twos since then: by rail from Sendai and Kyoto, by sea from Busan and Taipei, and in one case on a supply lorry from Hamamatsu after a train was cancelled. Thirteen of the sixteen cockpits are now filled. The last three eishi are expected before the end of the month.\n\nThe flights have started working as flights. Flare has flown the first HX-41 on the East Range most mornings, with the chief engineer watching from the hangar door. Ember has spent the week on the range with trial ammunition and has used rather more of it than the quartermaster expected. Wick has begun writing up the drills that will become the first pages of the Lantern Manual, and has rewritten the first one four times. Spark, still waiting for its own frames, has been practising launches from hangar cars 3 and 4 of the Lantern Train in borrowed Fubukis.\n\nOn Wednesday the whole squadron flew together for the first time, in a four-hour simulator exercise against Shade Company. Shade won. Kagaribi lost eleven frames to Shade's four. The squadron commander asked for the result to be printed in full, with her comment: \"Now we know where we start.\"\n\nA rematch has been requested.\n\n## From the commanding officer\n\n### Lantern 00 | Write what happened\n\nSome of you have asked when we will be sent west. Soon. From Monday the battalion is at six hours' notice to move. Pack accordingly, and write to your families this weekend.\n\nYou were chosen for this unit to find out what does not work, and to say so plainly. Every report you write will be read by people who were not there. Some of them will want it to say something other than what happened.\n\nWrite what happened.\n\nObservers are guests of the battalion. Be courteous to them. Schedules go through the adjutant.\n\nLt Col Tsukishiro Ayako, Lantern 00\n\n## Hangar 7\n\n### Frames | Hangar 7 fills up, one train at a time\n\nThe battalion is established for thirty-six frames. As of Friday evening, twenty-seven are on base and twenty-three have been accepted for flight. The rest are on their way, or standing in Hangar 7 waiting for a signature.\n\nWick's Shiranuis and Fubukis came from Imperial Army stores and were the first frames flying, in January. The F-15Es for Ember came in by sea on 2 March and are still going through acceptance checks with the manufacturer's technical representative. Shade Company's twelve are nearly complete. Captain Saeki's white Type-00 arrived on 2 February on a Royal Guard transporter, and the hangar crew report that it had been polished before it was unloaded.\n\nHanazono Heavy Industries' two HX-41 trial airframes have been with us since January. Airframe 001 is flying with Flare. Airframe 002 is grounded pending engineering sign-off. Questions about 002 go to the chief engineer, not to the liaison office.\n\nNot everything is arriving on time. One of Flare's Type-94 Seconds spent four days in a siding at Fukuchiyama while the San'in line was repaired, and is now due on Tuesday. Spark's lightweight frames are promised for April. Until then Spark is flying Type-97s on loan from the training school, which would like them back in the condition it lent them.\n\n### From the hangar floor | A few things, since everyone keeps asking\n\nWarrant Officer Ruth Okafor, chief engineer.\n\nNo frame leaves Hangar 7 without a signed acceptance. That includes frames the manufacturer says are ready, frames that flew yesterday, and frames the person asking very much wants to fly.\n\nJump unit spares are short across the whole Far East because of the trouble on the railways. We have what we have. Report a fault the moment you feel it, not after the sortie, and certainly not after you have tried to fly through it.\n\nThe FOD walk is at 07:30 every morning. Eishi are welcome. Eishi who find a loose bolt get the first tea.\n\nPlease stop climbing into the F-15Es to see what they are like. They are like F-15s.\n\n### Shade | Shade has not lost yet\n\nCaptain Saeki Kenji's aggressor company has flown against Kagaribi three times this month in the simulator and once on the East Range. Shade has won all four. Asked whether that was good for the battalion, Captain Saeki said it was what Shade was for.\n\n## Frame state board\n\n### Hangar 7 | Chalked up at 18:00, Friday 9 March\n\n| Unit | Flying | In acceptance | Grounded | Not delivered |\n| --- | --- | --- | --- | --- |\n| Kagaribi: Flare | HX-41 001, Type-94 II | | HX-41 002 | Type-94 II (Tuesday) |\n| Kagaribi: Ember | Type-94 II ×2 | F-15E ×2 | | |\n| Kagaribi: Wick | Type-94 ×2, Type-97 ×2 | | | |\n| Kagaribi: Spark | | | | Light fit ×4 (April) |\n| Shade Company | Type-00, Type-94 ×5, F-15J ×4 | | | Type-94, F-15J |\n| HQ Flight and spares | Type-94 ×3, Type-97 ×2 | Type-94 | | Spare ×2 |\n| **Battalion** | **23** | **3** | **1** | **9** |\n\nFlying: accepted for flight. In acceptance: on base, not yet signed off. Not delivered: on its way.\n\n## The train\n\n### Lantern Train | The Lantern Train gets ready to move\n\nImperial Railways, Western District, handed the Lantern Train to the battalion on 20 February. It is thirty cars long and carries one squadron in hangar cars 1 to 4. It also has a command car, two workshop cars and a galley that Lamplighter staff describe as adequate.\n\nLoading drills have run every evening this week. The best time so far to load all sixteen of Kagaribi's frames and secure them for travel is three hours and forty minutes. The target is two hours.\n\nThe workshop cars have been fitted out from Hangar 7's own stores, so anything that goes missing from the hangar this week is probably on the train. Please put it back in the right one.\n\nCaptain Chao Mei-Lin, Chief Command Post Controller, has asked eishi to stop leaving flight helmets in the hangar cars. Three were found on Thursday, one with a name tape removed.\n\nThe command car is non-smoking. This applies to everyone, and the adjutant knows who everyone includes.\n\n## Notices\n\n::: notices\nNotice to move | From 06:00 on Monday 12 March the battalion is at six hours' notice to move. | Kit packed, letters written, debts settled.\nSchedules | Trial, movement and train schedules are not to be copied or passed outside the battalion office. This includes liaison staff and observers. | All requests go through the adjutant.\nArrivals this week | Two eishi to Kagaribi Squadron. One Command Post Controller to Lamplighter. Three fitters to Hangar 7 from the Engineering Corps depot at Busan. Welcome to all of you.\nThe mess | Synthetic protein on Monday, Wednesday and Friday. Fish on Thursday if the Choshi train runs. Second helpings are for eishi on flying days only.\nLifts and passes | Your pass decides which levels you can reach. The battalion's workshops are on B2. Nothing below B4 belongs to us, and asking the lift attendant to try is not a joke he has enjoyed.\nThe crater | Please do not take stones from inside the crater rim as souvenirs. This includes small ones.\nPost | Forces mail to Europe leaves on Tuesdays; allow six weeks. Mail to Japanese addresses goes daily with the base post. Mail for the train will be held at Yokohama.\nFootball | Kagaribi against Shade, Sunday 11 March at 14:00 on the East Range apron. Shade won the simulator. Kagaribi would like to win something.\nCherry trees | The trees on the main road should flower in the first week of April. Anyone tying anything to them will be on the FOD walk until May.\n:::\n\nThe Lantern is compiled by the adjutant's office for Maj Daniel Hartley, Lantern 01, executive officer. Contributions to the battalion office, Hangar 7 annex, by noon on Thursday. Next issue: Saturday 17 March, or when the battalion is back on base.",
     "campaignDate": "2012-03-10",
     "at": "2026-12-17T11:00:13.000Z",
     "clearance": 1,
     "category": "news",
     "docType": "Battalion bulletin",
-    "ref": "The Lantern, No. 8",
-    "originator": "77th TEB adjutant’s office",
-    "kicker": "Squadron news",
-    "byline": "From the adjutant’s office, UN Yokohama Base"
+    "ref": "No. 8",
+    "originator": "The Lantern",
+    "kicker": "Kagaribi",
+    "byline": "From the adjutant’s office, UN Yokohama Base",
+    "dtg": "Battalion distribution only. Do not take off base.",
+    "sub": "Thirteen of sixteen cockpits are filled, the frames are coming in one train at a time, and Shade is still unbeaten. The battalion goes to six hours’ notice on Monday.",
+    "summary": "The battalion bulletin for 10 March: Kagaribi Squadron has 13 of 16 cockpits filled and lost its first full simulator fight to Shade 11 frames to 4. Hangar 7 has 27 of 36 frames on base, HX-41 002 is grounded, the Lantern Train is drilling to load in two hours, and the battalion goes to six hours' notice to move on Monday."
    },
    "sit-tb-1203-b": {
     "kind": "gm",
@@ -663,7 +1826,14 @@
     "ref": "TB 12-03 Supplement B",
     "dtg": "110600I MAR 12",
     "originator": "UN Far East Command, J2 (Intelligence)",
-    "distribution": "All TSF units, engineer companies, rail security"
+    "distribution": "All TSF units, engineer companies, rail security",
+    "docType": "Threat bulletin supplement",
+    "bluf": {
+     "figure": "≈1 min",
+     "note": "to kill a surfaced Borer before it digs back in",
+     "text": "The Borer is a 25 m tunneller that **hollows out a chamber under a target over several nights**, then collapses it when the Hush starts drumming and the Gleaners are ready. It is the opening move of every attack on protected lines. **Don't stand on embankments or over culverts.** Strike or flood the chamber before the breach. On the surface, the rear third is unarmoured."
+    },
+    "summary": "Supplement B on the Borer: a 25 m tunneller that digs a chamber under rail lines and depots, waits, then collapses it so Gleaners can pour through, with a Hush masking the last minutes. Watch for settling ground, fast-draining water and animals refusing to cross. Strike or flood the chamber; on the surface, kill it from behind within about a minute."
    },
    "sit-unws-0312": {
     "kind": "gm",
@@ -684,7 +1854,7 @@
    "sit-opslog-0314": {
     "kind": "gm",
     "title": "Operations Log: Lantern Train, San'in line",
-    "text": "Lamplighter (Lantern Train command car) duty log, 14 March 2012. San'in line, westbound approach to Izumo. Escort task: 40 supply cars for the Izumo and Hamada resettlement districts. All times JST.\n\n23:40 (13 Mar): Passed Yonago. Track section km 214–231 relaid 9 March; crossed without incident. Speed 40 km/h.\n00:15: Kagaribi Squadron at 30 minutes' notice. Spark Flight on standby in hangar cars 3 and 4.\n01:02: IJN patrol craft Kiyonami reports sonar contact on the seabed, 6 km offshore, moving south-east. Size and number unknown. Passed to UNFEC.\n01:20: UNFEC acknowledges. No further information.\n01:47: Seismic network on this section shows a drop in background readings across sensors 31 to 38. Engineering confirms sensors are functioning.\n01:49: Readings on 31–38 now show a regular low-frequency pattern. Not consistent with known BETA movement.\n01:51: Train halted at km 252. Convoy cars held.\n01:52: Lamplighter to all Kagaribi: readiness one. All frames to launch positions.",
+    "text": "Lamplighter (Lantern Train command car) duty log, 13–14 March 2012. San'in line, westbound for Izumo. All times JST.\n\n## 1. Task\n\n| | |\n| --- | --- |\n| Task | Escort 40 supply cars for the Izumo and Hamada resettlement districts |\n| Route | San'in line, Tottori – Yonago – Izumo |\n| Lantern Train | 30 cars. Kagaribi Squadron in hangar cars 1–4. Command car, two workshop cars, galley |\n| Supply cars | Running as a second section, about 2 km behind |\n| Command | Lamplighter. Duty Command Post Controller: Capt Chao Mei-Lin |\n| Squadron | Kagaribi (Capt Tōdō Akari): Flare, Ember, Wick and Spark flights |\n| Speed limit | 40 km/h west of Yonago (km 214–231 relaid 9 March) |\n\n## 2. Log\n\n18:05 (13 Mar): Departed Tottori after crew change and water. Supply section coupled up at Tottori yard and running 2 km behind.\n19:30 (13 Mar): Kurayoshi. Seismic watch handed over from the Tottori section to the Yonago section. Sensors 1–48 reporting normally.\n20:45 (13 Mar): Communications check with UNFEC Yokohama and IJN Maizuru District. All stations.\n21:10 (13 Mar): Lamplighter briefs flight leads: route, sensor sections, coastal alert procedure.\n22:30 (13 Mar): Yonago depot reports km 214–231 walked at 22:00, floodlights on, listening posts quiet.\n23:40 (13 Mar): Passed Yonago. Track section km 214–231 relaid 9 March; crossed without incident. Speed 40 km/h.\n00:15: Kagaribi Squadron at 30 minutes' notice. Spark Flight on standby in hangar cars 3 and 4.\n00:40: Passed km 240. Supply section closed up to 1.5 km.\n01:02: IJN patrol craft Kiyonami reports sonar contact on the seabed, 6 km offshore, moving south-east. Size and number unknown. Passed to UNFEC.\n01:20: UNFEC acknowledges. No further information.\n01:47: Seismic network on this section shows a drop in background readings across sensors 31 to 38. Engineering confirms sensors are functioning.\n01:49: Readings on 31–38 now show a regular low-frequency pattern. Not consistent with known BETA movement.\n01:51: Train halted at km 252. Convoy cars held.\n01:52: Lamplighter to all Kagaribi: readiness one. All frames to launch positions.\n\nLog continues.",
     "campaignDate": "2012-03-14",
     "at": "2026-12-17T11:00:16.000Z",
     "clearance": 1,
@@ -835,7 +2005,10 @@
        }
       ]
      }
-    ]
+    ],
+    "dtg": "140152I MAR 12",
+    "period": "13 MAR 18:05 – 14 MAR 01:52 JST",
+    "summary": "The Lantern Train's log for the night of 13–14 March: out of Tottori with 40 supply cars behind, over the relaid section at Yonago at 23:40, then a seabed sonar contact offshore at 01:02 and sensors 31–38 going quiet, then pulsing. The train halts at km 252 at 01:51. At 01:52 Lamplighter calls Kagaribi to readiness one."
    },
    "sit-unws-borer": {
     "kind": "gm",
@@ -851,7 +2024,8 @@
     "kicker": "Rail security",
     "byline": "From the UNWS Yokohama bureau",
     "dtg": "UN Information Office reference PIO/FE/12-0314",
-    "sub": "Far East Command confirms a 25-metre tunnelling strain undermines the San’in line and the Shandong corridor. Report the warning signs."
+    "sub": "Far East Command confirms a 25-metre tunnelling strain undermines the San’in line and the Shandong corridor. Report the warning signs.",
+    "summary": "UN World Service, 14 March: Far East Command confirms a 25-metre tunnelling BETA codenamed Borer is behind the rail collapses on the San'in line and in Shandong. The public are asked to report dips in embankments, puddles that drain too fast, animals that won't cross and thudding underground at night."
    },
    "sit-j2-0317": {
     "kind": "gm",

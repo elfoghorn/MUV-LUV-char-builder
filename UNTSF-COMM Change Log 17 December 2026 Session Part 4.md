@@ -30,7 +30,8 @@ The build number goes from `b85f1a4d63` (Part 3) to `c9a1e5d207`. There is **one
 | 16 | **News reports** open as a UN World Service front page, in the style of the Far East edition: masthead, edition number, release stamp, kicker, headline, standfirst, byline, datelines and desk columns. Lantern and other bulletins use the same layout with their own masthead. News posts to Discord go to a news channel if one is set up | `site/app.js`, `site/index.html` |
 | 17 | **World map symbols** match the reports: hives are red diamonds with a dot, bases are blue rectangles, patrols are triangles, and fronts at threat 70 or more are drawn red. The legend and layer switches show the same symbols, on the Campaign Map, Global Situation and everywhere else the world map appears | `site/app.js`, `site/index.html` |
 | 18 | **Global Situation redesigned.** The four number cards are replaced by the global situation map, with the same symbols and numbered report pins as the Intelligence page (the global threat index moves into the line under the title). The BETA fronts table is replaced by **UN news**, each story with its summary. **Situation reports** now show a summary of each report instead of the full text, and the title opens the full report. Command Authority still edits front threat and trend, in a fold-out panel under the reports. Page help is updated | `site/app.js`, `site/index.html` |
-| 19 | SETUP.md: the `DISCORD_WEBHOOK_INTELLIGENCE` webhook, and what the database enforces | `SETUP.md` |
+| 19 | **Fuller reports.** The 16 earlier reports now carry their full original texts from the campaign archive and the Lantern bulletin, with more detail added: control blocks (reference, date-time group, distribution), bottom lines and summaries, tables, timelines and numbered sections. Six reports gain maps: the Volkova patrol, the ORS-11/212 seismic routes, the H19 assault on 3 and 6 March, the Kolyma road cut and the relaid San'in section. *The Lantern, No. 8* is now the full four-page bulletin, retitled "Kagaribi Squadron is nearly sixteen". The UNWS edition and the H19 J2 assessment are unchanged | `intelligence/` |
+| 20 | SETUP.md: the `DISCORD_WEBHOOK_INTELLIGENCE` webhook, and what the database enforces | `SETUP.md` |
 
 ## To deploy
 
@@ -52,6 +53,7 @@ In a browser, against a stand-in database and Discord relay:
 - Copy text and report image download.
 - Apply and undo world map changes.
 - Report links on Global Situation, and page help.
+- Every updated report, its maps and its summary on Global Situation.
 - The redesigned Global Situation page for a player and for Command Authority.
 - The new page layout, news stream and Post news, the UNWS front pages, the H19 sector map, and the restyled symbols on the Campaign Map.
 - Every page for both roles, and a 390 px phone width.
