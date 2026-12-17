@@ -1,5 +1,5 @@
 # 🎯 Action Points and Attacks
--# OOC · Combat guide 4/13
+-# OOC · Combat guide 4/14
 
 **You have 2 action points (AP) every turn.** Spend them on your **attack** and your **movement**.
 • **Standard movement** (moving around the field) is **free**.

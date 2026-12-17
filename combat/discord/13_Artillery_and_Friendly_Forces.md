@@ -1,5 +1,5 @@
 # 💥 Artillery, Lasers and Friendly Forces
--# OOC · Combat guide 13/13
+-# OOC · Combat guide 13/14
 
 **Support assets** (artillery, rockets, naval guns, ship missiles, tanks, infantry, gunships)
 The GM gives each a mission for the turn:

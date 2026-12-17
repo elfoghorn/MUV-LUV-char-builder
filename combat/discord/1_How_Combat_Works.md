@@ -25,5 +25,6 @@ Combat on this server is **roleplay first**. You write what your eishi does, rol
 11. Pinned, latched and wild cards
 12. Support staff
 13. Artillery, lasers and friendly forces
+14. Called shots and damage
 
 -# Questions go in the OOC channel. The GM has the final word on anything these posts don't cover.

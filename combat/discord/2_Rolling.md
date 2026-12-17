@@ -1,5 +1,5 @@
 # 🎲 Rolling: How the Numbers Work
--# OOC · Combat guide 2/13
+-# OOC · Combat guide 2/14
 
 **Every roll is a d100, rolling high.** Roll it with the server's dice app when you post.
 

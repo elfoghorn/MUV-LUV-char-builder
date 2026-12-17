@@ -1,5 +1,5 @@
 # 📡 Support Staff
--# OOC · Combat guide 12/13
+-# OOC · Combat guide 12/14
 
 You're rarely fighting alone. Support staff, artillery and friendly squadrons can all join a battle, and the GM's console rolls for them **before** the eishi roll, so what they give lands on that same turn.
 

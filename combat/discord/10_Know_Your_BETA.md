@@ -1,5 +1,5 @@
 # 👾 Know Your BETA
--# OOC · Combat guide 10/13
+-# OOC · Combat guide 10/14
 
 **Soldier class**
 Swarms the nearest frame on the ground. Weak on its own, dangerous in numbers. Goes for the legs. A burst clears them fast.

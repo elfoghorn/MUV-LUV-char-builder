@@ -1,5 +1,5 @@
 # 💨 Movement and Stance
--# OOC · Combat guide 5/13
+-# OOC · Combat guide 5/14
 
 Standard movement is free. These actions cost **action points** on top of your attack. Eishi are trained to fight on the move and your fire-control computer leads the target, so **the 1 AP actions help your attack as well as your defence.**
 

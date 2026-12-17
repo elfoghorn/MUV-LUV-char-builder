@@ -1,5 +1,5 @@
 # 🗺️ The Battlefield: Range, Lasers, Cover and Teamwork
--# OOC · Combat guide 9/13
+-# OOC · Combat guide 9/14
 
 **Range**
 • **Blade reach:** up to 75 m

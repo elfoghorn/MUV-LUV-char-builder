@@ -1685,15 +1685,24 @@ button.wx-day { cursor: pointer; } button.wx-day:hover { border-color: var(--lin
 .con-assets tr.muted td { opacity: .55; }
 .con-assets .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 @media (max-width: 640px) { .con-assets .record-head .btn-row { width: 100%; } .con-assets .record-head select { width: 100%; } }
+/* damage profiles and big battlefields (17 Dec 2026) */
+.tm-scroll { overflow: auto; border-radius: 4px; }
+.tm-board.zoomed .tm-scroll { max-height: 74vh; }
+.tm-zoom { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 6px; }
+.tm-zoom .btn.on { border-color: var(--accent, #7fb4de); color: var(--accent, #7fb4de); }
+.tm-aim { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
+.tm-aim select { max-width: 220px; }
+.con-fx { margin: 0 0 10px; }
+.con-fx .btn { margin-left: 6px; }
 </style>
 </head>
 <body>
 <div id="auth-root"><div class="boot"><div class="plate boot-card"><h1>UNTSF-COMM</h1><p>Loading…</p></div></div></div>
 <div id="app"></div>
-<script>window.UNTSF_BUILD = 'f52c8d1b30';</script>
+<script>window.UNTSF_BUILD = 'a74e0f3c52';</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js"></script>
-<script src="config.js?v=f52c8d1b30"></script>
-<script src="bridge.js?v=f52c8d1b30"></script>
+<script src="config.js?v=a74e0f3c52"></script>
+<script src="bridge.js?v=a74e0f3c52"></script>
 <noscript>UNTSF-COMM needs JavaScript switched on.</noscript>
 </body>
 </html>
