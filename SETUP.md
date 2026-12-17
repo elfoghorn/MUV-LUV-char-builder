@@ -202,6 +202,8 @@ Each operation's files are in the repository's `operations/` folder: the operati
 
 **Date and weather.** On **Date and Weather**, Command Authority can post the current card to Discord as an embed. Make a webhook for the channel where players should see the date (for example a *date-and-weather* channel, pinned) and add it as `DISCORD_WEBHOOK_DATE_AND_WEATHER`: the page picks a channel with *weather*, *date*, *clock* or *calendar* in its name by itself, or choose another and it's remembered. **Update on Discord** edits the same message (if it was deleted, a new one is posted); **Post as a new message** starts a fresh one, for a new day. With **Update the Discord post when I save this card** ticked, saving a card that's already on Discord updates the message straight away.
 
+**Intelligence.** On an **Intelligence** report, Command Authority can post a summary to Discord: the title, classification, reference and bottom line, the report's first map as the image, and a link straight to the full report in the app. Make a webhook for your intelligence channel and add it as `DISCORD_WEBHOOK_INTELLIGENCE`: the page picks a channel with *intel* in its name by itself, or choose another and it's remembered. **Update on Discord** edits the same message; **Post as a new message** starts a fresh one. For a report above Restricted the page suggests **Notice only**, which posts the title band and the link but none of the contents, so the app keeps the report to cleared characters.
+
 Treat the webhook URL like a password: anyone who has it can post to that channel. If it leaks, delete the webhook in Discord and make a new one. Every post is recorded in Audit Records.
 
 ## Phones
@@ -260,6 +262,7 @@ UNTSF-COMM collects **no personal data**:
 - Each person's **draft application** and private settings are theirs alone.
 - Only the Administrator creates roles and changes who holds them, and nobody can promote themselves.
 - A role's pages are enforced too: Combat Console sessions are readable only with *Can see* or *Can use* and writable only with *Can use*; the catalogue, units and command structure need *Can use* on their pages; campaign settings and GM notes need a command role.
+- **Intelligence reports** (situation reports) can be written only by Command Authority or a role that can use an Operations page.
 - Images: members upload; only the uploader or Command Authority can delete.
 - With the invite code on, new accounts need the current code. It's stored only as a one-way hash, in a part of the database the site can't read.
 

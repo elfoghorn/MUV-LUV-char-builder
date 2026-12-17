@@ -1,0 +1,1398 @@
+{
+ "system": "UNTSF-COMM",
+ "exportedAt": "2026-12-17T12:00:00.000Z",
+ "importMode": "merge",
+ "note": "Intelligence page data for the 19 reports already imported: type, reference, originator and the other header fields; maps for the J4 situation report, both theatre reports and the 14 March duty log; and the H19 J2 assessment in full, with its two maps and its world map changes. It doesn't change classifications: the H19 assessment stays Top Secret until you set it to Secret in the app. Load with System Administration → Restore from backup, keeping \"Update only the fields in this file\".",
+ "collections": {
+  "sitreps": {
+   "sit-intel-volkova-debrief": {
+    "category": "recon",
+    "docType": "Reconnaissance debrief",
+    "ref": "41 IRS debrief, 19 SEP 11",
+    "originator": "Soviet Army, Siberian Front (via UNFEC J2 liaison)"
+   },
+   "sit-intel-ors-11-212": {
+    "category": "recon",
+    "docType": "Orbital reconnaissance summary",
+    "ref": "ORS-11/212",
+    "originator": "UN Space Command, Orbital Reconnaissance Directorate",
+    "period": "9 FEB – 30 OCT 2011"
+   },
+   "sit-j2-12014": {
+    "category": "assessment",
+    "ref": "UNFEC J2 12/014",
+    "originator": "UN Far East Command, J2 (Intelligence)",
+    "distribution": "Commander UNFEC; CO 77th Tactical Evaluation Battalion; [redacted]"
+   },
+   "sit-tb-1203": {
+    "category": "threat",
+    "ref": "TB 12-03",
+    "originator": "UN Far East Command"
+   },
+   "sit-log-j4-12-07": {
+    "category": "logistics",
+    "ref": "UNFEC J4 SITREP 12/07",
+    "originator": "UN Far East Command, J4 (Logistics)",
+    "maps": [
+     {
+      "title": "Figure 1 — The Starving War in the Far East",
+      "caption": "Where supply has been hit since 5 November 2011, as at 24 February 2012.",
+      "bounds": [
+       108,
+       32,
+       163,
+       63
+      ],
+      "show": {
+       "bases": false
+      },
+      "features": [
+       {
+        "type": "corridor",
+        "points": [
+         [
+          150.8,
+          59.56
+         ],
+         [
+          148.15,
+          62.78
+         ],
+         [
+          143.24,
+          64.56
+         ],
+         [
+          135.6,
+          62.65
+         ],
+         [
+          129.73,
+          62.03
+         ],
+         [
+          125.39,
+          58.6
+         ],
+         [
+          124.72,
+          55.15
+         ],
+         [
+          128.13,
+          51.38
+         ],
+         [
+          127.75,
+          51.2
+         ]
+        ],
+        "label": "SIBERIAN CORRIDOR",
+        "sub": "cut repeatedly; air supply east of Yakutsk",
+        "legend": "Compact corridor",
+        "labelAt": "start"
+       },
+       {
+        "type": "warning",
+        "points": [
+         [
+          121.6,
+          36.9
+         ]
+        ],
+        "label": "SHANDONG POCKET",
+        "sub": "2 of 3 ports damaged · ≈5 weeks of ammunition",
+        "legend": "Supply under attack",
+        "labelSide": "left"
+       },
+       {
+        "type": "hostile",
+        "points": [
+         [
+          120.6,
+          38.6
+         ]
+        ],
+        "label": "BOHAI SEA",
+        "sub": "3 supply ships lost at anchor",
+        "legend": "BETA attack",
+        "labelSide": "left"
+       },
+       {
+        "type": "warning",
+        "points": [
+         [
+          127.3,
+          38.6
+         ]
+        ],
+        "label": "KOREA",
+        "sub": "front intact · rail from Busan ≈60%",
+        "legend": "Supply under attack",
+        "labelSide": "left"
+       },
+       {
+        "type": "warning",
+        "points": [
+         [
+          133.2,
+          35.45
+         ]
+        ],
+        "label": "SAN'IN LINE",
+        "sub": "cut 11 times · San'yō 4 times",
+        "legend": "Supply under attack",
+        "labelSide": "below"
+       },
+       {
+        "type": "hostile",
+        "points": [
+         [
+          134.5,
+          35.7
+         ]
+        ],
+        "label": "COASTAL LANDINGS",
+        "sub": "Maizuru to Hamada",
+        "legend": "BETA attack",
+        "labelSide": "right"
+       },
+       {
+        "type": "label",
+        "points": [
+         [
+          138,
+          40.5
+         ]
+        ],
+        "label": "SEA OF JAPAN",
+        "style": "sea",
+        "size": 12
+       }
+      ]
+     }
+    ]
+   },
+   "sit-theatre-global": {
+    "category": "assessment",
+    "docType": "Operational theatre report",
+    "originator": "UN Far East Command, J2",
+    "sub": "Part Two: Global status",
+    "maps": [
+     {
+      "title": "Figure 1 — Global status, March 2012",
+      "caption": "BETA territory and fronts from the UNTSF-COMM world map, with the points this report names.",
+      "bounds": [
+       -15,
+       5,
+       150,
+       70
+      ],
+      "show": {
+       "bases": false,
+       "grid": true
+      },
+      "features": [
+       {
+        "type": "hostile",
+        "points": [
+         [
+          61.4,
+          55.16
+         ]
+        ],
+        "label": "THE SUCCESSOR (H27)",
+        "sub": "southern Urals: the order for the Silence",
+        "legend": "BETA command hive",
+        "labelSide": "right"
+       },
+       {
+        "type": "line",
+        "points": [
+         [
+          6.1,
+          51.85
+         ],
+         [
+          6.8,
+          51.0
+         ],
+         [
+          7.5,
+          50.1
+         ],
+         [
+          7.0,
+          49.2
+         ],
+         [
+          7.6,
+          47.6
+         ]
+        ],
+        "label": "RHINE AND SAAR LINE",
+        "sub": "held since 2005, three belts",
+        "legend": "Allied line",
+        "labelAt": "start",
+        "labelSide": "left"
+       },
+       {
+        "type": "warning",
+        "points": [
+         [
+          14.4,
+          35.9
+         ]
+        ],
+        "label": "MALTA",
+        "legend": "Hot points and pressure on supply",
+        "labelSide": "below"
+       },
+       {
+        "type": "warning",
+        "points": [
+         [
+          32.3,
+          30.9
+         ]
+        ],
+        "label": "EL QANTARA",
+        "legend": "Hot points and pressure on supply",
+        "labelSide": "right"
+       },
+       {
+        "type": "warning",
+        "points": [
+         [
+          43.4,
+          12.6
+         ]
+        ],
+        "label": "BAB-EL-MANDEB",
+        "sub": "most dangerous sea transit",
+        "legend": "Hot points and pressure on supply",
+        "labelSide": "right"
+       },
+       {
+        "type": "warning",
+        "points": [
+         [
+          121.6,
+          36.9
+         ]
+        ],
+        "label": "SHANDONG",
+        "sub": "sea supply only",
+        "legend": "Hot points and pressure on supply",
+        "labelSide": "left"
+       },
+       {
+        "type": "warning",
+        "points": [
+         [
+          127.3,
+          38.6
+         ]
+        ],
+        "label": "KOREA",
+        "sub": "rail at ≈60%",
+        "legend": "Hot points and pressure on supply",
+        "labelSide": "below"
+       },
+       {
+        "type": "warning",
+        "points": [
+         [
+          133.2,
+          35.45
+         ]
+        ],
+        "label": "SAN'IN",
+        "sub": "cut 11 times",
+        "legend": "Hot points and pressure on supply",
+        "labelSide": "right"
+       },
+       {
+        "type": "label",
+        "points": [
+         [
+          80,
+          50
+         ]
+        ],
+        "label": "BETA-CONTROLLED EURASIA",
+        "size": 15
+       }
+      ]
+     }
+    ]
+   },
+   "sit-theatre-rassvet": {
+    "category": "assessment",
+    "docType": "Operational theatre report",
+    "originator": "UN Far East Command, J2",
+    "sub": "Part One: Operation Rassvet and H19",
+    "maps": [
+     {
+      "title": "Figure 1 — The Rassvet salient, 1 March 2012",
+      "caption": "Before the assault on H19. Positions from the UNTSF-COMM world map.",
+      "bounds": [
+       116,
+       42,
+       200,
+       70
+      ],
+      "show": {
+       "bases": false
+      },
+      "features": [
+       {
+        "type": "corridor",
+        "points": [
+         [
+          150.8,
+          59.56
+         ],
+         [
+          148.15,
+          62.78
+         ],
+         [
+          143.24,
+          64.56
+         ],
+         [
+          135.6,
+          62.65
+         ],
+         [
+          129.73,
+          62.03
+         ],
+         [
+          125.39,
+          58.6
+         ],
+         [
+          124.72,
+          55.15
+         ],
+         [
+          128.13,
+          51.38
+         ],
+         [
+          127.75,
+          51.2
+         ]
+        ],
+        "label": "RASSVET CORRIDOR",
+        "sub": "Kolyma road, cut repeatedly since 5 Nov",
+        "legend": "Rassvet corridor (Kolyma road)",
+        "labelAt": "start"
+       },
+       {
+        "type": "airbridge",
+        "points": [
+         [
+          -165.4,
+          64.5
+         ],
+         [
+          177.5,
+          64.73
+         ],
+         [
+          150,
+          61.5
+         ],
+         [
+          129.73,
+          62.03
+         ],
+         [
+          127.75,
+          51.2
+         ]
+        ],
+        "label": "SOVIET AIR BRIDGE",
+        "sub": "Nome – Anadyr – Amur Positions",
+        "legend": "Soviet air bridge"
+       },
+       {
+        "type": "sealift",
+        "points": [
+         [
+          -165.4,
+          64.5
+         ],
+         [
+          -172,
+          61.5
+         ],
+         [
+          176,
+          58.5
+         ],
+         [
+          164,
+          54.5
+         ],
+         [
+          158.65,
+          53.02
+         ],
+         [
+          156.6,
+          50.7
+         ],
+         [
+          153,
+          54.5
+         ],
+         [
+          150.8,
+          59.56
+         ]
+        ],
+        "label": "BERING SQUADRON",
+        "sub": "sealift, stretched",
+        "legend": "Soviet sealift (Bering Squadron)"
+       },
+       {
+        "type": "position",
+        "points": [
+         [
+          127.75,
+          51.2
+         ]
+        ],
+        "label": "AMUR POSITIONS",
+        "sub": "Soviet, supplied by air",
+        "labelSide": "right"
+       },
+       {
+        "type": "position",
+        "points": [
+         [
+          129.73,
+          62.03
+         ]
+        ],
+        "label": "YAKUTSK",
+        "sub": "western arm, on the Lena",
+        "labelSide": "left"
+       },
+       {
+        "type": "warning",
+        "points": [
+         [
+          132,
+          58
+         ]
+        ],
+        "label": "CORRIDOR CUT",
+        "sub": "repeatedly since 5 Nov",
+        "legend": "Supply line under attack"
+       },
+       {
+        "type": "label",
+        "points": [
+         [
+          147.5,
+          55.5
+         ]
+        ],
+        "label": "SEA OF OKHOTSK",
+        "style": "sea",
+        "size": 12
+       },
+       {
+        "type": "label",
+        "points": [
+         [
+          182,
+          58.5
+         ]
+        ],
+        "label": "BERING SEA",
+        "style": "sea",
+        "size": 12
+       },
+       {
+        "type": "label",
+        "points": [
+         [
+          141,
+          66.2
+         ]
+        ],
+        "label": "RASSVET SALIENT",
+        "style": "friendly",
+        "size": 13
+       }
+      ]
+     }
+    ]
+   },
+   "sit-ru-h19-d0": {
+    "category": "report",
+    "originator": "UN Far East Command"
+   },
+   "sit-tb-1203-a": {
+    "category": "threat",
+    "ref": "TB 12-03 Supplement A",
+    "originator": "UN Far East Command, J2 (Intelligence)"
+   },
+   "sit-ru-kolyma-cut": {
+    "category": "logistics",
+    "originator": "UN Far East Command, J4"
+   },
+   "sit-ru-h19-emergence": {
+    "category": "report",
+    "originator": "UN Far East Command"
+   },
+   "sit-ru-h19-declared": {
+    "category": "report",
+    "originator": "UN Far East Command"
+   },
+   "sit-jp-sanin-relaid": {
+    "category": "logistics",
+    "originator": "Imperial Railways, Western District"
+   },
+   "sit-lantern-no8": {
+    "category": "news",
+    "docType": "Battalion bulletin",
+    "ref": "The Lantern, No. 8",
+    "originator": "77th TEB adjutant’s office"
+   },
+   "sit-tb-1203-b": {
+    "category": "threat",
+    "ref": "TB 12-03 Supplement B",
+    "dtg": "110600I MAR 12",
+    "originator": "UN Far East Command, J2 (Intelligence)",
+    "distribution": "All TSF units, engineer companies, rail security"
+   },
+   "sit-unws-0312": {
+    "category": "news",
+    "docType": "News",
+    "ref": "UNWS Far East edition",
+    "originator": "UN World Service"
+   },
+   "sit-opslog-0314": {
+    "category": "operations",
+    "docType": "Duty log",
+    "ref": "Lamplighter duty log",
+    "originator": "Lamplighter (Lantern Train command car)",
+    "maps": [
+     {
+      "title": "Figure 1 — San'in line, 01:52 JST, 14 March 2012",
+      "caption": "The Lantern Train halted at km 252, westbound for Izumo.",
+      "bounds": [
+       132.55,
+       35.2,
+       133.65,
+       35.75
+      ],
+      "show": {
+       "bases": false,
+       "hives": false,
+       "territory": false
+      },
+      "features": [
+       {
+        "type": "corridor",
+        "points": [
+         [
+          133.38,
+          35.43
+         ],
+         [
+          133.25,
+          35.44
+         ],
+         [
+          133.07,
+          35.46
+         ],
+         [
+          132.95,
+          35.42
+         ],
+         [
+          132.75,
+          35.37
+         ]
+        ],
+        "label": "SAN'IN LINE",
+        "sub": "westbound for Izumo",
+        "legend": "San'in line",
+        "labelAt": "end"
+       },
+       {
+        "type": "position",
+        "points": [
+         [
+          133.0,
+          35.45
+         ]
+        ],
+        "label": "LANTERN TRAIN",
+        "sub": "halted km 252 · 01:51",
+        "legend": "Lantern Train",
+        "labelSide": "below"
+       },
+       {
+        "type": "warning",
+        "points": [
+         [
+          133.13,
+          35.455
+         ]
+        ],
+        "label": "SENSORS 31–38",
+        "sub": "quiet 01:47 · pulsing 01:49",
+        "legend": "Seismic warning",
+        "labelSide": "above"
+       },
+       {
+        "type": "beta",
+        "points": [
+         [
+          132.95,
+          35.62
+         ],
+         [
+          133.0,
+          35.57
+         ],
+         [
+          133.06,
+          35.52
+         ]
+        ],
+        "label": "SONAR CONTACT",
+        "sub": "Kiyonami, 01:02 · moving SE",
+        "legend": "Seabed contact",
+        "labelAt": "start",
+        "labelSide": "above"
+       },
+       {
+        "type": "label",
+        "points": [
+         [
+          133.33,
+          35.405
+         ]
+        ],
+        "label": "YONAGO",
+        "style": "plain",
+        "size": 11
+       },
+       {
+        "type": "label",
+        "points": [
+         [
+          132.76,
+          35.345
+         ]
+        ],
+        "label": "IZUMO",
+        "style": "plain",
+        "size": 11
+       },
+       {
+        "type": "label",
+        "points": [
+         [
+          133.07,
+          35.49
+         ]
+        ],
+        "label": "MATSUE",
+        "style": "plain",
+        "size": 10
+       },
+       {
+        "type": "label",
+        "points": [
+         [
+          132.95,
+          35.68
+         ]
+        ],
+        "label": "SEA OF JAPAN",
+        "style": "sea",
+        "size": 12
+       }
+      ]
+     }
+    ]
+   },
+   "sit-unws-borer": {
+    "category": "news",
+    "docType": "News",
+    "ref": "UNWS No. 11,404 · PIO/FE/12-0314",
+    "originator": "UN World Service, Yokohama bureau"
+   },
+   "sit-j2-0317": {
+    "category": "assessment",
+    "docType": "Intelligence assessment",
+    "ref": "UNGS/J2/FE/2012-0317",
+    "dtg": "141800Z MAR 12",
+    "period": "03–14 MAR 2012 (D+0 – D+11)",
+    "originator": "UN General Staff J2, Far East Assessment Cell",
+    "distribution": "CGS · DCGS Ops · DCGS Log · UN FEC Yokohama · UN 11th Force · UNTSF-COMM (extract)",
+    "caveat": "Not releasable to Soviet Alaskan Command",
+    "title": "J2 Assessment 2012-0317: Soviet Losses in the Assault on H19",
+    "sub": "Declared and assessed losses compared, the state of H19, the BETA response from below ground, and the consequences for UN forces in the Far East.",
+    "bluf": {
+     "figure": "≈60%",
+     "note": "assessed losses vs 30% declared",
+     "text": "The Soviet assault on H19 was launched from the Amur Positions at the southern end of the Rassvet salient. It failed by D+5 and no ground was held. Soviet Alaskan Command has declared losses of **about 30%**. J2 assesses actual losses at **about 60% (range 52–68%)** of the committed force. The hive's entrances stayed sealed. The BETA counter-attack came **from tunnels behind the assault**, not from the hive. A Soviet request for UN support is highly likely within four to six weeks, and would compete directly with Shandong, the San'in coast and Korea for the same stocks."
+    },
+    "summary": "The Soviet assault on H19 (3–8 March) failed by D+5 and held no ground. Moscow's figure is about 30% losses; J2 assesses about 60% (52–68%). The BETA didn't come out of the hive: they surfaced from tunnels 10–30 km behind both Soviet axes, the first BETA attack on a fighting force in the Far East since the Silence. A Soviet request for UN frames and spares is expected within four to six weeks, against the same stocks that hold Shandong, the San'in coast and Korea. J2 wants Soviet data from D+3 compared with the San'in seismic records, and that job comes to Lantern.",
+    "text": "KEY JUDGEMENTS\n\n1. **Soviet losses are about 60% of the committed force (range 52–68%), not the 30% declared.** Four separate collection streams each point to losses about double the declared figure. High confidence.\n2. **The under-reporting is almost certainly deliberate.** Rassvet was launched against UN advice, and Alaska's population is already stretched to supply it. Soviet Alaskan Command does not share its figures. A failed assault on this scale weakens the case for the whole operation. Moderate confidence.\n3. **H19 is intact and its entrances remain sealed.** The assault halted about 25 km out, at the edge of the heavy-laser belt. Soviet forces are back on their start line, and no ground was held. High confidence.\n4. **The BETA answered from below ground, behind both axes, and not from the hive.** This is the first BETA attack on a fighting force in this theatre since the Silence ended. All other attacks since November have struck supply lines. The method looks like the undermining of the San'in line in Japan. Moderate confidence; the San'in link, Low confidence.\n5. **A formal Soviet request for UN support is highly likely within 4–6 weeks.** It would draw on the stocks that hold Shandong (about five weeks of ammunition), the San'in coast and the Korean front. Moderate confidence.\n\nDECLARED VERSUS ASSESSED LOSSES\n\nSoviet Alaskan Command declared **about 30%** in a public statement on 8 March (D+5), with no breakdown and no figures passed to UN liaison. J2 assesses **about 60% (range 52–68%)**, weighted across sources S1–S4. Losses are killed, wounded and missing, plus frames and vehicles destroyed or beyond repair.\n\n| Category | Committed | Soviet declared | J2 assessed | Principal basis |\n| --- | --- | --- | --- | --- |\n| TSF (4 regiments) | 432 frames | 130 (30%) | 235–290 (≈61%) | Orbital signature counts (S1); regiments merged (S2) |\n| Armour and mechanised (1 division, air-lifted) | ≈420 vehicles | 113 (27%) | 220–265 (≈58%) | Orbital counts (S1); air-bridge resupply sizing (S3) |\n| Personnel | ≈18,500 | 5,550 (30%) | 9,600–12,300 (≈59%) | Casualty-evacuation flights through Anadyr (S4) |\n| **Overall (weighted)** | – | **30%** | **≈60% ± 8** | All sources |\n\nSoviet figures are not shared. Committed strengths are J2 estimates from the D−5 orbital baseline over the Amur Positions, cross-checked against air-bridge movements through Anadyr since January.\n\nBASIS OF ASSESSMENT\n\n| Ref | Source | Indicator | Grade |\n| --- | --- | --- | --- |\n| S1 | Orbital reconnaissance (IMINT) | TSF and vehicle signatures in the Amur Positions fell 57–63% between the D−5 baseline and D+7. At least six BETA emergence points imaged north of the hive on D+3 | A2 |\n| S2 | Intercepted Command Post traffic (COMINT) | \"Contact rear\" on both axes from 04:00 on D+3. Two of the four TSF regiments merged into one composite formation by D+4 | B2 |\n| S3 | Air-bridge loading (via Anadyr) | Resupply after D+5 sized for 35–45% of the committed strength. Matches about 60% losses, not 30% | B3 |\n| S4 | Bering Strait Patrol (joint US–Soviet watch) | Casualty-evacuation flights Anadyr–Nome at 2.1× the volume the declared casualties would need | A2 |\n| S5 | Soviet Alaskan Command statement | 30% issued at D+5. No revision and no breakdown since. A record of the official position, not an estimate of losses | C4 |\n\nGrades use the standard source-reliability (A–F) and information-credibility (1–6) scale.\n\nCHRONOLOGY\n\n26 Feb (D−5): orbital baseline count of Soviet forces in the Amur Positions.\n3 Mar (D+0): assault begins from the Amur Positions on two axes towards H19. Air support is held back behind the start line because of laser cover.\n5 Mar (D+2): the Kolyma road is cut again, far from the assault, in the usual pattern since November.\n6 Mar (D+3): furthest advance, about 25 km from H19. Lead elements report the entrances still sealed. From 04:00, BETA surface behind both axes (S1, S2).\n7 Mar (D+4): two TSF regiments merged into one composite formation (S2). Withdrawal begins.\n8 Mar (D+5): surviving units back on the Amur Positions. Soviet Alaskan Command declares losses of \"about 30%\" (S5).\n10 Mar (D+7): casualty-evacuation flights through Anadyr peak (S4).\n14 Mar (D+11): the Amur Positions hold, supplied only by the air bridge. No further BETA contact. Offensive operations assessed as suspended.\n\nASSESSMENT\n\n**Why the figures differ.** Soviet counting rules leave out the missing and frames recovered but beyond repair. Those rules explain about 10 points of the gap; the remaining 20 do not come from method. A declared 60% loss for no ground gained would turn the question from how Rassvet continues to whether it should. We judge the 30% figure was set to avoid that question.\n\n**Condition of H19.** H19 has been cold since the Silence. In September 2011 a Soviet patrol found its entrances sealed with fresh material and the ground humming beneath. Orbital imagery shows no change to the surface structures during the assault, and lead elements report the entrances stayed sealed throughout. The hive did not open to meet the assault, so we have no read on what it holds.\n\n**The BETA response.** The counter-attack surfaced 10–30 km behind the leading Soviet units on both axes. That points to tunnelling prepared in advance under the approaches, not a reaction from the hive. Since November the BETA have struck supply lines rather than fronts in every theatre; this is the first exception in the Far East, and it was set off by an attack on a hive. The method resembles the San'in coast, where the line is undermined and seismic sensors read quiet before each collapse. We cannot yet say whether the two share a cause.\n\nOUTLOOK, NEXT 30 DAYS\n\n- **Most likely: positions held on the air bridge** (highly likely, 80–90%). Soviet forces hold the Amur Positions and rebuild from Alaska by air. A formal request for UN frames, heavy ordnance and spares follows.\n- **Alternative: an early second assault** (unlikely, 25–35%). Political pressure in Alaska forces a renewed attempt on H19 before the force has rebuilt, with similar losses and the same result.\n- **Most dangerous: emergence under the salient** (highly unlikely, 10–20%, high impact). The same tunnelling surfaces inside the Amur Positions or across the corridor near Svobodny, cutting off the southern end of the salient, which can only be supplied by air.\n\nIMPLICATIONS AND RECOMMENDATIONS\n\n**Materiel.** Any support package would draw on the US convoys into Yokohama. Those same stocks hold the Shandong pocket (sea supply only, two of three ports damaged), the San'in coast (cut eleven times since November) and the Korean front (rail at about 60%). In the Far East there is no spare capacity to give.\n\n**Reliability of reporting.** Until it can be checked independently, treat Soviet loss reporting on Rassvet as a minimum. For planning, J2 recommends doubling declared losses.\n\n- **R-1.** Plan on J2-assessed Soviet strength, not declared strength, for all Far East force calculations.\n- **R-2.** Prepare a conditional support package before the formal request arrives. Tie it to full data sharing and UN observers at Petropavlovsk and the Amur Positions.\n- **R-3.** Increase orbital passes over H19 and the southern salient from two a day to four. Ask the Soviets to place seismic sensors along the Amur Positions and the corridor at Svobodny.\n- **R-4.** Direct UNTSF-COMM to seek Soviet TSF data logs from D+3. The 77th Tactical Evaluation Battalion (Lantern) at Yokohama Base should compare them with seismic records from the San'in coast.\n- **R-5.** DCGS Log to set a priority order for Shandong, the San'in coast and Korea, ahead of any Soviet request.\n\nINTELLIGENCE GAPS\n\n- What lies beneath H19's sealed entrances, and the source of the humming reported in September 2011.\n- How far tunnelling extends under the Rassvet salient and the corridor.\n- Whether the D+3 emergence was directed by H19 or from further away (the Successor).\n- Any link between the H19 emergence and the San'in undermining.\n- True Soviet reserve strength in Alaska, and how quickly the air bridge can rebuild the force.\n- Whether Soviet Alaskan Command intends a second attempt on H19.\n\nPrepared: Head, Far East Assessment Cell, Intelligence Directorate (J2). Approved for release to distribution: Director of Intelligence (J2), United Nations General Staff. Next update 211800Z MAR 12, or on significant change.",
+    "maps": [
+     {
+      "title": "Figure 1A — Theatre overview",
+      "caption": "Rassvet salient, Sea of Okhotsk, Japan and Alaska, as at 141800Z MAR 12. Positions from the UNTSF-COMM world map.",
+      "bounds": [
+       116,
+       32,
+       200,
+       69
+      ],
+      "show": {
+       "bases": false
+      },
+      "features": [
+       {
+        "type": "corridor",
+        "points": [
+         [
+          150.8,
+          59.56
+         ],
+         [
+          148.15,
+          62.78
+         ],
+         [
+          143.24,
+          64.56
+         ],
+         [
+          135.6,
+          62.65
+         ],
+         [
+          129.73,
+          62.03
+         ],
+         [
+          125.39,
+          58.6
+         ],
+         [
+          124.72,
+          55.15
+         ],
+         [
+          128.13,
+          51.38
+         ],
+         [
+          127.75,
+          51.2
+         ]
+        ],
+        "label": "RASSVET CORRIDOR",
+        "sub": "Kolyma road, cut repeatedly since 5 Nov",
+        "legend": "Rassvet corridor (Kolyma road)",
+        "labelAt": "start"
+       },
+       {
+        "type": "airbridge",
+        "points": [
+         [
+          -165.4,
+          64.5
+         ],
+         [
+          177.5,
+          64.73
+         ],
+         [
+          150,
+          61.5
+         ],
+         [
+          129.73,
+          62.03
+         ],
+         [
+          127.75,
+          51.2
+         ]
+        ],
+        "label": "SOVIET AIR BRIDGE",
+        "sub": "Nome – Anadyr – Amur Positions",
+        "legend": "Soviet air bridge"
+       },
+       {
+        "type": "sealift",
+        "points": [
+         [
+          -165.4,
+          64.5
+         ],
+         [
+          -172,
+          61.5
+         ],
+         [
+          176,
+          58.5
+         ],
+         [
+          164,
+          54.5
+         ],
+         [
+          158.65,
+          53.02
+         ],
+         [
+          156.6,
+          50.7
+         ],
+         [
+          153,
+          54.5
+         ],
+         [
+          150.8,
+          59.56
+         ]
+        ],
+        "label": "BERING SQUADRON",
+        "sub": "sealift, stretched",
+        "legend": "Soviet sealift (Bering Squadron)"
+       },
+       {
+        "type": "convoy",
+        "points": [
+         [
+          199,
+          38.5
+         ],
+         [
+          175,
+          37
+         ],
+         [
+          155,
+          35.8
+         ],
+         [
+          140.2,
+          35.15
+         ]
+        ],
+        "label": "US CONVOYS",
+        "sub": "to Yokohama",
+        "legend": "US convoys to Yokohama",
+        "labelAt": "start"
+       },
+       {
+        "type": "position",
+        "points": [
+         [
+          127.75,
+          51.2
+         ]
+        ],
+        "label": "AMUR POSITIONS",
+        "sub": "Soviet, supplied by air",
+        "labelSide": "right"
+       },
+       {
+        "type": "warning",
+        "points": [
+         [
+          121.6,
+          36.9
+         ]
+        ],
+        "label": "SHANDONG POCKET",
+        "sub": "≈5 weeks of ammunition",
+        "legend": "Competing demand on UN stocks",
+        "labelSide": "left"
+       },
+       {
+        "type": "warning",
+        "points": [
+         [
+          133.2,
+          35.45
+         ]
+        ],
+        "label": "SAN'IN LINE",
+        "sub": "cut 11 times since Nov",
+        "legend": "Competing demand on UN stocks",
+        "labelSide": "below"
+       },
+       {
+        "type": "warning",
+        "points": [
+         [
+          127.3,
+          38.1
+         ]
+        ],
+        "label": "KOREAN FRONT",
+        "sub": "rail from Busan at ≈60%",
+        "legend": "Competing demand on UN stocks",
+        "labelSide": "left"
+       },
+       {
+        "type": "emergence",
+        "points": [
+         [
+          127.7,
+          50.75
+         ]
+        ],
+        "label": "H19 ASSAULT",
+        "sub": "failed D+5, see Figure 1B",
+        "legend": "BETA emergence from below ground",
+        "labelSide": "left"
+       },
+       {
+        "type": "label",
+        "points": [
+         [
+          147.5,
+          55.5
+         ]
+        ],
+        "label": "SEA OF OKHOTSK",
+        "style": "sea",
+        "size": 12
+       },
+       {
+        "type": "label",
+        "points": [
+         [
+          182,
+          58.5
+         ]
+        ],
+        "label": "BERING SEA",
+        "style": "sea",
+        "size": 12
+       },
+       {
+        "type": "label",
+        "points": [
+         [
+          170,
+          45
+         ]
+        ],
+        "label": "PACIFIC OCEAN",
+        "style": "sea",
+        "size": 13
+       },
+       {
+        "type": "label",
+        "points": [
+         [
+          141,
+          66.2
+         ]
+        ],
+        "label": "RASSVET SALIENT",
+        "style": "friendly",
+        "size": 13
+       }
+      ]
+     },
+     {
+      "title": "Figure 1B — Amur sector: the assault on H19, 3–8 March",
+      "caption": "Axes, lines and key events. Sources S1–S4.",
+      "bounds": [
+       125.9,
+       49.85,
+       129.4,
+       51.6
+      ],
+      "show": {
+       "bases": false,
+       "fronts": false
+      },
+      "features": [
+       {
+        "type": "laser",
+        "points": [
+         [
+          127.53,
+          50.27
+         ]
+        ],
+        "legend": "Laser cover (55 km)",
+        "radiusKm": 55
+       },
+       {
+        "type": "laser",
+        "points": [
+         [
+          127.53,
+          50.27
+         ]
+        ],
+        "label": "HEAVY-LASER BELT",
+        "sub": "25 km",
+        "legend": "Heavy-laser belt (25 km)",
+        "radiusKm": 25,
+        "heavy": true
+       },
+       {
+        "type": "river",
+        "points": [
+         [
+          126.1,
+          51.32
+         ],
+         [
+          126.55,
+          51.05
+         ],
+         [
+          126.95,
+          50.78
+         ],
+         [
+          127.3,
+          50.5
+         ],
+         [
+          127.53,
+          50.27
+         ],
+         [
+          127.9,
+          50.02
+         ],
+         [
+          128.35,
+          49.85
+         ],
+         [
+          128.75,
+          49.65
+         ]
+        ],
+        "label": "AMUR",
+        "legend": "Rivers",
+        "labelAt": "start"
+       },
+       {
+        "type": "river",
+        "points": [
+         [
+          128.2,
+          51.75
+         ],
+         [
+          128.13,
+          51.38
+         ],
+         [
+          127.98,
+          51.02
+         ],
+         [
+          127.78,
+          50.66
+         ],
+         [
+          127.6,
+          50.4
+         ],
+         [
+          127.53,
+          50.28
+         ]
+        ],
+        "label": "ZEYA",
+        "legend": "Rivers",
+        "labelAt": "start"
+       },
+       {
+        "type": "line",
+        "points": [
+         [
+          126.75,
+          51.02
+         ],
+         [
+          127.2,
+          51.12
+         ],
+         [
+          127.75,
+          51.2
+         ],
+         [
+          128.35,
+          51.16
+         ],
+         [
+          128.85,
+          51.05
+         ]
+        ],
+        "label": "START LINE",
+        "sub": "and current line, D+11",
+        "legend": "Start line / current line",
+        "labelAt": "end"
+       },
+       {
+        "type": "line-adv",
+        "points": [
+         [
+          127.05,
+          50.6
+         ],
+         [
+          127.4,
+          50.5
+         ],
+         [
+          127.8,
+          50.45
+         ],
+         [
+          128.15,
+          50.55
+         ]
+        ],
+        "label": "FURTHEST ADVANCE",
+        "sub": "D+3, ≈25 km from H19",
+        "legend": "Furthest advance (D+3)",
+        "labelAt": "end"
+       },
+       {
+        "type": "axis",
+        "points": [
+         [
+          127.3,
+          51.08
+         ],
+         [
+          127.33,
+          50.82
+         ],
+         [
+          127.42,
+          50.56
+         ]
+        ],
+        "label": "WEST AXIS",
+        "legend": "Soviet assault axis",
+        "labelAt": "start",
+        "labelSide": "left"
+       },
+       {
+        "type": "axis",
+        "points": [
+         [
+          128.0,
+          51.14
+         ],
+         [
+          127.98,
+          50.85
+         ],
+         [
+          127.85,
+          50.51
+         ]
+        ],
+        "label": "EAST AXIS",
+        "legend": "Soviet assault axis",
+        "labelAt": "start"
+       },
+       {
+        "type": "emergence",
+        "points": [
+         [
+          127.22,
+          50.74
+         ],
+         [
+          127.43,
+          50.8
+         ],
+         [
+          127.62,
+          50.73
+         ],
+         [
+          127.8,
+          50.83
+         ],
+         [
+          128.0,
+          50.72
+         ],
+         [
+          128.18,
+          50.8
+         ]
+        ],
+        "label": "BETA EMERGENCE",
+        "sub": "from 04:00, D+3",
+        "legend": "BETA emergence from below ground"
+       },
+       {
+        "type": "withdraw",
+        "points": [
+         [
+          127.5,
+          50.58
+         ],
+         [
+          127.4,
+          50.85
+         ],
+         [
+          127.36,
+          51.05
+         ]
+        ],
+        "label": "WITHDRAWAL",
+        "sub": "D+4 to D+5",
+        "legend": "Forced withdrawal",
+        "labelAt": "mid",
+        "labelSide": "left"
+       },
+       {
+        "type": "withdraw",
+        "points": [
+         [
+          127.78,
+          50.56
+         ],
+         [
+          127.93,
+          50.86
+         ],
+         [
+          127.93,
+          51.08
+         ]
+        ],
+        "legend": "Forced withdrawal"
+       },
+       {
+        "type": "position",
+        "points": [
+         [
+          127.7,
+          51.33
+         ]
+        ],
+        "label": "AMUR POSITIONS",
+        "sub": "held on the air bridge, D+11",
+        "labelSide": "above"
+       },
+       {
+        "type": "airbridge",
+        "points": [
+         [
+          129.1,
+          51.72
+         ],
+         [
+          128.4,
+          51.5
+         ],
+         [
+          127.85,
+          51.36
+         ]
+        ],
+        "label": "AIR BRIDGE",
+        "legend": "Soviet air bridge",
+        "labelAt": "start",
+        "labelSide": "left"
+       },
+       {
+        "type": "area",
+        "points": [
+         [
+          128.13,
+          51.38
+         ]
+        ],
+        "label": "SVOBODNY",
+        "sub": "most dangerous: emergence under the salient",
+        "legend": "Most dangerous case (10–20%)",
+        "radiusKm": 18
+       },
+       {
+        "type": "label",
+        "points": [
+         [
+          128.55,
+          49.95
+         ]
+        ],
+        "label": "BETA-CONTROLLED",
+        "size": 12
+       }
+      ]
+     }
+    ],
+    "world": {
+     "adds": [
+      {
+       "key": "emergence-d3",
+       "name": "BETA emergence points, H19 approaches (D+3)",
+       "type": "other",
+       "lat": 50.77,
+       "lon": 127.7,
+       "radiusKm": 30,
+       "threat": 5,
+       "status": "active",
+       "description": "At least six emergence points imaged 10–30 km north of H19 on 6 March 2012, behind both Soviet axes. Tunnelling prepared in advance under the approaches. J2 assessment UNGS/J2/FE/2012-0317."
+      }
+     ],
+     "updates": [
+      {
+       "col": "fronts",
+       "id": "front-kolyma",
+       "field": "threat",
+       "value": 80
+      },
+      {
+       "col": "fronts",
+       "id": "front-kolyma",
+       "field": "trend",
+       "value": "holding"
+      },
+      {
+       "col": "zones",
+       "id": "zone-amur",
+       "field": "threat",
+       "value": 5
+      }
+     ]
+    }
+   }
+  }
+ }
+}

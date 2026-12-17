@@ -18606,6 +18606,784 @@ AFTER_RENDER.push(() => {
 });
 
 ;
+;
+/* =====================================================================
+   UNTSF-COMM — Intelligence.
+   Every situation report, assessment, bulletin and log in one place, on
+   the campaign's own timeline (in-world dates, JST). Each report opens
+   as a document in the J2 house style: classification banners,
+   reference and date-time group, a bottom-line box, maps drawn from the
+   live world map (BETA territory, fronts, hives, bases) with the report's
+   own symbols on top (assault axes, emergence points, air bridges,
+   sealift, laser cover and so on), then the body.
+
+   Reports are the `sitreps` collection, so everything already there
+   (Command Authority reports, interdictions, campaign advances) is part
+   of the same timeline. Extra fields are optional: a plain report is
+   just a title, a date and some text.
+
+   Players see a report when their clearance reaches it and, by default,
+   once the campaign clock has reached its date. Command Authority can
+   release one early.
+
+   A summary can be posted to Discord through the site's relay, to the
+   `intelligence` channel (DISCORD_WEBHOOK_INTELLIGENCE) if there is one,
+   with the report's map as the image and a link to the full report.
+   Posting again updates the same message. A report can also carry
+   changes for the world map (new zones, threat levels, front trends),
+   which Command Authority applies, and can undo, from the report page.
+   ===================================================================== */
+'use strict';
+Object.assign(ICON_PATHS, { intel: 'M3 5h18v14H3zM3 9h18M7 13h4M7 16h7M15 13h3v3h-3z' });
+
+/* ---------------------------------------------------------------- vocabulary */
+const INTEL_CATS = [
+  ['assessment', 'Assessments', 'Intelligence assessment', '🛰️'],
+  ['threat', 'Threat bulletins', 'Threat bulletin', '⚠️'],
+  ['logistics', 'Logistics', 'Situation report', '🚆'],
+  ['operations', 'Operations', 'Operations record', '📡'],
+  ['recon', 'Reconnaissance', 'Reconnaissance report', '🔭'],
+  ['news', 'News and bulletins', 'Bulletin', '📰'],
+  ['report', 'Situation reports', 'Situation report', '📋'],
+  ['system', 'Campaign log', 'Campaign log', '🗓️']];
+const INTEL_CL_COL = ['#3d7a4e', '#2f6aa3', '#6b4a94', '#9e1b1f', '#c46a00'];
+const intelCat = r => r.category && INTEL_CATS.some(c => c[0] === r.category) ? r.category : r.kind === 'interdiction' ? 'logistics' : r.kind === 'advance' || r.kind === 'setback' ? 'system' : 'report';
+const intelCatInfo = r => { const c = INTEL_CATS.find(x => x[0] === intelCat(r)); return { key: c[0], label: c[1], doc: r.docType || c[2], emoji: c[3] }; };
+const intelCl = r => Math.max(0, Math.min(4, Number(r.clearance) || 0));
+const intelClName = r => clearanceName(intelCl(r)).toUpperCase();
+const intelSettings = () => Object.assign({ channel: '', holdFuture: true }, get('settings', 'intel') || {});
+const intelUrl = r => location.origin + location.pathname + '#intel/' + encodeURIComponent(r.id);
+const INTEL_MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+/* A date-time group from an in-world date: 14 March 2012 → 140000Z MAR 12. */
+const intelDtg = (iso, hhmm) => { if (!iso) return ''; const d = new Date(iso + 'T00:00:00Z'); return `${String(d.getUTCDate()).padStart(2, '0')}${(hhmm || '0000').replace(':', '')}Z ${INTEL_MON[d.getUTCMonth()]} ${String(d.getUTCFullYear()).slice(2)}`; };
+
+/* ---------------------------------------------------------------- who sees what, and when */
+/* Players see a report on or after its in-world date (unless it's released early), on top of the clearance check. */
+const intelHeld = r => intelSettings().holdFuture !== false && !r.releaseEarly && !!r.campaignDate && r.campaignDate > campaignDate();
+const _vfIntel = VIEW_FILTER;
+VIEW_FILTER = (col, d) => {
+  if (_vfIntel && !_vfIntel(col, d)) return false;
+  if (col !== 'sitreps') return true;
+  const v = viewer(); return !v || !intelHeld(d);
+};
+if (!ACCESS_SCREENS.some(([k]) => k === 'intel')) { ACCESS_SCREENS.splice(ACCESS_SCREENS.findIndex(([k]) => k === 'situation') + 1, 0, ['intel', 'Intelligence']); ALL_ON.intel = true; }
+{ const g = CA_GROUPS.find(x => x[0] === 'ops'); if (g && !g[3].some(x => x[0] === 'intel')) g[3].splice(g[3].findIndex(x => x[0] === 'situation') + 1, 0, ['intel', 'intel', 'Intelligence']); }
+ROUTE_DEPT.intel = 'OPS'; ROUTE_DEPT['intel-report'] = 'OPS';
+
+/* ---------------------------------------------------------------- text: a little Markdown, and the house habits of these reports */
+function intelInline(s) {
+  let h = esc(s);
+  h = h.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[\s(“"])\*(?!\s)([^*]+?)\*(?=[\s).,;:!?”"]|$)/g, '$1<i>$2</i>').replace(/`([^`]+)`/g, '<code>$1</code>');
+  h = h.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  return h.replace(/\b(High|Moderate|Low) confidence\b/g, (m, l) => `<span class="ib-conf ${l[0].toLowerCase()}">${m}</span>`);
+}
+function intelLine(t) {
+  let m = t.match(/^(\d{1,2}:\d{2}(?:\s*\([^)]{1,20}\))?):\s*(.*)$/);
+  if (m) return `<b class="ib-t">${esc(m[1])}</b> ${intelInline(m[2])}`;
+  m = t.match(/^([^:.]{1,32}?\d[^:.]{0,32}):\s+(.*)$/);
+  if (m && !/https?$/.test(m[1])) return `<b class="ib-t">${esc(m[1])}:</b> ${intelInline(m[2])}`;
+  return intelInline(t);
+}
+/* A line in capitals on its own (parentheses aside) is a section heading: BOTTOM LINE, KEY JUDGEMENTS. */
+const intelCaps = t => t.length <= 80 && !/[.!?,;]$/.test(t) && !/^\d/.test(t) && /[A-Z]{3}/.test(t) && !/[a-z]/.test(t.replace(/\([^)]*\)/g, ''));
+function intelMd(text) {
+  const lines = String(text || '').replace(/\r/g, '').split('\n');
+  let out = '', para = [], list = null, table = null, quote = [];
+  const flushP = () => { if (para.length) { out += `<p>${para.map(intelLine).join('<br>')}</p>`; para = []; } };
+  const flushL = () => { if (!list) return; out += `<${list.t} class="ib-list">${list.items.map(i => `<li${list.t === 'ol' ? ` value="${i.n}"` : ''}>${intelInline(i.s)}</li>`).join('')}</${list.t}>`; list = null; };
+  const flushT = () => {
+    if (!table) return;
+    const rows = table.map(r => r.replace(/^\||\|$/g, '').split('|').map(c => c.trim())), sep = rows[1] && rows[1].every(c => /^:?-{2,}:?$/.test(c));
+    const head = sep ? rows[0] : null, body = sep ? rows.slice(2) : rows;
+    out += `<div class="ib-tbl"><table>${head ? `<thead><tr>${head.map(c => `<th>${intelInline(c)}</th>`).join('')}</tr></thead>` : ''}<tbody>${body.map(r => `<tr>${r.map(c => `<td>${intelInline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    table = null;
+  };
+  const flushQ = () => { if (quote.length) { out += `<blockquote>${quote.map(intelInline).join('<br>')}</blockquote>`; quote = []; } };
+  const flushAll = () => { flushP(); flushL(); flushT(); flushQ(); };
+  for (const raw of lines) {
+    const t = raw.trim(); let m;
+    if (!t) { flushAll(); continue; }
+    if ((m = t.match(/^(#{1,4})\s+(.*)$/))) { flushAll(); out += m[1].length <= 2 ? `<h2 class="ib-h">${intelInline(m[2])}</h2>` : `<h3 class="ib-h3">${intelInline(m[2])}</h3>`; continue; }
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(t)) { flushAll(); out += '<hr>'; continue; }
+    if (t[0] === '|') { flushP(); flushL(); flushQ(); (table = table || []).push(t); continue; }
+    if ((m = t.match(/^[-•*]\s+(.*)$/))) { flushP(); flushT(); flushQ(); if (!list || list.t !== 'ul') { flushL(); list = { t: 'ul', items: [] }; } list.items.push({ s: m[1] }); continue; }
+    if ((m = t.match(/^(\d{1,2})[.)]\s+(.*)$/))) { flushP(); flushT(); flushQ(); if (!list || list.t !== 'ol') { flushL(); list = { t: 'ol', items: [] }; } list.items.push({ n: m[1], s: m[2] }); continue; }
+    if ((m = t.match(/^>\s?(.*)$/))) { flushP(); flushL(); flushT(); quote.push(m[1]); continue; }
+    if (intelCaps(t)) { flushAll(); out += `<h2 class="ib-h">${esc(t)}</h2>`; continue; }
+    flushL(); flushT(); flushQ(); para.push(t);
+  }
+  flushAll();
+  return out;
+}
+/* Plain words for a summary: the bottom line, the report's own summary, or its opening. */
+function intelPlain(text) { return String(text || '').replace(/\r/g, '').split('\n').map(l => l.replace(/^#+\s+|^[-•*]\s+|^>\s?/, '').replace(/\*\*(.+?)\*\*/g, '$1').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')).filter(l => l.trim() && !intelCaps(l.trim())).join(' ').replace(/\s+/g, ' ').trim(); }
+function intelSummary(r, max) {
+  const paras = String(r.text || '').replace(/\r/g, '').split(/\n\s*\n/);
+  while (paras.length > 1 && paras[0].length <= 320 && /RESTRICTED|SECRET|CONFIDENTIAL|Distribution:|\bDTG\b|Cleared for public release|All times JST|Classification/.test(paras[0])) paras.shift();
+  const t = r.summary || (r.bluf && r.bluf.text) || intelPlain(paras.join('\n\n'));
+  return typeof briefClip === 'function' ? briefClip(t, max || 600) : String(t).slice(0, max || 600);
+}
+
+/* ---------------------------------------------------------------- maps
+   Drawn on the app's own projection, narrowed by the cosine of the map's middle latitude so places keep their
+   shape. Land, BETA territory and front lines come from the world map; hives and bases from its zones. A map that
+   crosses the date line (east beyond 180°) draws the world twice. */
+const INTEL_F = [
+  /* type, legend, kind (line/point/circle/text), tone, arrow */
+  ['axis', 'Assault axis', 'line', 'fr', true], ['withdraw', 'Withdrawal', 'line', 'hostile', true], ['line', 'Friendly line', 'line', 'fr', false],
+  ['line-adv', 'Furthest advance', 'line', 'fr', false], ['line-hot', 'Front line under attack', 'line', 'hostile', false], ['corridor', 'Supply corridor', 'line', 'fr', false],
+  ['beta', 'BETA movement', 'line', 'hostile', true], ['convoy', 'Convoy route', 'line', 'un', true], ['sealift', 'Sealift', 'line', 'un', false], ['airbridge', 'Air bridge', 'line', 'air', true], ['river', 'River', 'line', 'river', false],
+  ['emergence', 'BETA emergence from below ground', 'point', 'hostile', false], ['hostile', 'BETA contact', 'point', 'hostile', false], ['position', 'Friendly HQ, base or position', 'point', 'fr', false],
+  ['warning', 'Warning', 'point', 'warn', false], ['laser', 'Laser cover', 'circle', 'warn', false], ['area', 'Contested zone', 'circle', 'fr', false], ['target', 'Objective', 'circle', 'hostile', false],
+  ['label', 'Label', 'text', 'plain', false]];
+const intelF = t => INTEL_F.find(x => x[0] === t) || INTEL_F[0];
+let intelSeq = 0;
+const intelRad = Math.PI / 180;
+/* Fit a map's bounds to a sensible shape and work out its projection. */
+function intelFrame(map) {
+  let [w, s, e, n] = (map.bounds || [120, 30, 160, 60]).map(Number);
+  if (!(e > w)) e = w + 10; if (!(n > s)) n = s + 5;
+  const lat0 = (s + n) / 2, c = Math.max(0.3, Math.cos(lat0 * intelRad)), u = MAP_W / 360;
+  let vw = (e - w) * u * c, vh = (n - s) * u;
+  const aspect = vw / vh;
+  if (aspect > 2.2) { const add = (vw / 2.2 - vh) / u / 2; s -= add; n += add; vh = (n - s) * u; }
+  if (aspect < 1.05) { const add = (vh * 1.05 - vw) / (u * c) / 2; w -= add; e += add; vw = (e - w) * u * c; }
+  const X = lon => (lon + 180) * u * c, Y = lat => (90 - lat) * u;
+  return { w, s, e, n, c, X, Y, x0: X(w), y0: Y(n), vw, vh, k: vw / 1000, lat0 };
+}
+/* Longitude moved by whole turns so it falls inside the map (Nome at −165° sits at 195° on a Pacific map). */
+const intelLon = (lon, F) => { lon = Number(lon); while (lon < F.w - 90) lon += 360; while (lon > F.e + 90) lon -= 360; return lon; };
+const intelPt = (p, F) => [F.X(intelLon(p[0], F)), F.Y(Number(p[1]))];
+const intelIn = (lon, lat, F, pad) => { lon = intelLon(lon, F); const m = pad || 0; return lon >= F.w - m && lon <= F.e + m && lat >= F.s - m && lat <= F.n + m; };
+function intelSmooth(pts) {
+  if (pts.length < 3) return 'M' + pts.map(p => p.map(v => v.toFixed(2)).join(',')).join('L');
+  let d = `M${pts[0][0].toFixed(2)},${pts[0][1].toFixed(2)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6], c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+    d += `C${c1.map(v => v.toFixed(2)).join(',')} ${c2.map(v => v.toFixed(2)).join(',')} ${p2.map(v => v.toFixed(2)).join(',')}`;
+  }
+  return d;
+}
+/* Symbols, shared by the map and its legend (size in px; the map scales them). */
+const INTEL_SYM = {
+  hive: (cls) => `<g class="im-hive ${cls || ''}"><path d="M0,-8L8,0L0,8L-8,0Z"/><circle r="2.6"/></g>`,
+  base: () => `<g class="im-base"><rect x="-8" y="-5.5" width="16" height="11"/></g>`,
+  position: () => `<g class="im-pos"><rect x="-9" y="-6" width="18" height="12"/><path d="M-9,-6L9,6M-9,6L9,-6"/></g>`,
+  emergence: () => `<g class="im-burst"><path d="M0,-12L3,-4L11,-6L5,1L10,9L1,5L-4,12L-4,4L-12,3L-5,-2L-9,-10L-1,-5Z"/></g>`,
+  hostile: () => `<g class="im-hostile"><path d="M0,-8L8,0L0,8L-8,0Z"/></g>`,
+  warning: () => `<g class="im-warn"><path d="M0,-9L9,7H-9Z"/><text y="5" text-anchor="middle">!</text></g>`
+};
+const intelLegendSym = (key, extra) => {
+  const LW = { axis: [6], withdraw: [3, '6 3'], beta: [3, '4 3'], line: [3], 'line-adv': [1.6, '2 3'], 'line-hot': [3.2], convoy: [2.2, '8 4'], sealift: [1.6, '2 3'], airbridge: [1.6, '6 3'], river: [2.4] };
+  const ln = (cls, arrow, t) => { const w = LW[t] || [3]; return `<svg width="32" height="14" viewBox="0 0 32 14" aria-hidden="true"><path class="${cls}" d="M2 7H${arrow ? 22 : 30}" stroke-width="${w[0]}"${w[1] ? ` stroke-dasharray="${w[1]}"` : ''}/>${arrow ? `<path class="${cls}-head" d="M20 2L30 7L20 12Z"/>` : ''}</svg>`; };
+  const pt = (sym, w) => `<svg width="${w || 24}" height="22" viewBox="${-(w || 24) / 2} -11 ${w || 24} 22" aria-hidden="true">${sym}</svg>`;
+  switch (key) {
+    case 'territory': return `<svg width="30" height="14" aria-hidden="true"><defs><pattern id="lgh${extra}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" class="im-hatch-bg"/><line y2="6" class="im-hatch-ln" stroke-width="1.3"/></pattern></defs><rect x="1" y="1" width="28" height="12" fill="url(#lgh${extra})" class="im-terr-edge" stroke-width="1"/></svg>`;
+    case 'front': return ln('im-front', false, 'line');
+    case 'front-hot': return ln('im-front hot', false, 'line-hot');
+    case 'hive': return pt(INTEL_SYM.hive(''));
+    case 'hive-cleared': return pt(INTEL_SYM.hive('cleared'));
+    case 'base': return pt(INTEL_SYM.base());
+    case 'circle-laser': return `<svg width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="8" class="im-laser" stroke-width="1.3" stroke-dasharray="4 3"/></svg>`;
+    case 'circle-area': return `<svg width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="8" class="im-area" stroke-width="1.2" stroke-dasharray="3 2"/></svg>`;
+    case 'circle-target': return `<svg width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="8" class="im-target" stroke-width="1.6" stroke-dasharray="3 2"/></svg>`;
+    default: {
+      const f = intelF(key);
+      if (f[2] === 'point') return pt(`<g transform="scale(.8)">${(INTEL_SYM[key] || INTEL_SYM.position)()}</g>`);
+      if (key === 'corridor') return `<svg width="32" height="14" aria-hidden="true"><path class="im-corr-cas" d="M3 7H29" stroke-width="7"/><path class="im-corr" d="M3 7H29" stroke-width="3"/></svg>`;
+      return ln('im-' + key, f[4], key);
+    }
+  }
+};
+/* The map as SVG. opts.legend draws the legend inside the image (for Discord and downloads); opts.pick makes it clickable. */
+function intelMapSvg(map, opts) {
+  opts = opts || {};
+  const F = intelFrame(map), k = F.k, id = 'im' + (++intelSeq), show = Object.assign({ territory: true, fronts: true, hives: true, bases: true, grid: true }, map.show || {});
+  const legend = [], seen = new Set(), addL = (key, text, sym) => { const kk = key + '|' + text; if (!seen.has(kk)) { seen.add(kk); legend.push({ key, text, sym: sym || key }); } };
+  const px = v => (v * k).toFixed(3);
+  /* the world underneath, once per copy of the globe that the map can see */
+  const shifts = [0]; if (F.e > 180) shifts.push(360); if (F.w < -180) shifts.push(-360);
+  const detail = k / F.c < 0.32 && typeof WORLD_LAND_DETAIL !== 'undefined';
+  const fronts = list('fronts').filter(f => f.status !== 'archived' && (f.points || []).length >= 2);
+  const terr = show.territory ? fronts.filter(f => f.kind === 'territory') : [], lines = show.fronts ? fronts.filter(f => f.kind === 'line') : [];
+  const hatch = 6 * k;
+  const world = shifts.map(sh => `<g transform="translate(${(sh * MAP_W / 360 * F.c).toFixed(3)},0) scale(${F.c.toFixed(5)},1)">
+      <path class="im-land" d="${detail ? WORLD_LAND_DETAIL : WORLD_LAND}" vector-effect="non-scaling-stroke"/>
+      <path class="im-borders" d="${detail ? WORLD_BORDERS_DETAIL : WORLD_BORDERS}" vector-effect="non-scaling-stroke"/>
+      ${terr.map(f => Array.isArray(f.rings) && f.rings.length ? `<path class="im-terr" fill="url(#${id}h)" fill-rule="evenodd" d="${f.rings.map(ringPath).join('')}" vector-effect="non-scaling-stroke"/>`
+        : `<polygon class="im-terr" fill="url(#${id}h)" points="${f.points.map(p => proj(p[0], p[1]).join(',')).join(' ')}" vector-effect="non-scaling-stroke"/>`).join('')}
+      ${lines.map(f => `<polyline class="im-front ${Number(f.threat) >= 70 ? 'hot' : ''}" points="${f.points.map(p => proj(p[0], p[1]).join(',')).join(' ')}" vector-effect="non-scaling-stroke"><title>${esc(f.name)}</title></polyline>`).join('')}</g>`).join('');
+  /* the legend lists only what the frame can see */
+  const seen_ = f => (Array.isArray(f.rings) && f.rings.length ? [].concat(...f.rings) : f.points || []).some(p => intelIn(p[0], Number(p[1]), F, 0.5));
+  if (terr.some(seen_)) addL('territory', 'BETA-controlled territory');
+  if (lines.some(f => seen_(f) && !(Number(f.threat) >= 70))) addL('front', 'Allied front line');
+  if (lines.some(f => seen_(f) && Number(f.threat) >= 70)) addL('front-hot', 'Front line under heavy pressure');
+  /* graticule */
+  let grid = '';
+  if (show.grid) {
+    const span = F.e - F.w, st = span > 60 ? 20 : span > 30 ? 10 : span > 12 ? 5 : span > 5 ? 2 : span > 2 ? 1 : 0.5;
+    for (let lon = Math.ceil(F.w / st) * st; lon <= F.e; lon += st) { const x = F.X(lon), L = ((lon + 540) % 360) - 180;
+      grid += `<line x1="${x}" y1="${F.y0}" x2="${x}" y2="${F.y0 + F.vh}"/><text class="im-gl" x="${x + 3 * k}" y="${F.y0 + 11 * k}" font-size="${px(9)}" stroke-width="${px(2.5)}">${Math.abs(L)}°${L < 0 ? 'W' : L > 0 ? 'E' : ''}</text>`; }
+    for (let lat = Math.ceil(F.s / st) * st; lat <= F.n; lat += st) { const y = F.Y(lat);
+      grid += `<line x1="${F.x0}" y1="${y}" x2="${F.x0 + F.vw}" y2="${y}"/><text class="im-gl" x="${F.x0 + 3 * k}" y="${y - 3 * k}" font-size="${px(9)}" stroke-width="${px(2.5)}">${Math.abs(lat)}°${lat < 0 ? 'S' : 'N'}</text>`; }
+  }
+  /* labels: placed in order, each trying right, left, above and below until one is free */
+  const boxes = [], labels = [];
+  const fits = b => b[0] >= F.x0 && b[2] <= F.x0 + F.vw && b[1] >= F.y0 && b[3] <= F.y0 + F.vh && !boxes.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
+  const place = (x, y, l1, l2, cls, gap, force, at) => {
+    const f1 = 12 * k, f2 = 10.5 * k, w = Math.max((l1 || '').length * f1 * 0.56, (l2 || '').length * f2 * 0.5) + 6 * k, h = (l2 ? f1 + f2 + 3 * k : f1) + 2 * k, g = gap * k;
+    const cands = [['start', x + g, y - h / 2], ['end', x - g - w, y - h / 2], ['middle', x - w / 2, y - g - h], ['middle', x - w / 2, y + g]];
+    const order = at === 'left' ? [1, 0, 2, 3] : at === 'above' ? [2, 3, 0, 1] : at === 'below' ? [3, 2, 0, 1] : [0, 1, 2, 3];
+    for (const i of order) { const [anchor, bx, by] = cands[i], b = [bx, by, bx + w, by + h];
+      if (fits(b) || (force && i === order[3])) { boxes.push(b);
+        const tx = anchor === 'start' ? bx + 3 * k : anchor === 'end' ? bx + w - 3 * k : bx + w / 2;
+        labels.push(`<text class="im-lbl ${cls}" text-anchor="${anchor}" x="${tx.toFixed(3)}" y="${(by + f1).toFixed(3)}" stroke-width="${px(3)}"><tspan class="l1" font-size="${f1.toFixed(3)}">${esc(l1 || '')}</tspan>${l2 ? `<tspan class="l2" x="${tx.toFixed(3)}" dy="${(f2 + 3 * k).toFixed(3)}" font-size="${f2.toFixed(3)}">${esc(l2)}</tspan>` : ''}</text>`);
+        return true; } }
+    return false;
+  };
+  /* scale bar and north arrow, kept clear of labels */
+  const kmW = (F.e - F.w) * 111.32 * Math.cos(F.lat0 * intelRad), nice = [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000].find(v => v >= kmW / 6) || 2000;
+  const sbW = nice / kmW * F.vw, sx = F.x0 + 14 * k, sy = F.y0 + F.vh - 16 * k, nx = F.x0 + F.vw - 22 * k, ny = F.y0 + 16 * k;
+  boxes.push([sx - 4 * k, sy - 16 * k, sx + sbW + 30 * k, sy + 8 * k], [nx - 10 * k, ny - 14 * k, nx + 10 * k, ny + 24 * k]);
+  /* the report's own features: areas first, then lines, then points on top */
+  const feats = (map.features || []).filter(f => f && (f.points || []).length);
+  let under = '', mid = '', top = '';
+  const sym = (s, x, y, scale) => `<g transform="translate(${x.toFixed(3)},${y.toFixed(3)}) scale(${(k * (scale || 1)).toFixed(4)})">${s}</g>`;
+  feats.forEach(f => {
+    const ft = intelF(f.type), pts = f.points.map(p => intelPt(p, F)), legendText = f.legend || ft[1];
+    if (ft[2] === 'circle') {
+      const [x, y] = pts[0], lat = Number(f.points[0][1]), ry = (Number(f.radiusKm) || 50) / 111.32 * (MAP_W / 360), rx = ry * F.c / Math.max(0.2, Math.cos(lat * intelRad));
+      under += `<ellipse class="im-${f.type === 'laser' ? 'laser' : f.type === 'target' ? 'target' : 'area'}${f.heavy ? ' heavy' : ''}" cx="${x.toFixed(3)}" cy="${y.toFixed(3)}" rx="${rx.toFixed(3)}" ry="${ry.toFixed(3)}" stroke-width="${px(f.heavy ? 1.8 : 1.3)}" stroke-dasharray="${f.heavy ? 'none' : px(6) + ' ' + px(4)}"/>`;
+      addL('circle-' + (f.type === 'laser' ? 'laser' : f.type === 'target' ? 'target' : 'area'), legendText);
+      if (f.label) place(x, y - ry, f.label, f.sub, 'tone-' + ft[3], 2, false, 'above');
+      return;
+    }
+    if (ft[2] === 'text') {
+      const [x, y] = pts[0], fs = (f.size || 13) * k;
+      top += `<text class="im-region ${f.style || ''}" x="${x.toFixed(3)}" y="${y.toFixed(3)}" text-anchor="middle" font-size="${fs.toFixed(3)}" stroke-width="${px(3)}">${esc(f.label || '')}</text>`;
+      return;
+    }
+    if (ft[2] === 'line') {
+      if (pts.length < 2) return;
+      const arrow = ft[4] && f.arrow !== false, head = (f.type === 'axis' ? 13 : 9) * k, sw = { axis: 5, withdraw: 3, beta: 2.6, line: 3, 'line-adv': 1.6, 'line-hot': 3.2, convoy: 2.2, sealift: 1.6, airbridge: 1.6, river: 2.4 }[f.type] || 2;
+      let P = pts.slice();
+      let headSvg = '';
+      if (arrow) { const a = P[P.length - 1], b = P[P.length - 2], ang = Math.atan2(a[1] - b[1], a[0] - b[0]), cx = a[0] - Math.cos(ang) * head * 0.8, cy = a[1] - Math.sin(ang) * head * 0.8;
+        P[P.length - 1] = [cx, cy];
+        const tip = a, l = [a[0] - Math.cos(ang) * head - Math.sin(ang) * head * 0.55, a[1] - Math.sin(ang) * head + Math.cos(ang) * head * 0.55], r = [a[0] - Math.cos(ang) * head + Math.sin(ang) * head * 0.55, a[1] - Math.sin(ang) * head - Math.cos(ang) * head * 0.55];
+        headSvg = `<path class="im-${f.type}-head" d="M${tip.map(v => v.toFixed(3)).join(',')}L${l.map(v => v.toFixed(3)).join(',')}L${r.map(v => v.toFixed(3)).join(',')}Z"/>`; }
+      const d = f.smooth === true || (f.smooth !== false && ['axis', 'withdraw', 'airbridge', 'beta'].indexOf(f.type) !== -1) ? intelSmooth(P) : 'M' + P.map(p => p.map(v => v.toFixed(3)).join(',')).join('L');
+      const dash = { withdraw: [7, 4], beta: [5, 3], 'line-adv': [2, 3], convoy: [8, 4], sealift: [2, 3], airbridge: [6, 3] }[f.type];
+      const pathSvg = f.type === 'corridor' ? `<path class="im-corr-cas" d="${d}" stroke-width="${px(7)}"/><path class="im-corr" d="${d}" stroke-width="${px(3)}"/>`
+        : `<path class="im-${f.type}" d="${d}" stroke-width="${px(sw)}"${dash ? ` stroke-dasharray="${dash.map(px).join(' ')}"` : ''}/>`;
+      if (f.type === 'river' || f.type === 'corridor') under += pathSvg + headSvg; else mid += pathSvg + headSvg;
+      addL(f.type, legendText);
+      if (f.label) { const at = f.labelAt === 'start' ? pts[0] : f.labelAt === 'end' ? pts[pts.length - 1] : pts[Math.floor((pts.length - 1) / 2)] .map((v, i) => pts.length % 2 ? v : (v + pts[pts.length / 2][i]) / 2);
+        place(at[0] + (Number(f.lx) || 0) * k, at[1] + (Number(f.ly) || 0) * k, f.label, f.sub, 'tone-' + ft[3], 6, true, f.labelSide); }
+      return;
+    }
+    /* points */
+    pts.forEach((p, i) => {
+      top += sym((INTEL_SYM[f.type] || INTEL_SYM.position)(), p[0], p[1]);
+      boxes.push([p[0] - 9 * k, p[1] - 9 * k, p[0] + 9 * k, p[1] + 9 * k]);
+      if (i === 0 && f.label) place(p[0] + (Number(f.lx) || 0) * k, p[1] + (Number(f.ly) || 0) * k, f.label, f.sub, 'tone-' + ft[3], 12, true, f.labelSide);
+    });
+    addL(f.type, legendText);
+  });
+  /* zones from the world map: hives and bases inside the frame */
+  const zones = list('zones').filter(z => z.status !== 'archived' && z.lat != null && z.lon != null && intelIn(z.lon, Number(z.lat), F));
+  let zsvg = '';
+  if (show.hives) zones.filter(z => z.type === 'hive').sort((a, b) => (a.status === 'cleared') - (b.status === 'cleared')).forEach(z => {
+    const [x, y] = intelPt([z.lon, z.lat], F), cl = z.status === 'cleared';
+    zsvg += sym(INTEL_SYM.hive(cl ? 'cleared' : ''), x, y); boxes.push([x - 9 * k, y - 9 * k, x + 9 * k, y + 9 * k]);
+    addL(cl ? 'hive-cleared' : 'hive', cl ? 'Cleared hive' : 'Active hive');
+  });
+  if (show.bases) zones.filter(z => z.type === 'base').forEach(z => { const [x, y] = intelPt([z.lon, z.lat], F); zsvg += sym(INTEL_SYM.base(), x, y, 0.75); boxes.push([x - 7 * k, y - 5 * k, x + 7 * k, y + 5 * k]); addL('base', 'Friendly base'); });
+  if (show.hives) zones.filter(z => z.type === 'hive').forEach(z => { const [x, y] = intelPt([z.lon, z.lat], F), m = String(z.name).match(/^(.*?)\s*Hive\s*\((H\d+)\)/i);
+    place(x, y, m ? `${m[2]} ${m[1]}` : z.name, '', z.status === 'cleared' ? 'tone-cleared' : 'tone-hostile', 10, false); });
+  if (show.bases) zones.filter(z => z.type === 'base').forEach(z => { const [x, y] = intelPt([z.lon, z.lat], F); place(x, y, z.name, '', 'tone-city', 8, false); });
+  /* scale bar and north arrow */
+  const scale = `<g class="im-scale"><rect class="a" x="${sx}" y="${sy}" width="${sbW / 2}" height="${5 * k}"/><rect class="b" x="${sx + sbW / 2}" y="${sy}" width="${sbW / 2}" height="${5 * k}" stroke-width="${px(1)}"/>
+    <text x="${sx}" y="${sy - 4 * k}" font-size="${px(10)}" stroke-width="${px(2.5)}">0</text><text x="${sx + sbW}" y="${sy - 4 * k}" font-size="${px(10)}" stroke-width="${px(2.5)}" text-anchor="middle">${nice} km</text></g>`;
+  const north = `<g class="im-north" transform="translate(${nx},${ny}) scale(${k})"><path d="M0,-10L6,8L0,4L-6,8Z"/><text y="20" text-anchor="middle" font-size="10">N</text></g>`;
+  /* legend inside the image, in rows */
+  let legH = 0, legSvg = '';
+  if (opts.legend && legend.length) {
+    const rowH = 22 * k, pad = 10 * k; let x = F.x0 + pad, y = F.y0 + F.vh + pad, rows = 1;
+    legend.forEach(L => { const w = (36 + L.text.length * 6.6 + 18) * k; if (x + w > F.x0 + F.vw - pad) { x = F.x0 + pad; y += rowH; rows++; }
+      legSvg += `<g transform="translate(${x.toFixed(3)},${(y + 2 * k).toFixed(3)}) scale(${k.toFixed(4)})">${intelLegendSym(L.sym, id).replace(/^<svg([^>]*)>/, '<svg$1 x="0" y="0">')}<text class="im-legt" x="38" y="12" font-size="12">${esc(L.text)}</text></g>`;
+      x += w; });
+    legH = rows * rowH + pad * 2;
+    legSvg = `<rect class="im-legbg" x="${F.x0}" y="${F.y0 + F.vh}" width="${F.vw}" height="${legH}"/>` + legSvg;
+  }
+  const vb = [F.x0, F.y0, F.vw, F.vh + legH].map(v => v.toFixed(3)).join(' ');
+  const svg = `<svg class="intel-map${opts.pick ? ' picking' : ''}" viewBox="${vb}" role="img" aria-label="${esc(map.title || 'Report map')}" data-c="${F.c}" ${opts.pick ? `data-act="intel-map-click" data-m="${opts.m}"` : ''} preserveAspectRatio="xMidYMid meet">
+    <defs><pattern id="${id}h" width="${hatch}" height="${hatch}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="${hatch}" height="${hatch}" class="im-hatch-bg"/><line x1="0" y1="0" x2="0" y2="${hatch}" class="im-hatch-ln" stroke-width="${hatch * 0.22}"/></pattern>
+      <clipPath id="${id}c"><rect x="${F.x0}" y="${F.y0}" width="${F.vw}" height="${F.vh}"/></clipPath></defs>
+    <rect class="im-sea" x="${F.x0}" y="${F.y0}" width="${F.vw}" height="${F.vh}"/>
+    <g clip-path="url(#${id}c)">${world}<g class="im-grat" stroke-width="${px(0.6)}" stroke-dasharray="${px(2)} ${px(3)}">${grid}</g>${under}${zsvg}${mid}${top}${labels.filter(Boolean).join('')}${scale}${north}</g>
+    <rect class="im-frame" x="${F.x0}" y="${F.y0}" width="${F.vw}" height="${F.vh}" stroke-width="${px(1.5)}"/>${legSvg}</svg>`;
+  return { svg, legend, frame: F, height: (F.vh + legH) / k };
+}
+function intelLegendHtml(legend, id) {
+  return legend.length ? `<div class="ib-legend">${legend.map(L => `<span>${intelLegendSym(L.sym, id + L.sym)}${esc(L.text)}</span>`).join('')}</div>` : '';
+}
+function intelFigureHtml(map, i, opts) {
+  const m = intelMapSvg(map, opts), letter = String.fromCharCode(65 + i);
+  return `<figure class="ib-fig"><div class="ib-figcap"><b>${esc(map.title || `Figure 1${letter}`)}</b>${map.caption ? `<span>${esc(map.caption)}</span>` : ''}</div>
+    <div class="ib-mapwrap">${m.svg}</div>${intelLegendHtml(m.legend, 'lg' + i + '-' + intelSeq)}</figure>`;
+}
+
+/* ---------------------------------------------------------------- the document */
+function intelDocHtml(r, opts) {
+  opts = opts || {};
+  const cl = intelCl(r), cat = intelCatInfo(r), clName = intelClName(r), maps = (r.maps || []).filter(m => m && m.bounds);
+  const banner = `${clName}${r.caveat ? ' // ' + esc(String(r.caveat).toUpperCase()) : ''}`;
+  const ctrl = [['In-world date', fmtCampaign(r.campaignDate)], ['Date-time group', r.dtg], ['Period covered', r.period], ['Originator', r.originator], ['Distribution', r.distribution]].filter(x => x[1]);
+  const bluf = r.bluf && r.bluf.text ? `<div class="ib-bluf"><div class="ib-tag">BOTTOM LINE${r.bluf.figure ? `<b>${esc(r.bluf.figure)}</b>` : ''}${r.bluf.note ? `<small>${esc(r.bluf.note)}</small>` : ''}</div><p>${intelInline(r.bluf.text)}</p></div>` : '';
+  const figs = maps.map((m, i) => opts.images && opts.images[i] ? `<figure class="ib-fig"><div class="ib-figcap"><b>${esc(m.title || `Figure 1${String.fromCharCode(65 + i)}`)}</b>${m.caption ? `<span>${esc(m.caption)}</span>` : ''}</div><div class="ib-mapwrap"><img src="${opts.images[i]}" alt="" style="width:100%;display:block"></div></figure>` : intelFigureHtml(m, i)).join('');
+  return `<article class="intel-doc cl${cl}" style="--cl:${INTEL_CL_COL[cl]}">
+    <div class="ib-banner">${banner}</div>
+    <header class="ib-head"><div><div class="ib-org">${esc(r.originator || BRAND.name)}${r.originator ? `<small>${esc(BRAND.code)} intelligence holdings</small>` : ''}</div>
+      <div class="ib-doctype">${esc(cat.doc.toUpperCase())}${r.ref ? ' · ' + esc(r.ref) : ''}</div><h1>${esc(r.title || 'Untitled report')}</h1>${r.sub ? `<p class="ib-sub">${esc(r.sub)}</p>` : ''}</div>
+      <div class="ib-stamp">${esc(cat.label.toUpperCase().replace(/S$/, ''))}<b>${clName}</b>${esc(fmtCampaign(r.campaignDate).toUpperCase())}</div></header>
+    ${ctrl.length ? `<dl class="ib-ctrl">${ctrl.map(([t, v]) => `<div><dt>${esc(t)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}
+    ${bluf}${figs}
+    <div class="ib-body">${intelMd(r.text)}</div>
+    <footer class="ib-foot"><span>${esc([r.ref, r.dtg || fmtCampaign(r.campaignDate)].filter(Boolean).join(' · '))}</span><span>Held in ${esc(BRAND.code)}. Handle as ${esc(clearanceName(cl))}.</span></footer>
+    <div class="ib-banner bottom">${banner}</div></article>`;
+}
+
+/* ---------------------------------------------------------------- the timeline page */
+const intelSort = (a, b) => String(a.campaignDate || '').localeCompare(String(b.campaignDate || '')) || String(a.at || '').localeCompare(String(b.at || ''));
+const intelDateBlock = iso => { if (!iso) return '<span class="it-date"><b>–</b></span>'; const d = new Date(iso + 'T00:00:00Z');
+  return `<span class="it-date"><b>${d.getUTCDate()}</b><span>${INTEL_MON[d.getUTCMonth()]} ${d.getUTCFullYear()}</span></span>`; };
+const intelClChip = r => `<span class="it-cl" style="--cl:${INTEL_CL_COL[intelCl(r)]}">${esc(clearanceName(intelCl(r)))}</span>`;
+function intelRow(r, gm) {
+  const cat = intelCatInfo(r), dc = r.discord || {}, w = r.world || {};
+  const side = [intelClChip(r), (r.maps || []).length ? `<span class="chip">${icon('map', 12)} Map</span>` : ''];
+  if (gm) {
+    if (intelHeld(r)) side.push('<span class="chip warn" title="Dated after the campaign clock, so players don’t see it yet">Ahead of the clock</span>');
+    else if (r.releaseEarly && r.campaignDate > campaignDate()) side.push('<span class="chip acc">Released early</span>');
+    if (dc.messageId) side.push(`<span class="chip ok" title="Posted to ${esc(dc.channel)}">Discord</span>`);
+    if (intelWorldCount(r)) side.push(w.appliedAt ? '<span class="chip ok">On the world map</span>' : '<span class="chip warn">World map changes</span>');
+  }
+  return `<li class="it-item cat-${cat.key}"><button class="it-row" data-act="intel-open" data-id="${esc(r.id)}">${intelDateBlock(r.campaignDate)}
+    <span class="it-sym" aria-hidden="true">${cat.emoji}</span>
+    <span class="it-main"><span class="it-kick">${esc(cat.doc.toUpperCase())}${r.ref ? ' · ' + esc(r.ref) : ''}${r.originator ? ' · ' + esc(r.originator) : ''}</span><b class="it-title">${esc(r.title || 'Untitled report')}</b>
+      <span class="it-sum">${esc(intelSummary(r, 190))}</span></span><span class="it-side">${side.filter(Boolean).join('')}</span></button></li>`;
+}
+route('intel', 'Intelligence', function () {
+  const gm = S.isGm && !S.ui.previewAs, f = S.ui.intelF || (S.ui.intelF = { cat: '', q: '', log: false, newest: true }), cd = campaignDate(), st = intelSettings();
+  const all = list('sitreps').filter(r => f.log || intelCat(r) !== 'system');
+  const counts = {}; all.forEach(r => { const c = intelCat(r); counts[c] = (counts[c] || 0) + 1; });
+  const q = String(f.q || '').trim().toLowerCase();
+  let rows = all.filter(r => (!f.cat || intelCat(r) === f.cat) && (!q || [r.title, r.text, r.ref, r.originator, r.summary].join(' ').toLowerCase().indexOf(q) !== -1)).sort(intelSort);
+  if (f.newest) rows.reverse();
+  const held = gm ? list('sitreps').filter(intelHeld) : [];
+  /* months, with the campaign clock marked where it falls */
+  let body = '', month = '', clockDone = false;
+  const clock = `<li class="it-clock"><span>${icon('pulse', 14)} Campaign clock · ${esc(fmtCampaign(cd))}</span></li>`;
+  rows.forEach(r => {
+    const after = (r.campaignDate || '') > cd;
+    if (!clockDone && (f.newest ? !after : after)) { body += clock; clockDone = true; }
+    const mk = (r.campaignDate || '').slice(0, 7);
+    if (mk !== month) { month = mk; const d = mk ? new Date(mk + '-01T00:00:00Z') : null; body += `<li class="it-month">${d ? esc(WX_MONTHS[d.getUTCMonth()] + ' ' + d.getUTCFullYear()) : 'Undated'}</li>`; }
+    body += intelRow(r, gm);
+  });
+  if (!clockDone && rows.length) body += clock;
+  const chips = `<div class="it-filters" role="group" aria-label="Report type"><button class="chip-btn ${!f.cat ? 'on' : ''}" data-act="intel-cat" data-c="">All <span>${all.length}</span></button>
+    ${INTEL_CATS.filter(c => counts[c[0]]).map(c => `<button class="chip-btn ${f.cat === c[0] ? 'on' : ''}" data-act="intel-cat" data-c="${c[0]}">${c[3]} ${esc(c[1])} <span>${counts[c[0]]}</span></button>`).join('')}</div>`;
+  const tools = `<div class="it-tools"><label class="field it-search"><span class="sr-only">Search reports</span><input type="search" id="it-q" data-bind="ui/intelF/q" data-rerender="1" value="${esc(f.q || '')}" placeholder="Search titles, references and text"></label>
+    <button class="btn ghost" data-act="intel-order">${f.newest ? 'Newest first' : 'Oldest first'}</button>
+    <label class="small"><input type="checkbox" data-act="intel-log" ${f.log ? 'checked' : ''}> Include campaign log entries</label></div>`;
+  const gmPanel = gm ? `<section class="plate it-gm"><h2>Command Authority <span class="sub">Only you see this panel.</span></h2>
+      <p class="small" style="margin:0 0 8px">${st.holdFuture !== false ? `Players see a report once the campaign clock reaches its date${held.length ? `: <b>${plural(held.length, 'report')}</b> ${held.length === 1 ? 'is' : 'are'} ahead of the clock and hidden from them` : ''}. Clearance applies as well.` : 'Players see every report their clearance allows, whatever its date.'}</p>
+      <div class="btn-row"><button class="btn primary" data-act="intel-new">${icon('plus', 16)} New report</button>
+        <button class="btn" data-act="intel-hold" data-v="${st.holdFuture !== false ? '0' : '1'}">${st.holdFuture !== false ? 'Show future-dated reports to players' : 'Hold reports until their date'}</button></div></section>` : '';
+  return `<div class="page-head"><div><p class="kicker">OPERATIONS · J2</p><h1>Intelligence</h1>
+      <p>Situation reports, assessments and bulletins in in-world order. The campaign clock stands at <b>${esc(fmtCampaign(cd))}</b>.${gm ? '' : ' You see what your clearance allows.'}</p></div></div>
+    ${gmPanel}${chips}${tools}
+    ${rows.length ? `<ol class="it-list">${body}</ol>` : `<div class="empty">${all.length ? 'No reports match.' : gm ? 'No reports yet. <b>New report</b> writes one, or load reports with System Administration → Restore from backup.' : 'No reports have been released to you yet.'}</div>`}`;
+}, { shared: true, dept: 'OPS' });
+ACTIONS['intel-cat'] = d => { S.ui.intelF.cat = d.c; render(); };
+ACTIONS['intel-order'] = () => { S.ui.intelF.newest = !S.ui.intelF.newest; render(); };
+ACTIONS['intel-log'] = (d, el) => { S.ui.intelF.log = !!el.checked; render(); };
+ACTIONS['intel-hold'] = d => { const s = intelSettings(); delete s.id; s.holdFuture = d.v === '1';
+  run(async () => { await Data.put('settings', 'intel', s); await Data.audit('intel.hold', 'settings', 'intel', s.holdFuture ? 'Intelligence: reports held until the campaign clock reaches them' : 'Intelligence: future-dated reports shown to players').catch(() => {}); },
+    s.holdFuture ? 'Players now see reports from their date.' : 'Players now see future-dated reports.'); };
+
+/* ---------------------------------------------------------------- one report: #intel/<id> */
+const intelHashId = () => { const x = (location.hash || '').slice(1).match(/^intel\/(.+)$/); return x ? decodeURIComponent(x[1]) : null; };
+const _afterReadyIntel = afterReady;
+afterReady = function () { _afterReadyIntel(); const id = intelHashId(); if (id) { S.ui.intelId = id; S.route = 'intel-report'; } };
+window.addEventListener('hashchange', () => { const id = intelHashId(); if (id && (S.route !== 'intel-report' || S.ui.intelId !== id)) { S.ui.intelId = id; S.route = 'intel-report'; S.ui.drawer = null; render(); } });
+/* A player who signs in from a Discord link lands on the report, not the dashboard. */
+if (ACTIONS['signin-go']) { const _signinIntel = ACTIONS['signin-go'];
+  ACTIONS['signin-go'] = async (...args) => { const id = intelHashId(), list_ = (location.hash || '') === '#intel'; await _signinIntel(...args);
+    if (S.pilotId && (id || list_)) { if (id) S.ui.intelId = id; S.route = id ? 'intel-report' : 'intel'; render(); } }; }
+ACTIONS['intel-open'] = d => { S.ui.intelId = d.id; go('intel-report'); window.scrollTo(0, 0); };
+ACTIONS['intel-copy-link'] = d => { const r = get('sitreps', d.id); if (!r) return; const url = intelUrl(r);
+  (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('Link copied.'), () => toast('Copy this link: ' + url)); };
+route('intel-report', 'Intelligence report', function () {
+  const id = S.ui.intelId, r = id ? get('sitreps', id) : null, gm = S.isGm && !S.ui.previewAs;
+  if (id && (location.hash || '') !== '#intel/' + encodeURIComponent(id)) { try { history.replaceState(null, '', '#intel/' + encodeURIComponent(id)); } catch (e) { /* ignore */ } }
+  const back = `<button class="btn ghost" data-act="nav" data-route="intel">${icon('chevron', 14)} All reports</button>`;
+  if (!r || !routeAllowed('intel')) return `<div class="page-head"><div><p class="kicker">OPERATIONS · J2</p><h1>Report not available</h1></div></div>
+    <div class="notice">This report hasn’t been released to you. It may be above your clearance, or dated after the campaign clock. Command Authority can tell you more.</div><div class="btn-row" style="margin-top:12px">${back}</div>`;
+  if (gm) ensureDiscord();
+  const seq = list('sitreps').filter(x => intelCat(x) !== 'system' || intelCat(r) === 'system').sort(intelSort), at = seq.findIndex(x => x.id === r.id), prev = seq[at - 1], next = seq[at + 1];
+  const navRow = `<div class="ir-nav">${back}<span class="spacer"></span>${prev ? `<button class="btn ghost" data-act="intel-open" data-id="${esc(prev.id)}" title="${esc(prev.title)}">← ${esc(fmtCampaign(prev.campaignDate))}</button>` : ''}
+    ${next ? `<button class="btn ghost" data-act="intel-open" data-id="${esc(next.id)}" title="${esc(next.title)}">${esc(fmtCampaign(next.campaignDate))} →</button>` : ''}
+    <button class="btn ghost" data-act="intel-copy-link" data-id="${esc(r.id)}">Copy link</button></div>`;
+  return `${navRow}${gm ? intelGmPanel(r) : ''}<div class="intel-sheet">${intelDocHtml(r)}</div>`;
+}, { shared: true, dept: 'OPS' });
+
+/* ---------------------------------------------------------------- Command Authority panel on a report */
+const intelPostState = id => S.ui.intelPost && S.ui.intelPost.id === id ? S.ui.intelPost : (S.ui.intelPost = { id, mode: null, map: true, channel: '' });
+const intelHash = t => { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36) + '.' + t.length; };
+const intelSig = (r, mode, map) => intelHash(JSON.stringify([r.title, r.text, r.summary, r.bluf, r.ref, r.dtg, r.clearance, r.campaignDate, r.originator, r.maps, mode, map]));
+function intelChannel(chans) {
+  const want = intelSettings().channel; if (want && chans.indexOf(want) !== -1) return want;
+  return chans.find(c => /intel/.test(c)) || chans.find(c => /sitrep|situation|briefing|news|announce/.test(c)) || chans.find(c => c === 'default') || chans[0] || 'default';
+}
+function intelGmPanel(r) {
+  const ds = S.discordState || {}, dc = r.discord || {}, ps = intelPostState(r.id), cl = intelCl(r), hasMap = (r.maps || []).some(m => m && m.bounds);
+  const mode = ps.mode || dc.mode || (cl >= 2 ? 'notice' : 'summary'), withMap = hasMap && mode === 'summary' && ps.map !== false;
+  const chans = ds.status === 'ready' ? ds.channels : [], ch = ps.channel || intelChannel(chans), busy = S.ui.intelBusy;
+  const stale = dc.messageId && dc.sig !== intelSig(r, mode, withMap);
+  const held = intelHeld(r), future = (r.campaignDate || '') > campaignDate();
+  const discord = ds.status === 'ready' ? `<div class="ir-discord"><div class="form-grid">
+      <label class="field">Discord channel<select id="ir-ch" data-change="intel-channel">${chans.map(c => `<option value="${esc(c)}" ${c === ch ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+      <label class="field">What to post<select id="ir-mode" data-change="intel-mode"><option value="summary" ${mode === 'summary' ? 'selected' : ''}>Summary and link</option><option value="notice" ${mode === 'notice' ? 'selected' : ''}>Notice only (no contents)</option></select></label></div>
+      ${hasMap ? `<label class="small"><input type="checkbox" data-act="intel-post-map" ${withMap ? 'checked' : ''} ${mode === 'notice' ? 'disabled' : ''}> Show the map in the post</label>` : ''}
+      ${cl >= 2 && mode === 'summary' ? `<p class="small warn-text" style="margin:6px 0 0">This report is ${esc(clearanceName(cl))}. Everyone in the channel will read the summary${withMap ? ' and see the map' : ''}. “Notice only” posts the title band and link, and the app keeps the rest to cleared personnel.</p>` : ''}
+      <div class="btn-row" style="margin-top:8px">${dc.messageId ? `<button class="btn primary" data-act="intel-post" data-id="${esc(r.id)}" ${busy ? 'disabled' : ''}>${busy === 'edit' ? 'Updating…' : 'Update on Discord'}</button><button class="btn" data-act="intel-post" data-id="${esc(r.id)}" data-fresh="1" ${busy ? 'disabled' : ''}>${busy === 'new' ? 'Posting…' : 'Post as a new message'}</button>`
+        : `<button class="btn primary" data-act="intel-post" data-id="${esc(r.id)}" ${busy ? 'disabled' : ''}>${busy ? 'Posting…' : 'Post to Discord'}</button>`}</div>
+      <p class="small muted" style="margin:6px 0 0">${dc.messageId ? `${stale ? '<span class="warn-text">Changed since it was posted · </span>' : ''}Posted to ${esc(dc.channel)} · last ${dc.edited ? 'updated' : 'posted'} ${esc(fmtDT(dc.at))}.` : `Not posted yet. ${chans.indexOf('intelligence') === -1 ? 'Add a <b>DISCORD_WEBHOOK_INTELLIGENCE</b> secret in Cloudflare for an intelligence channel (SETUP.md).' : ''}`}</p></div>`
+    : `<p class="small muted">${ds.status === 'loading' ? 'Checking Discord…' : esc(ds.error || 'Discord isn’t set up.')} You can still copy the text or download the image.</p>`;
+  const wc = intelWorldCount(r), w = r.world || {}, applied = !!w.appliedAt, changed = applied && w.appliedSig !== intelWorldSig(r);
+  const world = wc ? `<div class="ir-world"><h3>World map changes</h3><ul class="small">${intelWorldPlan(r).map(p => `<li>${esc(p.text)}${p.missing ? ' <span class="warn-text">(not found on the map)</span>' : ''}</li>`).join('')}</ul>
+      ${S.isOwner ? `<div class="btn-row">${!applied || changed ? `<button class="btn primary" data-act="intel-apply" data-id="${esc(r.id)}">${applied ? 'Apply again' : 'Apply to world map'}</button>` : ''}${applied && (w.undo || []).length ? `<button class="btn ghost" data-act="intel-undo" data-id="${esc(r.id)}">Undo</button>` : ''}</div>` : '<p class="small muted">Only the Administrator can change zones and fronts.</p>'}
+      <p class="small muted" style="margin:6px 0 0">${applied ? `${changed ? '<span class="warn-text">Edited since it was applied · </span>' : ''}Applied ${esc(fmtDT(w.appliedAt))}${w.appliedBy ? ' by ' + esc(w.appliedBy) : ''}.` : 'Not applied yet.'}</p></div>` : '';
+  return `<section class="plate ir-gm"><h2>Command Authority <span class="sub">Only you see this panel.</span></h2>
+    <div class="btn-row"><button class="btn primary" data-act="intel-edit" data-id="${esc(r.id)}">${icon('pen', 14)} Edit report</button><button class="btn ghost" data-act="intel-copy" data-id="${esc(r.id)}">Copy text for Discord</button>
+      <button class="btn ghost" data-act="intel-dl" data-id="${esc(r.id)}">${icon('download', 14)} Download image</button><button class="btn ghost" data-act="intel-delete" data-id="${esc(r.id)}">Delete</button></div>
+    <p class="small" style="margin:10px 0 0">${cl >= 4 ? 'Top Secret: only Command Authority sees this report, because no player profile reaches Top Secret. To release it, set it to Secret or lower in <b>Edit report</b>.'
+      : `Players cleared to <b>${esc(clearanceName(cl))}</b> or above see this report${future ? held ? `, from <b>${esc(fmtCampaign(r.campaignDate))}</b> on the campaign clock. <button class="btn ghost" data-act="intel-release" data-id="${esc(r.id)}" data-v="1">Release it now</button>`
+        : r.releaseEarly ? `. It was released ahead of its date. <button class="btn ghost" data-act="intel-release" data-id="${esc(r.id)}" data-v="0">Hold it until its date</button>` : '.' : '.'}`}</p>
+    ${discord}${world}</section>`;
+}
+ACTIONS['intel-release'] = d => { const raw = clone(S.store.sitreps[d.id]); if (!raw) return; raw.releaseEarly = d.v === '1';
+  run(async () => { await Data.put('sitreps', d.id, raw); await Data.audit('intel.release', 'sitreps', d.id, `${raw.title}: ${raw.releaseEarly ? 'released ahead of its date' : 'held until its date'}`).catch(() => {}); },
+    raw.releaseEarly ? 'Released to cleared players.' : 'Held until its date.'); };
+CHANGES['intel-channel'] = v => { intelPostState(S.ui.intelId).channel = v; const s = intelSettings(); delete s.id; s.channel = v; Data.put('settings', 'intel', s).then(() => render()).catch(e => toast((e && e.message) || 'Couldn’t save the channel.', true)); };
+CHANGES['intel-mode'] = v => { intelPostState(S.ui.intelId).mode = v; render(); };
+ACTIONS['intel-post-map'] = (d, el) => { intelPostState(S.ui.intelId).map = !!el.checked; render(); };
+ACTIONS['intel-delete'] = d => { const r = get('sitreps', d.id); if (!r) return;
+  askConfirm(`Delete “${r.title}”? Anything it posted to Discord stays on Discord, and world map changes already applied stay on the map.`, 'Delete report',
+    () => run(async () => { await Data.remove('sitreps', d.id); await Data.audit('intel.delete', 'sitreps', d.id, `Report deleted: ${r.title}`).catch(() => {}); S.ui.drawer = null; go('intel'); }, 'Report deleted.'), true); };
+
+/* ---------------------------------------------------------------- Discord */
+function intelEmbed(r, mode, withImage) {
+  const cl = intelCl(r), cat = intelCatInfo(r), url = intelUrl(r), head = [`**${intelClName(r)}**`, r.ref, r.dtg || fmtCampaign(r.campaignDate)].filter(Boolean).join(' · ');
+  const notice = mode === 'notice';
+  const desc = notice
+    ? `${head}\n\nA new ${cat.doc.toLowerCase()} has been issued${r.originator ? ` by ${r.originator}` : ''}. Personnel cleared to ${clearanceName(cl)} can read it in ${BRAND.code}.\n\n**[Open the report](${url})**`
+    : `${head}\n\n${r.bluf && r.bluf.text && !r.summary ? '**Bottom line.** ' : ''}${intelSummary(r, 1100)}\n\n**[Read the full report in ${BRAND.code}](${url})**`;
+  const fields = [{ name: 'In-world date', value: fmtCampaign(r.campaignDate), inline: true }, { name: 'Type', value: `${cat.emoji} ${cat.doc}`, inline: true }, { name: 'Classification', value: clearanceName(cl), inline: true }];
+  if (!notice && r.period) fields.push({ name: 'Period covered', value: String(r.period).slice(0, 1024), inline: true });
+  const e = { title: (notice ? `${cat.emoji} New ${cat.doc.toLowerCase()}${r.ref ? ': ' + r.ref : ''}` : `${cat.emoji} ${r.title}`).slice(0, 256), url, description: desc.slice(0, 4000), color: parseInt(INTEL_CL_COL[cl].slice(1), 16), fields,
+    footer: { text: `${BRAND.code} · Intelligence · what you can open in the app depends on your clearance`.slice(0, 2048) } };
+  if (r.originator && !notice) e.author = { name: String(r.originator).slice(0, 256) };
+  if (withImage) e.image = { url: 'attachment://intel-map.png' };
+  return e;
+}
+function intelDiscordText(r) {
+  const cat = intelCatInfo(r), head = [intelClName(r), r.ref, r.dtg || fmtCampaign(r.campaignDate)].filter(Boolean).join(' · ');
+  return [`# ${cat.emoji} ${r.title}`, `-# ${head}`, '', `${r.bluf && r.bluf.text && !r.summary ? '**Bottom line.** ' : ''}${intelSummary(r, 1300)}`, '', `**Read the full report:** ${intelUrl(r)}`].join('\n').slice(0, 2000);
+}
+ACTIONS['intel-copy'] = d => { const r = get('sitreps', d.id); if (r) conCopyText(intelDiscordText(r), 'Copied. Paste it into Discord.'); };
+/* The first map as a PNG, legend included. */
+async function intelMapBlob(map, outW) {
+  const m = intelMapSvg(map, { legend: true }), host = offstage(`<div class="intel-doc">${m.svg}</div>`, 1000);
+  try {
+    const svg = host.querySelector('svg'); svg.style.width = '1000px'; svg.style.height = Math.round(m.height) + 'px';
+    const h = Math.round(outW * m.height / 1000), canvas = await svgToCanvas(svg, outW, h);
+    return await new Promise((ok, no) => canvas.toBlob(b => b ? ok(b) : no(new Error('the map couldn’t be saved')), 'image/png'));
+  } finally { host.remove(); }
+}
+async function intelPost(id, fresh) {
+  const r = get('sitreps', id); if (!r) throw new Error('That report is gone.');
+  const ps = intelPostState(id), dc = r.discord || {}, mode = ps.mode || dc.mode || (intelCl(r) >= 2 ? 'notice' : 'summary');
+  const map = mode === 'summary' && ps.map !== false ? (r.maps || []).find(m => m && m.bounds) : null;
+  const api = S.discordApi || await window.claude.use('discord'), chans = (S.discordState && S.discordState.channels) || await api.channels(), ch = ps.channel && chans.indexOf(ps.channel) !== -1 ? ps.channel : intelChannel(chans);
+  const file = map ? { blob: await intelMapBlob(map, 1400), name: 'intel-map.png' } : null;
+  const payload = { username: BRAND.code, content: '', embeds: [intelEmbed(r, mode, !!file)] };
+  let res = null, edited = false;
+  if (!fresh && dc.messageId && dc.channel === ch) { try { res = await api.post({ channel: ch, payload, file, edit: dc.messageId }); edited = true; } catch (e) { if (!e || e.code !== 'gone') throw e; } }
+  if (!res) res = await api.post({ channel: ch, payload, file });
+  const raw = clone(S.store.sitreps[id]); raw.discord = { channel: ch, messageId: (res && res.messageId) || dc.messageId || null, at: nowIso(), edited, mode, sig: intelSig(raw, mode, !!file) };
+  await Data.put('sitreps', id, raw);
+  await Data.audit('discord.intel', 'sitreps', id, `Report ${edited ? 'updated' : 'posted'} on Discord (${ch}, ${mode === 'notice' ? 'notice' : 'summary'}): ${r.title}`).catch(() => {});
+  return { ch, edited };
+}
+ACTIONS['intel-post'] = d => { if (!S.isGm) return;
+  const r = get('sitreps', d.id); if (!r) return;
+  const go_ = () => { S.ui.intelBusy = d.fresh ? 'new' : (r.discord || {}).messageId ? 'edit' : 'new'; render();
+    intelPost(d.id, !!d.fresh).then(x => toast(`Report ${x.edited ? 'updated' : 'posted'} on Discord (${x.ch}).`)).catch(e => toast((e && e.message) || 'Discord didn’t take the post.', true))
+      .finally(() => { S.ui.intelBusy = null; render(); }); };
+  if (intelHeld(r) && !(r.discord || {}).messageId) askConfirm(`“${r.title}” is dated ${fmtCampaign(r.campaignDate)}, after the campaign clock, so players can’t open it in the app yet. Post anyway?`, 'Post', go_, false);
+  else go_();
+};
+ACTIONS['intel-dl'] = d => { const r = get('sitreps', d.id); if (!r) return;
+  const name = `${(r.campaignDate || 'report')}-${slugOf(r.ref || r.title)}.png`;
+  toast('Drawing the image…');
+  (async () => {
+    const images = [];
+    for (const m of (r.maps || []).filter(x => x && x.bounds)) { const b = await intelMapBlob(m, 1600); images.push(await new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(b); })); }
+    const host = offstage(`<div class="intel-sheet intel-image">${intelDocHtml(r, { images })}</div>`, 1100);
+    try {
+      if (document.fonts && document.fonts.ready) await document.fonts.ready;
+      const h2c = await loadHtml2canvas(), canvas = await h2c(host.firstElementChild, { scale: 1.5, useCORS: true, backgroundColor: '#24272b', scrollX: 0, scrollY: 0, logging: false });
+      return await new Promise((ok, no) => canvas.toBlob(b => b ? ok(b) : no(new Error('the image couldn’t be saved')), 'image/png'));
+    } finally { host.remove(); }
+  })().then(blob => S.downloads ? S.downloads.save({ filename: name, data: blob }) : (() => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); })())
+    .then(() => toast(`${name} saved.`), e => { if (!e || e.code !== 'declined') toast('The image couldn’t be made.', true); });
+};
+
+/* ---------------------------------------------------------------- world map changes
+   world.adds: zones this report puts on the map (stable ids: zone-intel-<report>-<key>), or updates if they exist.
+   world.updates: one field of an existing zone or front (threat, status, trend).
+   Applying keeps what each record was before, so it can be undone. Zones and fronts are the Administrator's to change. */
+const INTEL_ZONE_FIELDS = [['threat', 'Threat (1–5)'], ['status', 'Status']], INTEL_FRONT_FIELDS = [['threat', 'Threat (0–100)'], ['trend', 'Trend'], ['status', 'Status']];
+const intelWorldCount = r => ((r.world || {}).adds || []).length + ((r.world || {}).updates || []).length;
+const intelWorldSig = r => intelHash(JSON.stringify([(r.world || {}).adds || [], (r.world || {}).updates || []]));
+const intelZoneId = (r, a) => a.zoneId || `zone-intel-${r.id}-${a.key}`;
+function intelCast(col, field, v) {
+  if (field === 'threat') return col === 'zones' ? Math.max(1, Math.min(5, Math.round(Number(v) || 1))) : Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
+  return String(v == null ? '' : v);
+}
+function intelWorldPlan(r) {
+  const w = r.world || {}, out = [];
+  (w.adds || []).forEach(a => { const id = intelZoneId(r, a), had = S.store.zones && S.store.zones[id];
+    const after = Object.assign({ factionId: null, createdAt: nowIso(), description: '' }, had ? clone(had) : {}, { name: a.name || 'Report position', type: a.type || 'other', lat: Number(a.lat), lon: Number(a.lon),
+      radiusKm: Number(a.radiusKm) || 25, threat: intelCast('zones', 'threat', a.threat || 3), status: a.status || 'active', description: a.description || `From ${r.ref || r.title}.`, sourceReport: r.id });
+    out.push({ col: 'zones', id, before: had ? clone(had) : null, after, text: `${had ? 'Update' : 'Add'} zone “${after.name}” (${(ZONE_TYPES.find(t => t[0] === after.type) || [0, after.type])[1]}, threat ${after.threat}) at ${after.lat.toFixed(2)}°, ${after.lon.toFixed(2)}°` }); });
+  (w.updates || []).forEach(u => { const had = S.store[u.col] && S.store[u.col][u.id];
+    if (!had) { out.push({ col: u.col, id: u.id, missing: true, text: `${u.col === 'fronts' ? 'Front' : 'Zone'} ${u.id}: ${u.field} → ${u.value}` }); return; }
+    const after = clone(had); after[u.field] = intelCast(u.col, u.field, u.value);
+    const same = String(had[u.field]) === String(after[u.field]);
+    out.push({ col: u.col, id: u.id, before: clone(had), after, same, text: `${had.name || u.id}: ${u.field} ${had[u.field] == null ? '–' : had[u.field]} → ${after[u.field]}${same ? ' (already)' : ''}` }); });
+  return out;
+}
+ACTIONS['intel-apply'] = d => { const r = get('sitreps', d.id); if (!r || !S.isOwner) return;
+  const plan = intelWorldPlan(r).filter(p => !p.missing && !p.same);
+  if (!plan.length) { toast('Nothing on the world map matches these changes.', true); return; }
+  askConfirm(`Apply ${plural(plan.length, 'change')} from “${r.title}” to the world map?\n\n${plan.map(p => '• ' + p.text).join('\n')}`, 'Apply to world map', () => run(async () => {
+    const prevUndo = ((r.world || {}).undo || []), undo = plan.map(p => { const old = prevUndo.find(u => u.col === p.col && u.id === p.id); return old || { col: p.col, id: p.id, before: p.before }; });
+    for (const p of plan) await Data.put(p.col, p.id, p.after);
+    const raw = clone(S.store.sitreps[d.id]); raw.world = Object.assign({}, raw.world, { appliedAt: nowIso(), appliedBy: actorLabel(), undo, appliedSig: intelWorldSig(raw) });
+    await Data.put('sitreps', d.id, raw);
+    await Data.audit('intel.world', 'sitreps', d.id, `World map changes applied from ${r.title}: ${plan.map(p => p.text).join('; ')}`).catch(() => {});
+  }, 'The world map is updated.'), false); };
+ACTIONS['intel-undo'] = d => { const r = get('sitreps', d.id); if (!r || !S.isOwner) return; const undo = (r.world || {}).undo || [];
+  askConfirm(`Put the world map back as it was before “${r.title}” was applied? ${plural(undo.length, 'record')} change back; zones it added are removed.`, 'Undo', () => run(async () => {
+    for (const u of undo) { if (u.before) await Data.put(u.col, u.id, u.before); else if (S.store[u.col] && S.store[u.col][u.id]) await Data.remove(u.col, u.id); }
+    const raw = clone(S.store.sitreps[d.id]); raw.world = Object.assign({}, raw.world, { appliedAt: null, appliedBy: null, undo: [], appliedSig: null });
+    await Data.put('sitreps', d.id, raw);
+    await Data.audit('intel.world', 'sitreps', d.id, `World map changes from ${r.title} undone`).catch(() => {});
+  }, 'The world map is back as it was.'), true); };
+
+/* ---------------------------------------------------------------- the editor */
+const INTEL_BLANK = () => ({ title: '', sub: '', kind: 'gm', category: 'assessment', docType: '', ref: '', dtg: '', period: '', originator: '', distribution: '', caveat: '', campaignDate: campaignDate(), clearance: 1,
+  releaseEarly: false, bluf: { text: '', figure: '', note: '' }, text: '', summary: '', maps: [], world: { adds: [], updates: [] } });
+function intelOpen(r, isNew) {
+  const c = Object.assign(INTEL_BLANK(), clone(r || {}));
+  c.bluf = Object.assign({ text: '', figure: '', note: '' }, c.bluf || {}); c.maps = (c.maps || []).map(m => Object.assign({ title: '', caption: '', bounds: [120, 30, 160, 60], show: {}, features: [] }, m));
+  c.world = Object.assign({ adds: [], updates: [] }, c.world || {}); c.world.adds = c.world.adds || []; c.world.updates = c.world.updates || [];
+  S.ui.intel = { isNew, r: c, map: 0, pick: null, tab: 'report' }; openDrawer('intel-edit');
+}
+ACTIONS['intel-new'] = () => intelOpen(null, true);
+ACTIONS['intel-edit'] = d => { const r = get('sitreps', d.id); if (r) intelOpen(r, false); };
+const intelPtsText = pts => (pts || []).map(p => `${Math.round(Number(p[0]) * 100) / 100} ${Math.round(Number(p[1]) * 100) / 100}`).join('; ');
+const intelParsePts = v => String(v || '').split(/[;\n]+/).map(s => s.trim().split(/[\s,]+/).map(Number)).filter(p => p.length >= 2 && isFinite(p[0]) && isFinite(p[1]) && Math.abs(p[1]) <= 90).map(p => [p[0], p[1]]);
+CHANGES['intel-pts'] = (v, d) => { const f = S.ui.intel.r.maps[Number(d.m)].features[Number(d.f)]; f.points = intelParsePts(v); render(); };
+CHANGES['intel-bounds'] = (v, d) => { const m = S.ui.intel.r.maps[Number(d.m)], b = String(v).split(/[\s,;]+/).map(Number); if (b.length === 4 && b.every(isFinite) && b[2] > b[0] && b[3] > b[1]) m.bounds = b; else toast('Bounds are west, south, east and north, e.g. 120 30 160 60.', true); render(); };
+CHANGES['intel-frame'] = (v, d) => { const z = get('zones', v), m = S.ui.intel.r.maps[Number(d.m)]; if (!z) return; const lat = Number(z.lat), lon = Number(z.lon), span = Math.max(1.5, (Number(z.radiusKm) || 100) / 111.32 * 4);
+  m.bounds = [lon - span / Math.max(0.3, Math.cos(lat * intelRad)), lat - span * 0.6, lon + span / Math.max(0.3, Math.cos(lat * intelRad)), lat + span * 0.6].map(x => Math.round(x * 100) / 100); render(); };
+ACTIONS['intel-tab'] = d => { S.ui.intel.tab = d.t; render(); };
+ACTIONS['intel-map-add'] = () => { const r = S.ui.intel.r, last = r.maps[r.maps.length - 1]; r.maps.push({ title: `Figure 1${String.fromCharCode(65 + r.maps.length)}`, caption: '', bounds: last ? last.bounds.slice() : [120, 30, 160, 60], show: {}, features: [] }); S.ui.intel.map = r.maps.length - 1; render(); };
+ACTIONS['intel-map-pick'] = d => { S.ui.intel.map = Number(d.m); S.ui.intel.pick = null; render(); };
+ACTIONS['intel-map-del'] = d => { const r = S.ui.intel.r; r.maps.splice(Number(d.m), 1); S.ui.intel.map = Math.max(0, Math.min(S.ui.intel.map, r.maps.length - 1)); S.ui.intel.pick = null; render(); };
+ACTIONS['intel-show'] = (d, el) => { const m = S.ui.intel.r.maps[Number(d.m)]; m.show = Object.assign({}, m.show, { [d.k]: !!el.checked }); render(); };
+ACTIONS['intel-f-add'] = d => { const m = S.ui.intel.r.maps[Number(d.m)]; m.features.push({ type: d.t || 'axis', label: '', sub: '', points: [] }); S.ui.intel.pick = { m: Number(d.m), f: m.features.length - 1 }; render(); };
+ACTIONS['intel-f-del'] = d => { const m = S.ui.intel.r.maps[Number(d.m)]; m.features.splice(Number(d.f), 1); S.ui.intel.pick = null; render(); };
+ACTIONS['intel-f-up'] = d => { const m = S.ui.intel.r.maps[Number(d.m)], i = Number(d.f); if (i > 0) { const x = m.features[i]; m.features[i] = m.features[i - 1]; m.features[i - 1] = x; } render(); };
+ACTIONS['intel-f-pick'] = d => { const p = S.ui.intel.pick; S.ui.intel.pick = p && p.m === Number(d.m) && p.f === Number(d.f) ? null : { m: Number(d.m), f: Number(d.f) }; render(); };
+ACTIONS['intel-f-clear'] = d => { S.ui.intel.r.maps[Number(d.m)].features[Number(d.f)].points = []; render(); };
+ACTIONS['intel-map-click'] = (d, el, e) => {
+  const p = S.ui.intel && S.ui.intel.pick; if (!p || !e) return;
+  const svg = el.closest('svg'), r = svg.getBoundingClientRect(), vb = svg.getAttribute('viewBox').split(/\s+/).map(Number), c = Number(svg.dataset.c) || 1;
+  const sx = vb[2] / r.width, sy = vb[3] / r.height, s = Math.max(sx, sy), ox = (r.width * s - vb[2]) / 2, oy = (r.height * s - vb[3]) / 2;
+  const x = vb[0] + (e.clientX - r.left) * s - ox, y = vb[1] + (e.clientY - r.top) * s - oy;
+  const lon = x / (MAP_W / 360) / c - 180, lat = 90 - y / (MAP_W / 360);
+  const f = S.ui.intel.r.maps[p.m].features[p.f], kind = intelF(f.type)[2], pt = [Math.round(lon * 100) / 100, Math.round(lat * 100) / 100];
+  if (kind === 'line') f.points.push(pt); else if (kind === 'point') f.points.push(pt); else f.points = [pt];
+  render();
+};
+/* A point feature becomes a zone on the world map when applied. */
+ACTIONS['intel-f-world'] = d => { const r = S.ui.intel.r, f = r.maps[Number(d.m)].features[Number(d.f)], pt = (f.points || [])[0]; if (!pt) { toast('Give it a position first.', true); return; }
+  const type = f.type === 'position' ? 'base' : f.type === 'area' ? 'patrol' : f.type === 'target' ? 'front' : 'other', threat = f.type === 'position' ? 2 : f.type === 'emergence' || f.type === 'hostile' ? 5 : f.type === 'laser' ? 4 : 3;
+  r.world.adds.push({ key: 'f' + Date.now().toString(36), name: [f.label, f.sub].filter(Boolean).join(', ') || intelF(f.type)[1], type, lat: pt[1], lon: Math.round((((pt[0] + 540) % 360) - 180) * 100) / 100, radiusKm: Number(f.radiusKm) || 25, threat, status: 'active', description: '' });
+  S.ui.intel.tab = 'world'; toast('Added to the world map changes.'); render(); };
+ACTIONS['intel-add-zone'] = () => { S.ui.intel.r.world.adds.push({ key: 'z' + Date.now().toString(36), name: '', type: 'other', lat: 0, lon: 0, radiusKm: 25, threat: 3, status: 'active', description: '' }); render(); };
+ACTIONS['intel-add-upd'] = () => { const z = list('zones')[0]; S.ui.intel.r.world.updates.push({ col: 'zones', id: z ? z.id : '', field: 'threat', value: 3 }); render(); };
+ACTIONS['intel-w-del'] = d => { S.ui.intel.r.world[d.k].splice(Number(d.i), 1); render(); };
+CHANGES['intel-upd-target'] = (v, d) => { const u = S.ui.intel.r.world.updates[Number(d.i)], [col, id] = v.split(':'); u.col = col; u.id = id; const fl = col === 'fronts' ? INTEL_FRONT_FIELDS : INTEL_ZONE_FIELDS; if (!fl.some(x => x[0] === u.field)) u.field = 'threat';
+  const rec = S.store[col] && S.store[col][id]; u.value = rec && rec[u.field] != null ? rec[u.field] : u.value; render(); };
+CHANGES['intel-upd-field'] = (v, d) => { const u = S.ui.intel.r.world.updates[Number(d.i)]; u.field = v; const rec = S.store[u.col] && S.store[u.col][u.id]; u.value = rec && rec[v] != null ? rec[v] : v === 'threat' ? 3 : v === 'trend' ? 'holding' : 'active'; render(); };
+ACTIONS['intel-dtg'] = () => { const r = S.ui.intel.r; r.dtg = intelDtg(r.campaignDate, '0900'); render(); };
+function intelEditMap(m, i) {
+  const P = `ui/intel/r/maps/${i}`, pick = S.ui.intel.pick, show = Object.assign({ territory: true, fronts: true, hives: true, bases: true, grid: true }, m.show || {});
+  const zones = list('zones').filter(z => z.status !== 'archived').sort((a, b) => a.name.localeCompare(b.name));
+  const preview = intelMapSvg(m, { pick: !!pick && pick.m === i, m: i });
+  const frow = (f, j) => { const ft = intelF(f.type), on = pick && pick.m === i && pick.f === j, P2 = `${P}/features/${j}`;
+    return `<tr class="${on ? 'on' : ''}"><td>${sel(`if-t-${i}-${j}`, P2 + '/type', f.type, INTEL_F.map(x => [x[0], x[1]]))}</td>
+      <td><input type="text" id="if-l-${i}-${j}" data-bind="${P2}/label" data-norender value="${esc(f.label || '')}" placeholder="Label" aria-label="Label"><input type="text" id="if-s-${i}-${j}" data-bind="${P2}/sub" data-norender value="${esc(f.sub || '')}" placeholder="Second line" aria-label="Second line" style="margin-top:4px"></td>
+      <td><input type="text" id="if-g-${i}-${j}" data-bind="${P2}/legend" data-norender value="${esc(f.legend || '')}" placeholder="${esc(ft[1])}" aria-label="Legend text">
+        ${ft[2] === 'circle' ? `<label class="small">Radius km <input type="number" id="if-r-${i}-${j}" data-bind="${P2}/radiusKm" data-type="number" value="${f.radiusKm == null ? '' : f.radiusKm}" style="width:80px"></label>${f.type === 'laser' ? `<label class="small"><input type="checkbox" data-bind="${P2}/heavy" ${f.heavy ? 'checked' : ''}> Heavy</label>` : ''}` : ''}
+        ${ft[2] === 'line' || ft[2] === 'point' ? `<label class="small">Label at ${sel(`if-la-${i}-${j}`, P2 + '/labelAt', f.labelAt || 'mid', [['start', 'Start'], ['mid', 'Middle'], ['end', 'End']])}</label>` : ''}</td>
+      <td><textarea id="if-p-${i}-${j}" rows="2" data-change="intel-pts" data-m="${i}" data-f="${j}" aria-label="Points: longitude latitude; …" placeholder="lon lat; lon lat">${esc(intelPtsText(f.points))}</textarea>
+        <div class="btn-row"><button class="btn ghost ${on ? 'on' : ''}" data-act="intel-f-pick" data-m="${i}" data-f="${j}">${on ? 'Done' : 'Click on map'}</button>${(f.points || []).length ? `<button class="btn ghost" data-act="intel-f-clear" data-m="${i}" data-f="${j}">Clear</button>` : ''}</div></td>
+      <td><div class="btn-row">${j ? `<button class="btn ghost" data-act="intel-f-up" data-m="${i}" data-f="${j}" aria-label="Move up">↑</button>` : ''}${ft[2] !== 'line' && ft[2] !== 'text' ? `<button class="btn ghost" data-act="intel-f-world" data-m="${i}" data-f="${j}" title="Put this on the world map as a zone">→ World map</button>` : ''}<button class="btn ghost" data-act="intel-f-del" data-m="${i}" data-f="${j}" aria-label="Remove">${icon('x', 14)}</button></div></td></tr>`; };
+  return `<div class="ie-map"><div class="form-grid">
+      <label class="field">Figure title<input type="text" id="im-t-${i}" data-bind="${P}/title" data-norender value="${esc(m.title || '')}" placeholder="Figure 1A — Theatre overview"></label>
+      <label class="field wide">Caption<input type="text" id="im-c-${i}" data-bind="${P}/caption" data-norender value="${esc(m.caption || '')}" placeholder="What the map shows, and as at when"></label>
+      <label class="field">Bounds (W S E N)<input type="text" id="im-b-${i}" data-change="intel-bounds" data-m="${i}" value="${esc((m.bounds || []).join(' '))}"></label>
+      <label class="field">Frame on a zone<select id="im-z-${i}" data-change="intel-frame" data-m="${i}"><option value="">Choose…</option>${zones.map(z => `<option value="${esc(z.id)}">${esc(z.name)}</option>`).join('')}</select></label></div>
+    <div class="ie-show small">${[['territory', 'BETA territory'], ['fronts', 'Front lines'], ['hives', 'Hives'], ['bases', 'Bases'], ['grid', 'Grid']].map(([k, l]) => `<label><input type="checkbox" data-act="intel-show" data-m="${i}" data-k="${k}" ${show[k] ? 'checked' : ''}> ${l}</label>`).join('')}
+      <span class="muted">East of 180° is fine: 120 30 200 70 runs past the date line to Alaska.</span></div>
+    <div class="ie-preview intel-doc">${pick && pick.m === i ? `<p class="ie-pickhint">Click the map to add points to feature ${pick.f + 1} (${esc(intelF(m.features[pick.f].type)[1].toLowerCase())}).</p>` : ''}${preview.svg}${intelLegendHtml(preview.legend, 'ie' + i)}</div>
+    <div class="scroll-x"><table class="data ie-feats"><thead><tr><th>Symbol</th><th>Label</th><th>Legend</th><th>Points (longitude latitude)</th><th></th></tr></thead><tbody>${(m.features || []).map(frow).join('') || '<tr><td colspan="5" class="small muted">No features yet: the map shows the world map’s territory, fronts, hives and bases.</td></tr>'}</tbody></table></div>
+    <div class="btn-row" style="margin-top:8px">${[['axis', 'Axis'], ['withdraw', 'Withdrawal'], ['beta', 'BETA move'], ['line', 'Line'], ['airbridge', 'Air bridge'], ['emergence', 'Emergence'], ['position', 'Position'], ['laser', 'Laser cover'], ['label', 'Label']].map(([t, l]) => `<button class="btn ghost" data-act="intel-f-add" data-m="${i}" data-t="${t}">${icon('plus', 12)} ${l}</button>`).join('')}</div></div>`;
+}
+DRAWERS_REG('intel-edit', function () {
+  const E = S.ui.intel, r = E.r, P = 'ui/intel/r', tab = E.tab || 'report';
+  const tabs = [['report', 'Report'], ['maps', `Maps${r.maps.length ? ' (' + r.maps.length + ')' : ''}`], ['world', `World map${intelWorldCount(r) ? ' (' + intelWorldCount(r) + ')' : ''}`]];
+  let body = '';
+  if (tab === 'report') body = `<div class="form-grid">
+      <label class="field wide">Title<input type="text" id="ie-title" data-bind="${P}/title" data-norender value="${esc(r.title)}" placeholder="e.g. J2 Assessment 2012-0317: Soviet Losses in the Assault on H19"></label>
+      <label class="field wide">Sub-title<input type="text" id="ie-sub" data-bind="${P}/sub" data-norender value="${esc(r.sub || '')}" placeholder="One line on what the report covers"></label>
+      <label class="field">In-world date<input type="date" id="ie-date" data-bind="${P}/campaignDate" value="${esc(r.campaignDate || '')}"></label>
+      <label class="field">Type${sel('ie-cat', P + '/category', intelCat(r), INTEL_CATS.map(c => [c[0], c[1]]))}</label>
+      <label class="field">Classification${sel('ie-cl', P + '/clearance', String(intelCl(r)), CLEARANCE.map(c => [String(c[0]), c[1]]))}</label>
+      <label class="field">Document type (optional)<input type="text" id="ie-doc" data-bind="${P}/docType" data-norender value="${esc(r.docType || '')}" placeholder="${esc(intelCatInfo(r).doc)}"></label>
+      <label class="field">Reference<input type="text" id="ie-ref" data-bind="${P}/ref" data-norender value="${esc(r.ref || '')}" placeholder="UNGS/J2/FE/2012-0317"></label>
+      <label class="field">Date-time group<span class="row-inline"><input type="text" id="ie-dtg" data-bind="${P}/dtg" data-norender value="${esc(r.dtg || '')}" placeholder="141800Z MAR 12"><button class="btn ghost" data-act="intel-dtg" title="From the in-world date">Fill</button></span></label>
+      <label class="field">Period covered<input type="text" id="ie-per" data-bind="${P}/period" data-norender value="${esc(r.period || '')}" placeholder="03–14 MAR 2012"></label>
+      <label class="field">Originator<input type="text" id="ie-org" data-bind="${P}/originator" data-norender value="${esc(r.originator || '')}" placeholder="UN General Staff J2, Far East Assessment Cell"></label>
+      <label class="field wide">Distribution<input type="text" id="ie-dist" data-bind="${P}/distribution" data-norender value="${esc(r.distribution || '')}"></label>
+      <label class="field wide">Caveat on the banner<input type="text" id="ie-cav" data-bind="${P}/caveat" data-norender value="${esc(r.caveat || '')}" placeholder="e.g. NOT RELEASABLE TO SOVIET ALASKAN COMMAND"></label></div>
+    <label class="small"><input type="checkbox" data-bind="${P}/releaseEarly" ${r.releaseEarly ? 'checked' : ''}> Release to cleared players before its in-world date</label>
+    <h3 style="margin-top:14px">Bottom line</h3><div class="form-grid">
+      <label class="field">Headline figure<input type="text" id="ie-bf" data-bind="${P}/bluf/figure" data-norender value="${esc(r.bluf.figure || '')}" placeholder="≈60%"></label>
+      <label class="field wide">Under the figure<input type="text" id="ie-bn" data-bind="${P}/bluf/note" data-norender value="${esc(r.bluf.note || '')}" placeholder="assessed losses vs 30% declared"></label></div>
+    <label class="field wide"><span class="sr-only">Bottom line</span><textarea id="ie-bluf" rows="3" data-bind="${P}/bluf/text" data-norender placeholder="Two or three sentences: what happened and what it means. Leave empty for no bottom-line box.">${esc(r.bluf.text || '')}</textarea></label>
+    <h3 style="margin-top:14px">Report</h3>
+    <p class="small muted" style="margin:0 0 6px">A line in capitals on its own is a section heading (KEY JUDGEMENTS). <b>**bold**</b>, <i>*italic*</i>, “- ” or “• ” for bullets, “1. ” for numbered points, “| a | b |” rows for a table, “&gt; ” for a quote. “High confidence”, “Moderate confidence” and “Low confidence” are marked automatically, and times such as “01:52:” at the start of a line are picked out.</p>
+    <label class="field wide"><span class="sr-only">Report text</span><textarea id="ie-text" rows="16" data-bind="${P}/text" data-norender class="mono">${esc(r.text || '')}</textarea></label>
+    <h3 style="margin-top:14px">Discord summary (optional)</h3>
+    <label class="field wide"><span class="sr-only">Discord summary</span><textarea id="ie-sum" rows="3" data-bind="${P}/summary" data-norender placeholder="Leave empty to use the bottom line, or the report's opening.">${esc(r.summary || '')}</textarea></label>`;
+  if (tab === 'maps') body = `<p class="small muted" style="margin-top:0">Each map is drawn from the live world map, with this report’s symbols on top. The first map goes with the Discord post.</p>
+    <div class="btn-row ie-maptabs">${r.maps.map((m, i) => `<button class="btn ${E.map === i ? 'primary' : 'ghost'}" data-act="intel-map-pick" data-m="${i}">${esc(m.title || 'Map ' + (i + 1))}</button>`).join('')}<button class="btn ghost" data-act="intel-map-add">${icon('plus', 14)} Add a map</button>
+      ${r.maps.length ? `<button class="btn ghost" data-act="intel-map-del" data-m="${E.map}">Remove this map</button>` : ''}</div>
+    ${r.maps[E.map] ? intelEditMap(r.maps[E.map], E.map) : '<div class="empty">No maps. <b>Add a map</b> to draw one.</div>'}`;
+  if (tab === 'world') {
+    const zones = list('zones').filter(z => z.status !== 'archived').sort((a, b) => a.name.localeCompare(b.name)), fronts = list('fronts').filter(f => f.status !== 'archived').sort((a, b) => a.name.localeCompare(b.name));
+    const W = r.world;
+    body = `<p class="small muted" style="margin-top:0">Changes this report makes to the world map. They’re applied from the report page (Administrator), and can be undone there.</p>
+      <h3>New zones</h3><div class="scroll-x"><table class="data ie-world"><thead><tr><th>Name</th><th>Type</th><th>Latitude</th><th>Longitude</th><th>Radius km</th><th>Threat</th><th></th></tr></thead><tbody>
+      ${W.adds.map((a, i) => { const Q = `${P}/world/adds/${i}`; return `<tr><td><input type="text" id="iw-n-${i}" data-bind="${Q}/name" data-norender value="${esc(a.name || '')}" aria-label="Name"></td>
+        <td>${sel(`iw-t-${i}`, Q + '/type', a.type || 'other', ZONE_TYPES)}</td><td><input type="number" step="0.01" id="iw-la-${i}" data-bind="${Q}/lat" data-type="number" value="${a.lat}" aria-label="Latitude" style="width:90px"></td>
+        <td><input type="number" step="0.01" id="iw-lo-${i}" data-bind="${Q}/lon" data-type="number" value="${a.lon}" aria-label="Longitude" style="width:90px"></td><td><input type="number" id="iw-r-${i}" data-bind="${Q}/radiusKm" data-type="number" value="${a.radiusKm}" aria-label="Radius" style="width:80px"></td>
+        <td>${sel(`iw-th-${i}`, Q + '/threat', String(a.threat || 3), [1, 2, 3, 4, 5].map(n => [String(n), `${n} · ${THREAT_NAMES[n]}`]))}</td><td><button class="btn ghost" data-act="intel-w-del" data-k="adds" data-i="${i}" aria-label="Remove">${icon('x', 14)}</button></td></tr>`; }).join('') || '<tr><td colspan="7" class="small muted">None. “→ World map” on a map feature adds one here.</td></tr>'}</tbody></table></div>
+      <div class="btn-row" style="margin:6px 0 14px"><button class="btn ghost" data-act="intel-add-zone">${icon('plus', 12)} New zone</button></div>
+      <h3>Changes to zones and fronts</h3><div class="scroll-x"><table class="data ie-world"><thead><tr><th>Zone or front</th><th>Field</th><th>New value</th><th></th></tr></thead><tbody>
+      ${W.updates.map((u, i) => { const Q = `${P}/world/updates/${i}`, fl = u.col === 'fronts' ? INTEL_FRONT_FIELDS : INTEL_ZONE_FIELDS;
+        const val = u.field === 'trend' ? sel(`iw-v-${i}`, Q + '/value', u.value, TRENDS) : u.field === 'status' ? sel(`iw-v-${i}`, Q + '/value', u.value, u.col === 'fronts' ? [['active', 'Active'], ['archived', 'Archived']] : [['active', 'Active'], ['cleared', 'Cleared'], ['archived', 'Archived']])
+          : `<input type="number" id="iw-v-${i}" data-bind="${Q}/value" data-type="number" value="${esc(u.value)}" min="${u.col === 'zones' ? 1 : 0}" max="${u.col === 'zones' ? 5 : 100}" style="width:90px" aria-label="Value">`;
+        return `<tr><td><select id="iw-tg-${i}" data-change="intel-upd-target" data-i="${i}" aria-label="Zone or front"><optgroup label="Fronts">${fronts.map(f => `<option value="fronts:${esc(f.id)}" ${u.col === 'fronts' && u.id === f.id ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</optgroup>
+          <optgroup label="Zones">${zones.map(z => `<option value="zones:${esc(z.id)}" ${u.col === 'zones' && u.id === z.id ? 'selected' : ''}>${esc(z.name)}</option>`).join('')}</optgroup></select>${!(S.store[u.col] || {})[u.id] ? ' <span class="small warn-text">Not found</span>' : ''}</td>
+          <td><select id="iw-f-${i}" data-change="intel-upd-field" data-i="${i}" aria-label="Field">${fl.map(([k, l]) => `<option value="${k}" ${u.field === k ? 'selected' : ''}>${l}</option>`).join('')}</select></td><td>${val}</td>
+          <td><button class="btn ghost" data-act="intel-w-del" data-k="updates" data-i="${i}" aria-label="Remove">${icon('x', 14)}</button></td></tr>`; }).join('') || '<tr><td colspan="4" class="small muted">None.</td></tr>'}</tbody></table></div>
+      <div class="btn-row" style="margin-top:6px"><button class="btn ghost" data-act="intel-add-upd">${icon('plus', 12)} Change a zone or front</button></div>`;
+  }
+  return `<div class="wide-drawer"></div><header><div><p class="kicker">OPERATIONS · J2</p><h2>${E.isNew ? 'New report' : 'Edit report'}</h2><p>${esc(r.title || 'Untitled')} · ${esc(fmtCampaign(r.campaignDate || campaignDate()))}</p></div>
+      <button class="btn ghost" data-act="close-drawer" aria-label="Close">${icon('x')}</button></header>
+    <div class="body">${tabsHtml('ui/intel/tab', tab, tabs)}${body}</div>
+    <footer><button class="btn primary" data-act="intel-save">Save</button><button class="btn" data-act="intel-save" data-open="1">Save and view</button><button class="btn ghost" data-act="close-drawer">Cancel</button></footer>`;
+});
+function intelClean(c) {
+  const out = clone(c);
+  ['title', 'sub', 'docType', 'ref', 'dtg', 'period', 'originator', 'distribution', 'caveat', 'text', 'summary'].forEach(k => { out[k] = String(out[k] || '').trim(); if (!out[k] && k !== 'title' && k !== 'text') delete out[k]; });
+  out.clearance = Number(out.clearance) || 0; out.releaseEarly = !!out.releaseEarly;
+  out.bluf = { text: String((out.bluf || {}).text || '').trim(), figure: String((out.bluf || {}).figure || '').trim(), note: String((out.bluf || {}).note || '').trim() };
+  if (!out.bluf.text) delete out.bluf;
+  out.maps = (out.maps || []).map(m => Object.assign({}, m, { features: (m.features || []).filter(f => (f.points || []).length).map(f => { const g = Object.assign({}, f); ['label', 'sub', 'legend'].forEach(k => { if (!g[k]) delete g[k]; }); return g; }) }));
+  if (!out.maps.length) delete out.maps;
+  out.world = Object.assign({}, out.world, { adds: ((out.world || {}).adds || []).filter(a => a.name && isFinite(a.lat) && isFinite(a.lon)), updates: ((out.world || {}).updates || []).filter(u => u.col && u.id && u.field) });
+  if (!out.world.adds.length && !out.world.updates.length && !out.world.appliedAt) delete out.world;
+  delete out.id;
+  return out;
+}
+ACTIONS['intel-save'] = d => {
+  const E = S.ui.intel, c = E.r;
+  if (!String(c.title || '').trim()) { toast('Give the report a title.', true); E.tab = 'report'; render(); return; }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(c.campaignDate || '')) { toast('Give the report an in-world date.', true); E.tab = 'report'; render(); return; }
+  const id = E.isNew || !c.id ? newId('sit') : c.id, prev = (S.store.sitreps || {})[id] || {};
+  const clean = intelClean(c), next = Object.assign({}, prev, clean, { at: prev.at || nowIso(), editedAt: nowIso() });
+  ['bluf', 'maps', 'world', 'sub', 'docType', 'ref', 'dtg', 'period', 'originator', 'distribution', 'caveat', 'summary'].forEach(k => { if (!(k in clean)) delete next[k]; });
+  run(async () => {
+    await Data.put('sitreps', id, next);
+    await Data.audit('intel.save', 'sitreps', id, `Report ${E.isNew ? 'written' : 'edited'}: ${next.title} (${fmtCampaign(next.campaignDate)}, ${clearanceName(next.clearance)})`).catch(() => {});
+    S.ui.drawer = null;
+    if (d.open || E.isNew) { S.ui.intelId = id; go('intel-report'); }
+  }, 'Report saved.');
+};
+
+/* ---------------------------------------------------------------- where it shows: menu, Global Situation, dashboard */
+const _navHtmlIntel = navHtml;
+navHtml = function () {
+  const h = _navHtmlIntel.apply(this, arguments);
+  if (!routeAllowed('intel') || h.indexOf('data-route="intel"') !== -1) return h;
+  const on = S.route === 'intel' || S.route === 'intel-report';
+  const btn = `<button class="nav-item" data-act="nav" data-route="intel" ${on ? 'aria-current="page"' : ''} title="Intelligence">${icon('intel')}<span class="nav-label">Intelligence</span></button>`;
+  for (const r of ['situation', 'battle', 'missions']) { const m = h.match(new RegExp(`<button class="nav-item" data-act="nav" data-route="${r}"[\\s\\S]*?</button>`)); if (m) return h.slice(0, m.index + m[0].length) + btn + h.slice(m.index + m[0].length); }
+  return h.replace('<button class="nav-item nav-collapse"', btn + '<button class="nav-item nav-collapse"');
+};
+/* On Global Situation, report titles open the report, and the panel links to the timeline. */
+const _situationIntel = ROUTES.situation.view;
+ROUTES.situation.view = function () {
+  let html = _situationIntel.apply(this, arguments);
+  if (!routeAllowed('intel')) return html;
+  const reps = list('sitreps');
+  html = html.replace(/<article class="sitrep ([^"]*)"><div class="rp-meta"><b>([\s\S]*?)<\/b><time>([\s\S]*?)<\/time><\/div>/g, (m0, k, t, tm) => {
+    const r = reps.find(x => esc(x.title) === t && esc(fmtCampaign(x.campaignDate)) === tm); if (!r) return m0;
+    return `<article class="sitrep ${k}"><div class="rp-meta"><b><button class="linkish" data-act="intel-open" data-id="${esc(r.id)}">${t}</button></b><time>${tm}</time></div>`; });
+  return html.replace('<h2>Situation reports</h2>', '<div class="record-head"><h2>Situation reports</h2><button class="btn ghost" data-act="nav" data-route="intel">All intelligence</button></div>');
+};
+/* Help for both pages. */
+if (typeof PAGE_HELP !== 'undefined') {
+  PAGE_HELP.intel = { title: 'Intelligence', intro: 'Every situation report, assessment and bulletin, in the order things happened in the story.',
+    steps: ['Reports are listed by their <b>in-world date</b>, with the campaign clock marked where we are now.', 'Choose a report to read it in full, with its maps.', 'Use the type buttons or the search to find one. What you see depends on your clearance.'],
+    sections: [['Command Authority', 'Command Authority panel', '<p><b>New report</b> writes one. Reports dated after the campaign clock stay hidden from players until the clock gets there; the other button shows them anyway.</p>', true]] };
+  PAGE_HELP['intel-report'] = { title: 'Intelligence report', intro: 'One report in full: its bottom line, maps and text. The arrows at the top step through the timeline.',
+    steps: ['Read the <b>bottom line</b> first: it’s the short version.', 'The maps use the legend under each one: blue is friendly, red is BETA, amber is a warning.', '<b>Copy link</b> gives you a link to this report to share in Discord.'],
+    sections: [['Command Authority', 'Command Authority panel', '<p>Edit the report, post a summary to Discord (posting again updates the same message), download it as an image, release it early, and apply its world map changes.</p>', true]] };
+}
+
 /* start-up: every module has registered its routes, drawers and actions */
 'use strict';
 markGmRoutes();
