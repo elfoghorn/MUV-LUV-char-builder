@@ -2015,6 +2015,16 @@ article.intel-doc { background: var(--ib-paper); color: var(--ib-ink); font: 15.
 .ip-news h2 { font-family: var(--font-cond); }
 .ip-news h3 { font: 700 19px/1.08 "Barlow Condensed", var(--font-cond); letter-spacing: 0; }
 .ip-item .ip-kick { font: 600 12px/1.3 "Barlow", var(--font-body); color: var(--accent-strong); margin: 0 0 2px; }
+
+/* Global Situation */
+.gs-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 16px; }
+@media (max-width: 1000px) { .gs-grid { grid-template-columns: minmax(0, 1fr); } }
+.gs-reps .sitrep-sum { border-left: 3px solid var(--line-strong); padding-left: 10px; }
+.gs-reps .sitrep-sum.interdiction, .gs-reps .sitrep-sum.setback { border-left-color: var(--z5, #a33); }
+.gs-reps .sitrep-sum.advance { border-left-color: var(--ok, #3a7); }
+.gs-fronts { margin-top: 16px; }
+.gs-fronts > summary { cursor: pointer; font: 600 14px/1.4 var(--font-cond); letter-spacing: .06em; text-transform: uppercase; }
+.gs-fronts[open] > summary { margin-bottom: 10px; }
 </style>
 </head>
 <body>

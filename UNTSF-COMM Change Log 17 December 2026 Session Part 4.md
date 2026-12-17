@@ -29,7 +29,8 @@ The build number goes from `b85f1a4d63` (Part 3) to `c9a1e5d207`. There is **one
 | 15 | **Map detail:** grid references, numbered callouts, towns, exact label positions, hive size and labels, and a box on one map showing where the next map sits. The H19 sector map (Fig. 1B) is now redrawn to match the original, on the right geography | `site/app.js`, `intelligence/` |
 | 16 | **News reports** open as a UN World Service front page, in the style of the Far East edition: masthead, edition number, release stamp, kicker, headline, standfirst, byline, datelines and desk columns. Lantern and other bulletins use the same layout with their own masthead. News posts to Discord go to a news channel if one is set up | `site/app.js`, `site/index.html` |
 | 17 | **World map symbols** match the reports: hives are red diamonds with a dot, bases are blue rectangles, patrols are triangles, and fronts at threat 70 or more are drawn red. The legend and layer switches show the same symbols, on the Campaign Map, Global Situation and everywhere else the world map appears | `site/app.js`, `site/index.html` |
-| 18 | SETUP.md: the `DISCORD_WEBHOOK_INTELLIGENCE` webhook, and what the database enforces | `SETUP.md` |
+| 18 | **Global Situation redesigned.** The four number cards are replaced by the global situation map, with the same symbols and numbered report pins as the Intelligence page (the global threat index moves into the line under the title). The BETA fronts table is replaced by **UN news**, each story with its summary. **Situation reports** now show a summary of each report instead of the full text, and the title opens the full report. Command Authority still edits front threat and trend, in a fold-out panel under the reports. Page help is updated | `site/app.js`, `site/index.html` |
+| 19 | SETUP.md: the `DISCORD_WEBHOOK_INTELLIGENCE` webhook, and what the database enforces | `SETUP.md` |
 
 ## To deploy
 
@@ -51,6 +52,7 @@ In a browser, against a stand-in database and Discord relay:
 - Copy text and report image download.
 - Apply and undo world map changes.
 - Report links on Global Situation, and page help.
+- The redesigned Global Situation page for a player and for Command Authority.
 - The new page layout, news stream and Post news, the UNWS front pages, the H19 sector map, and the restyled symbols on the Campaign Map.
 - Every page for both roles, and a 390 px phone width.
 

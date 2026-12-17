@@ -19550,17 +19550,41 @@ navHtml = function () {
   for (const r of ['situation', 'battle', 'missions']) { const m = h.match(new RegExp(`<button class="nav-item" data-act="nav" data-route="${r}"[\\s\\S]*?</button>`)); if (m) return h.slice(0, m.index + m[0].length) + btn + h.slice(m.index + m[0].length); }
   return h.replace('<button class="nav-item nav-collapse"', btn + '<button class="nav-item nav-collapse"');
 };
-/* On Global Situation, report titles open the report, and the panel links to the timeline. */
-const _situationIntel = ROUTES.situation.view;
+/* Global Situation: the theatre picture across the top (same map and markers
+   as Intelligence), UN news on the left, situation report summaries on the
+   right, then the supply network. Command Authority keeps the front editor. */
+const _situationBase = ROUTES.situation.view;
+function intelSitrepsHtml(gm) {
+  const all = list('sitreps').filter(r => intelCat(r) !== 'news').sort(intelSort).reverse(), more = S.ui.gsRepAll, items = more ? all : all.slice(0, 8);
+  const cats = Object.fromEntries(INTEL_CATS.map(c => [c[0], c]));
+  const post = gm ? `<div class="row-edit"><label class="field" style="flex:1">Post a report${txt('sr-t', 'ui/form/sitrep', S.ui.form.sitrep || '', 'e.g. The Minsk hive is growing; expect heavier laser coverage over Poland')}</label><button class="btn" data-act="sitrep-post">Post</button></div>` : '';
+  return `<section class="plate ip-news gs-reps"><div class="record-head"><h2>Situation reports</h2>${routeAllowed('intel') ? '<button class="btn ghost" data-act="nav" data-route="intel">All intelligence</button>' : ''}</div>${post}
+    ${items.length ? `<div class="ip-stream">${items.map(r => { const c = cats[intelCat(r)] || [], open = routeAllowed('intel');
+      return `<article class="ip-item sitrep-sum ${esc(r.kind || '')}${intelCl(r) ? ' cl' : ''}"><p class="ip-src">${esc(String(r.docType || c[1] || 'Report').toUpperCase())}${r.ref ? ' · ' + esc(r.ref) : ''} · ${esc(fmtCampaign(r.campaignDate))}${intelCl(r) ? ' · ' + intelClChip(r) : ''}${gm && intelHeld(r) ? ' <span class="chip warn">Ahead of the clock</span>' : ''}</p>
+        <h3>${open ? `<button class="linkish" data-act="intel-open" data-id="${esc(r.id)}">${esc(r.title)}</button>` : esc(r.title)}</h3><p>${esc(intelSummary(r, 240))}</p></article>`; }).join('')}</div>
+      ${all.length > items.length || more ? `<button class="btn ghost" data-act="gs-reps-all">${more ? 'Show the latest only' : `Show all ${all.length}`}</button>` : ''}` : '<p class="small muted">No reports yet.</p>'}</section>`;
+}
+ACTIONS['gs-reps-all'] = () => { S.ui.gsRepAll = !S.ui.gsRepAll; render(); };
 ROUTES.situation.view = function () {
-  let html = _situationIntel.apply(this, arguments);
-  if (!routeAllowed('intel')) return html;
-  const reps = list('sitreps');
-  html = html.replace(/<article class="sitrep ([^"]*)"><div class="rp-meta"><b>([\s\S]*?)<\/b><time>([\s\S]*?)<\/time><\/div>/g, (m0, k, t, tm) => {
-    const r = reps.find(x => esc(x.title) === t && esc(fmtCampaign(x.campaignDate)) === tm); if (!r) return m0;
-    return `<article class="sitrep ${k}"><div class="rp-meta"><b><button class="linkish" data-act="intel-open" data-id="${esc(r.id)}">${t}</button></b><time>${tm}</time></div>`; });
-  return html.replace('<h2>Situation reports</h2>', '<div class="record-head"><h2>Situation reports</h2><button class="btn ghost" data-act="nav" data-route="intel">All intelligence</button></div>');
+  const base = _situationBase.apply(this, arguments), gm = S.isGm && !S.readOnly && !S.ui.previewAs;
+  const i1 = base.indexOf('<div class="grid g4"'), i2 = base.indexOf('<section class="plate" style="margin-top:16px"><div class="record-head"><h2>Supply network</h2>');
+  if (i1 < 0 || i2 < 0) return base;
+  const head = base.slice(0, i1).replace('BETA fronts, the supply network and situation reports.', `Global threat index <b>${globalThreat()}</b>. The theatre picture, UN news and situation reports, and the supply network.`);
+  const fs = base.indexOf('<section class="plate"><h2>BETA fronts</h2>'), fe = fs < 0 ? -1 : base.indexOf('</section>', fs);
+  const frontEdit = gm && fe > 0 ? `<details class="plate gs-fronts" ${S.ui.gsFronts ? 'open' : ''}><summary data-act="gs-fronts">BETA fronts: threat and trend <span class="small muted">(Command Authority)</span></summary>${base.slice(fs + '<section class="plate"><h2>BETA fronts</h2>'.length, fe)}</details>` : '';
+  const news = intelNewsHtml(gm).replace('<h2>News</h2>', '<h2>UN news</h2>');
+  return head + intelOverviewHtml(list('sitreps').filter(r => intelCat(r) !== 'system')).replace('<h2>Theatre picture</h2>', '<h2>Global situation map</h2>')
+    + `<div class="gs-grid">${news}${intelSitrepsHtml(gm)}</div>` + frontEdit + base.slice(i2);
 };
+ACTIONS['gs-fronts'] = (d, el, e) => { if (e) e.preventDefault(); S.ui.gsFronts = !S.ui.gsFronts; render(); };
+if (typeof PAGE_HELP !== 'undefined' && PAGE_HELP.situation) Object.assign(PAGE_HELP.situation, {
+  intro: 'The war beyond your unit: the global situation map, UN news, situation reports and the supply network.',
+  steps: ['The <b>map</b> shows BETA territory, the fronts and the hives, with a numbered pin for each recent report. Choose a pin, or its line under the map, to read the report.', '<b>UN news</b> has the public stories; <b>Situation reports</b> has a summary of each report. Choose a headline to read it in full.', 'Some reports are classified above your clearance and won’t show.'],
+  sections: [['Global situation map', 'Global situation map', '<p>BETA territory, fronts and hives, in the same symbols as the intelligence reports. Fronts under heavy pressure (threat 70 or more) are red. Switch between the Far East, Europe and Africa, and the world.</p>'],
+    ['UN news', 'UN news', '<p>Public news from the UN World Service and others, newest first, with a short summary of each story.</p>'],
+    ['Situation reports', 'Situation reports', '<p>A summary of each report from Command Authority and the campaign. <b>All intelligence</b> opens the full timeline.</p>'],
+    ['Supply network', 'Supply network', '<p>The supply lines that keep the unit fed and armed. Advanced BETA activity can threaten them.</p>'],
+    ['Campaign date', 'Campaign date', '<p>Sets the campaign date. Advancing it runs supply, research, training and production for those days.</p>', true]] });
 /* Help for both pages. */
 if (typeof PAGE_HELP !== 'undefined') {
   PAGE_HELP.intel = { title: 'Intelligence', intro: 'Every situation report, assessment and bulletin, in the order things happened in the story.',
