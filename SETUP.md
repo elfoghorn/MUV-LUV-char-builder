@@ -177,6 +177,12 @@ Open a mission's **Briefing page** (or **Edit mission**) and choose **Build the 
 
 Players see the briefing on the mission's page once the mission is briefed or posted to Discord. **Post to Discord** (on the page) now posts a summary with the briefing's main map and a link straight to the full briefing, like an intelligence report, and **Update the Discord post** edits the same message.
 
+## TSF specification sheets
+
+Every frame has a specification sheet at `#tsf/<variant id>`, in the same paper style as the intelligence reports. **Specification sheet** in a frame's drawer (Equipment Catalogue, TSF Directory, TSF Database) or **Frame specification** on a machine's technical record opens it. The sheet shows the maker's masthead, key data, the frame art from the Artwork library, base statistics and rating, mounts and factory fit, and the model's variants with links to their own sheets. **Print or save as PDF** makes an A4 copy, and **Copy link** gives an address to post on Discord.
+
+The masthead takes its colour and mark from the prime manufacturer. The ten canon makers (Mitsuhishi, Fugaku, Kawazaki, McDaell Doglam, Boening, Lockweed, General Dynomics, Northrock, Sufoni, Mikoyam Guluvich) have preset marks. Other makers get a monogram until you set one: open the maker in **Manufacturer Registry** and use **Mark and colour** to pick a brand colour or upload a mark (a square PNG, drawn in white on a transparent background). Frame cards in the catalogues carry the maker's colour along the top edge.
+
 ## Optional: post mission plans and maps to Discord (about 10 minutes)
 
 Command Authority can post a styled **mission plan** (open a mission from the Command Centre, then **Mission plan · Discord**) or the **operations map** (**Map image** on the map's toolbar) straight to a Discord channel. Anyone can download either image as a PNG without this set-up; players can save the map from the Missions page.

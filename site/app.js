@@ -20556,6 +20556,202 @@ ACTIONS['mb-remove'] = () => { const E = mbE(), raw = clone(S.store.missions[E.i
     return m && S.isGm ? html.replace('<footer><div class="btn-row">', `<footer><div class="btn-row"><button class="btn ghost" data-act="mb-edit" data-id="${esc(m.id)}">${icon('pen', 14)} ${mbBrief(m) ? 'Edit briefing' : 'Build briefing'}</button>`) : html; }); }
 if (typeof PAGE_HELP !== 'undefined' && PAGE_HELP.briefing) PAGE_HELP.briefing.intro = (PAGE_HELP.briefing.intro || '') + ' A full briefing (maps, phase panels, command chart, timeline) is built with Build the briefing, and posts to Discord as a summary with the main map and a link back here.';
 
+/* ---------------------------------------------------------------- TSF specification sheets: #tsf/<variantId>
+   One sheet per frame in the J2 house style of the intelligence reports: paper, banners, a control strip and numbered
+   sections. The masthead carries the prime manufacturer's colour and mark (from its Manufacturer Registry record: an
+   uploaded mark and colour, else the preset for the canon makers, else a monogram). Built from the catalogue: the model,
+   its variants, base statistics, mounts and factory fit, and the variant's artwork from the Artwork library.
+   Everyone sees every published frame, as the catalogue does: restricted and Command Authority issue frames carry their
+   own banner and can't be requested. */
+const MFR_MARKS = {
+  'mfr-mitsubishi': ['#B3262E', '<rect x="4" y="4" width="72" height="72" rx="6" fill="none" stroke="currentColor" stroke-width="3"/><path d="M14 52 A26 26 0 0 1 66 52 Z" fill="currentColor"/><path d="M10 58 H70 M16 65 H64" stroke="currentColor" stroke-width="3"/><path d="M40 20 V12 M26 24 L21 17 M54 24 L59 17" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>'],
+  'mfr-fugaku': ['#2B3A67', '<circle cx="40" cy="40" r="36" fill="none" stroke="currentColor" stroke-width="3"/><path d="M12 56 L32 28 L40 38 L50 22 L68 56 Z" fill="currentColor"/>'],
+  'mfr-kawasaki': ['#1E6B4A', '<rect x="4" y="4" width="72" height="72" fill="none" stroke="currentColor" stroke-width="3"/><path d="M26 18 V62 M58 18 L32 40 L60 62" fill="none" stroke="currentColor" stroke-width="6"/>'],
+  'mfr-mcdaell': ['#1F3B5C', '<path d="M40 4 L71 22 V58 L40 76 L9 58 V22 Z" fill="none" stroke="currentColor" stroke-width="3"/><path d="M16 50 L40 20 L64 50 L53 50 L40 34 L27 50 Z" fill="#E2BE4A"/><path d="M24 59 H56" stroke="currentColor" stroke-width="3"/>'],
+  'mfr-boeing': ['#1F5FA8', '<circle cx="40" cy="40" r="36" fill="none" stroke="currentColor" stroke-width="3"/><path d="M14 50 L46 26 L62 26 L30 50 Z" fill="currentColor"/><path d="M30 58 L54 40 L66 40 L42 58 Z" fill="currentColor"/>'],
+  'mfr-lockheed': ['#2E3338', '<rect x="4" y="4" width="72" height="72" rx="36" fill="none" stroke="currentColor" stroke-width="3"/><path d="M19 24 V56 H32 M37 24 L44 56 L51 36 L58 56 L65 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/>'],
+  'mfr-gendyn': ['#1F6A70', '<path d="M40 6 L75 70 H5 Z" fill="none" stroke="currentColor" stroke-width="3"/><path d="M24 54 H56" stroke="currentColor" stroke-width="5"/><circle cx="40" cy="38" r="6" fill="currentColor"/>'],
+  'mfr-northrock': ['#48525C', '<rect x="4" y="4" width="72" height="72" rx="14" fill="none" stroke="currentColor" stroke-width="3"/><path d="M22 60 V20 L58 60 V20" fill="none" stroke="currentColor" stroke-width="6"/>'],
+  'mfr-sufoni': ['#7A1F1F', '<path d="M40 5 L75 40 L40 75 L5 40 Z" fill="none" stroke="currentColor" stroke-width="3"/><path d="M20 40 L52 22 L44 40 L52 58 Z" fill="currentColor"/><path d="M58 28 V52" stroke="currentColor" stroke-width="3"/>'],
+  'mfr-mikoyam': ['#9A3A24', '<circle cx="40" cy="40" r="36" fill="none" stroke="currentColor" stroke-width="3"/><path d="M12 40 H62 M50 28 L64 40 L50 52" fill="none" stroke="currentColor" stroke-width="5"/><circle cx="26" cy="40" r="7" fill="var(--mf, #9A3A24)" stroke="currentColor" stroke-width="3"/>']
+};
+const MFR_FALLBACK_COLS = ['#3E4D5C', '#4A5A3F', '#5C4A3E', '#3F4E63', '#5A3F55', '#3C5A58', '#55503A', '#4B4F5A'];
+const validHex = c => /^#[0-9a-f]{6}$/i.test(String(c || '').trim());
+/* Darker shade of a hex colour, for the designation panel. */
+function shadeHex(hex, f) {
+  const n = parseInt(String(hex).slice(1), 16), k = 1 - f;
+  return '#' + [n >> 16, (n >> 8) & 255, n & 255].map(x => Math.round(x * k).toString(16).padStart(2, '0')).join('');
+}
+function mfrBrand(id) {
+  const m = get('manufacturers', id) || { id, name: mfrName(id) }, preset = MFR_MARKS[id];
+  const colour = validHex(m.brandColour) ? m.brandColour : preset ? preset[0] : MFR_FALLBACK_COLS[parseInt(refHash(id || 'x'), 10) % MFR_FALLBACK_COLS.length];
+  const initials = String(m.name || '?').replace(/[^A-Za-z0-9 ]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
+  const svg = inner => `<svg class="ts-mark" viewBox="0 0 80 80" role="img" aria-label="${esc(m.name || 'Manufacturer')} mark">${inner}</svg>`;
+  const mark = m.logoAssetId ? `<img class="ts-mark" src="${ASSET_BASE}${esc(m.logoAssetId)}" alt="${esc(m.name || 'Manufacturer')} mark" data-fallback="1">`
+    : preset ? svg(preset[1])
+    : svg(`<path d="M40 5 L71 23 V57 L40 75 L9 57 V23 Z" fill="none" stroke="currentColor" stroke-width="3"/><text x="40" y="49" text-anchor="middle" font-family="IBM Plex Sans Condensed, Arial Narrow, sans-serif" font-weight="600" font-size="${initials.length > 1 ? 24 : 30}" fill="currentColor">${esc(initials)}</text>`);
+  return { m, colour, shade: shadeHex(colour, 0.28), mark, preset: !!preset };
+}
+const TS_ACCESS = {
+  public: { col: '#3d7a4e', banner: 'RELEASABLE TO ALL PERSONNEL // TECHNICAL RECORD', stamp: 'OPEN', text: 'Open to request' },
+  restricted: { col: '#c46a00', banner: 'RESTRICTED // ALLOCATED BY COMMAND AUTHORITY', stamp: 'RESTRICTED', text: 'Restricted: allocated by Command Authority, can’t be requested' },
+  gm_only: { col: '#9e1b1f', banner: 'COMMAND AUTHORITY ISSUE // NOT OPEN TO REQUEST', stamp: 'CA ISSUE', text: 'Command Authority issue: allocated directly, can’t be requested' }
+};
+const tsAccess = av => TS_ACCESS[av] || TS_ACCESS.public;
+const TS_ATTRIB = { wiki: 'Canon: Muv-Luv Wiki', fan: 'Canon: fan reference (confirm on the Muv-Luv Wiki)', inferred: 'Canon, inferred: not yet confirmed in a source', placeholder: 'Placeholder attribution', original: 'Original UNTSF-COMM design' };
+const tsLabel = v => `${v.designation || ''} ${v.modelName || ''}`.trim();
+const tsCap = t => t ? t.charAt(0).toUpperCase() + t.slice(1) : t;
+const tsShort = v => tsLabel(v) + (v.code && v.code !== 'STD' ? ' ' + v.code : '');
+const tsSheetRef = v => 'TS-' + String(v.designation || 'TSF').toUpperCase().replace(/^TYPE-/, '').replace(/[^A-Z0-9]/g, '') + '-' + String(v.code || 'STD').toUpperCase().replace(/[^A-Z0-9]/g, '');
+/* The same weighting as configuration ratings (the active rule set's stat weights), on the base statistics. */
+function tsBaseRating(stats) {
+  const r = activeRules(); if (!r || !r.limits) return null;
+  let w = 0, acc = 0;
+  statDefs('tsf').forEach(s => { const lim = r.limits[s.code] || {}, k = Math.round((lim.weight || 0) * 10000), n = Number((stats || {})[s.code]) || 0; w += k; acc += k * n; });
+  return w > 0 ? Math.round(acc * 10 / w) / 10 : null;
+}
+const tsVisibleVariants = () => list('variants').map(v => effVariant(v.id)).filter(variantVisible).sort(byGenThenName);
+
+function tsfSpecDocHtml(v) {
+  const m = v.model || {}, b = mfrBrand(v.primeManufacturerId), acc = tsAccess(v.availability), stats = v.stats || {}, rating = tsBaseRating(stats);
+  const partners = (m.partners || []).map(p => `${mfrName(p.manufacturerId)}${p.role ? ` (${p.role})` : ''}`);
+  const country = b.m.country || '', partnerLine = partners.length ? 'with ' + (m.partners || []).map(p => mfrName(p.manufacturerId)).join(', ') : '';
+  const siblings = list('variants').filter(x => x.modelId === v.modelId).map(x => effVariant(x.id)).filter(variantVisible).sort((a, c) => (c.isDefault ? 1 : 0) - (a.isDefault ? 1 : 0) || String(a.code).localeCompare(String(c.code)));
+  const onRegister = list('tsfs').filter(t => siblings.some(x => x.id === t.variantId)).length;
+  const ownName = v.name && v.name !== v.modelName ? v.name : '', variantLabel = v.code && v.code !== 'STD' ? `${ownName || v.code} (${v.code})` : (ownName ? `${ownName}${v.isDefault ? ' · standard' : ''}` : 'Standard');
+  const ctrl = [['Reference', REF.model(m)], ['Variant', variantLabel], ['Generation', genName(v.generationId)], ['Role', className(v.classificationId)], ['Origin', facName(m.originFactionId)],
+    ['Production', PROD_TEXT[v.productionStatus] || String(v.productionStatus || '–').replace(/_/g, ' ')], ['On the register', onRegister ? plural(onRegister, 'machine') : 'None issued']];
+  const artId = variantArtId(v);
+  const art = artId ? `<img src="${ASSET_BASE}${esc(artId)}" alt="${esc(tsLabel(v))} artwork" data-fallback="1">`
+    : `<span class="ts-noart">${insignia(64, true)}<span>No artwork on file</span></span>`;
+  const bars = statDefs('tsf').map(s => { const n = Math.max(0, Math.min(100, Number(stats[s.code]) || 0));
+    return `<div class="ts-stat"><span>${esc(s.name)}</span><i><em style="width:${n}%"></em></i><b>${n}</b></div>`; }).join('');
+  const mounts = (v.hardpoints || []).map(h => { const e = get('equipment', (v.defaultLoadout || {})[h.code]); return { h, e }; });
+  const mountRows = rows => rows.map(({ h, e }) => `<tr><td><b class="ts-mono">${esc(h.label || h.code)}</b></td><td>${esc((h.slots || []).map(slotName).join(', '))}${h.maxWeight ? ` <span class="ts-dim">· up to ${esc(h.maxWeight)}</span>` : ''}</td><td>${e ? esc(e.name) : '<span class="ts-dim">Empty</span>'}</td></tr>`).join('');
+  const weapons = mounts.filter(x => !x.h.fixed), internal = mounts.filter(x => x.h.fixed);
+  const mountTable = (rows, head) => rows.length ? `<h3 class="ib-h3">${head}</h3><div class="ib-tbl"><table><thead><tr><th style="width:26%">Mount</th><th style="width:40%">Accepts</th><th>Factory fit</th></tr></thead><tbody>${mountRows(rows)}</tbody></table></div>` : '';
+  const lore = [m.lore, v.lore && v.lore !== m.lore ? v.lore : null].filter(Boolean);
+  const varRows = siblings.map(x => { const a = tsAccess(x.availability), here = x.id === v.id;
+    return `<tr${here ? ' class="ts-here"' : ''}><td><b class="ts-mono">${here ? esc(x.name || x.code) : `<a href="#tsf/${encodeURIComponent(x.id)}" data-act="tsf-spec-open" data-id="${esc(x.id)}">${esc(x.name || x.code)}</a>`}</b>${x.code ? ` <span class="ts-dim">${esc(x.code)}</span>` : ''}</td>
+      <td>${here ? 'This sheet.' : esc(tsCap(String(x.lore && x.lore !== m.lore ? x.lore : (x.type || 'variant').replace(/_/g, ' ')).slice(0, 140)))}</td><td>${esc(PROD_TEXT[x.productionStatus] || '')}</td><td><span class="ts-acc" style="--a:${a.col}">${esc(a.stamp)}</span></td></tr>`; }).join('');
+  const native = m.nativeName ? `<span class="ts-native">${esc(m.nativeName)}</span>` : '';
+  return `<article class="intel-doc tsf-spec" style="--cl:${acc.col};--mf:${b.colour};--mf2:${b.shade}">
+    <div class="ib-banner">${acc.banner}</div>
+    <header class="ts-mast">
+      <div class="ts-maker"><div class="ts-maker-id">${b.mark}<div><div class="ts-maker-name">${esc(b.m.name || mfrName(v.primeManufacturerId))}</div>
+        <div class="ts-maker-sub">${esc(['Prime contractor', country, partnerLine].filter(Boolean).join(' · '))}</div></div></div>
+        <div class="ts-tags"><span class="on">${esc(genName(v.generationId)).toUpperCase()}</span><span>${esc(className(v.classificationId)).toUpperCase()}</span><span>${esc(facName(m.originFactionId)).toUpperCase()}</span></div></div>
+      <div class="ts-desig"><small>DESIGNATION</small><b>${esc(v.designation || '–')}</b><span>${esc(v.modelName || '')}${native}</span></div>
+    </header>
+    <header class="ib-head ts-head"><div><div class="ib-org">${esc(BRAND.name)}<small>Engineering Division · technical records</small></div>
+      <div class="ib-doctype">TECHNICAL SPECIFICATION · ${esc(tsSheetRef(v))}</div><h1>${esc(tsLabel(v))}${v.code && v.code !== 'STD' ? ` · ${esc(v.name)}` : ''}</h1>${ownName ? `<p class="ib-sub">${esc(ownName)} variant of the ${esc(tsLabel(v))}.</p>` : ''}</div>
+      <div class="ib-stamp">ACCESS<b>${acc.stamp}</b>${esc(fmtCampaign(campaignDate()).toUpperCase())}</div></header>
+    <dl class="ib-ctrl">${ctrl.map(([t, x]) => `<div><dt>${esc(t)}</dt><dd>${esc(x)}</dd></div>`).join('')}</dl>
+    <div class="ts-grid">
+      <figure class="ib-fig ts-fig"><div class="ib-figcap"><b>Figure 1 · Frame art</b><span>${esc(tsLabel(v))}${ownName ? ', ' + esc(ownName) : ''}</span></div><div class="ts-art">${art}</div></figure>
+      <div class="ts-perf"><div class="ib-bluf ts-bluf"><div class="ib-tag">PERFORMANCE${rating != null ? `<b>${rating}</b><small>base rating</small>` : ''}</div>
+        <div class="ts-bars">${bars}<p class="ts-note">Base statistics, 0 to 100, before equipment and pilot. Fitted machines are rated on their configuration.</p></div></div>
+        <dl class="ts-facts"><div><dt>Prime manufacturer</dt><dd>${esc(b.m.name || mfrName(v.primeManufacturerId))}</dd></div><div><dt>Partners</dt><dd>${partners.length ? partners.map(esc).join('<br>') : 'None on record'}</dd></div>
+          <div><dt>Access</dt><dd>${esc(acc.text)}</dd></div><div><dt>Source</dt><dd>${esc(TS_ATTRIB[m.attribution] || (m.origin === 'original' ? TS_ATTRIB.original : 'Canon model'))}</dd></div></dl></div>
+    </div>
+    <div class="ib-body">
+      <h2 class="ib-h">1. Development record</h2>${lore.length ? lore.map(t => `<p>${esc(t)}</p>`).join('') : '<p class="ts-dim">No development record has been filed for this frame.</p>'}
+      <h2 class="ib-h">2. Mounts and factory fit</h2>${weapons.length || internal.length ? mountTable(weapons, 'Weapon mounts') + mountTable(internal, 'Airframe systems') : '<p class="ts-dim">No mounts are recorded for this variant.</p>'}
+      <h2 class="ib-h">3. Variants on record</h2>${siblings.length ? `<div class="ib-tbl"><table><thead><tr><th style="width:26%">Variant</th><th>Notes</th><th style="width:18%">Production</th><th style="width:16%">Access</th></tr></thead><tbody>${varRows}</tbody></table></div>` : ''}
+    </div>
+    <footer class="ib-foot"><span>${esc(tsSheetRef(v))} · ${esc(REF.model(m))}</span><span>Issued ${esc(fmtCampaign(campaignDate()))} by ${esc(BRAND.code)} Engineering Division. ${esc(TS_ATTRIB[m.attribution] || '')}</span></footer>
+    <div class="ib-banner bottom">${acc.banner}</div></article>`;
+}
+
+/* ---------- the page */
+const tsfSpecUrl = id => location.origin + location.pathname + '#tsf/' + encodeURIComponent(id);
+const tsfSpecHashId = () => { const x = (location.hash || '').slice(1).match(/^tsf\/(.+)$/); return x ? decodeURIComponent(x[1]) : null; };
+/* Anyone who can see a catalogue can read a sheet: applicants through the TSF Directory, players through the catalogues. */
+const tsfSpecAllowed = () => { const vw = viewer(); return !vw || vw.applicant || routeAllowed('catalogue') || routeAllowed('equipment') || routeAllowed('hangar'); };
+function tsfSpecView() {
+  const id = S.ui.specId, raw = id ? get('variants', id) : null, v = raw ? effVariant(id) : null, gm = S.isGm && !S.ui.previewAs;
+  if (id && (location.hash || '') !== '#tsf/' + encodeURIComponent(id)) { try { history.replaceState(null, '', '#tsf/' + encodeURIComponent(id)); } catch (e) { /* ignore */ } }
+  const from = S.ui.specFrom && ROUTES[S.ui.specFrom] && S.ui.specFrom !== 'tsf-spec' ? S.ui.specFrom : (S.isGm ? 'tsf-db' : S.pilotId ? 'catalogue' : 'tsf-directory');
+  const back = `<button class="btn ghost" data-act="nav" data-route="${esc(from)}">${icon('chevron', 14)} ${esc((ROUTES[from] || {}).title || 'Back')}</button>`;
+  if (!v || !variantVisible(v) || !tsfSpecAllowed()) return `<div class="page-head"><div><p class="kicker">ENGINEERING DIVISION · TECHNICAL RECORDS</p><h1>Specification not available</h1></div></div>
+    <div class="notice">This frame isn’t in the catalogue cleared for you. It may be held by Command Authority, or not yet published.</div><div class="btn-row" style="margin-top:12px">${back}</div>`;
+  const seq = tsVisibleVariants(), at = seq.findIndex(x => x.id === v.id), prev = seq[at - 1], next = seq[at + 1];
+  const nav = `<div class="ir-nav ts-nav">${back}<span class="spacer"></span>
+    ${prev ? `<button class="btn ghost" data-act="tsf-spec-open" data-id="${esc(prev.id)}" title="${esc(tsLabel(prev) + ' ' + (prev.name || ''))}">← ${esc(tsShort(prev))}</button>` : ''}
+    ${next ? `<button class="btn ghost" data-act="tsf-spec-open" data-id="${esc(next.id)}" title="${esc(tsLabel(next) + ' ' + (next.name || ''))}">${esc(tsShort(next))} →</button>` : ''}
+    <button class="btn ghost" data-act="tsf-spec-link" data-id="${esc(v.id)}">Copy link</button>
+    <button class="btn" data-act="tsf-spec-print" data-id="${esc(v.id)}">${icon('download', 16)} Print or save as PDF</button>
+    ${gm ? `<button class="btn" data-act="open-drawer" data-type="model-edit" data-id="${esc(v.modelId)}">Edit model</button>` : ''}
+    ${!S.isGm && S.pilotId && !S.readOnly && variantRequestable(v) ? `<button class="btn primary" data-act="open-drawer" data-type="acquire" data-variant="${esc(v.id)}">Request allocation</button>` : ''}</div>`;
+  return `${nav}<div class="intel-sheet ts-sheet">${tsfSpecDocHtml(v)}</div>`;
+}
+route('tsf-spec', 'TSF specification', tsfSpecView, { shared: true });
+ROUTE_DEPT['tsf-spec'] = 'ENG'; ROUTES['tsf-spec'].dept = 'ENG';
+/* Like the directory, the sheet shows outside the pilot screens (applicants, Command Authority without a pilot). */
+const _mainHtmlSpec = mainHtml;
+mainHtml = function () { return S.route === 'tsf-spec' ? tsfSpecView() : _mainHtmlSpec(); };
+const _afterReadySpec = afterReady;
+afterReady = function () { _afterReadySpec(); const id = tsfSpecHashId(); if (id) { S.ui.specId = id; S.route = 'tsf-spec'; } };
+window.addEventListener('hashchange', () => { const id = tsfSpecHashId(); if (id && (S.route !== 'tsf-spec' || S.ui.specId !== id)) { S.ui.specId = id; S.route = 'tsf-spec'; S.ui.drawer = null; render(); } });
+if (ACTIONS['signin-go']) { const _signinSpec = ACTIONS['signin-go'];
+  ACTIONS['signin-go'] = async (...args) => { const id = tsfSpecHashId(); await _signinSpec(...args); if (id && S.pilotId) { S.ui.specId = id; S.route = 'tsf-spec'; render(); } }; }
+ACTIONS['tsf-spec-open'] = (d, el) => {
+  if (S.route !== 'tsf-spec') S.ui.specFrom = S.route;
+  S.ui.specId = d.id; go('tsf-spec'); window.scrollTo(0, 0);
+};
+ACTIONS['tsf-spec-link'] = d => { const url = tsfSpecUrl(d.id);
+  (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('Link copied.'), () => toast('Copy this link: ' + url)); };
+const TS_PRINT_CSS = `@page { size: A4; margin: 10mm; } @media print { html, body { height: auto !important; min-height: 0 !important; overflow: visible !important; margin: 0 !important; background: #fff !important; }
+  body > *:not(.ts-print-root) { display: none !important; } .ts-print-root { position: static !important; width: auto !important; }
+  .ts-print-root article.intel-doc { box-shadow: none !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .ts-print-root .ib-body h2, .ts-print-root .ib-h3 { break-after: avoid; } .ts-print-root tr, .ts-print-root .ts-grid { break-inside: avoid; } }`;
+ACTIONS['tsf-spec-print'] = async d => {
+  const v = effVariant(d.id); if (!v || !variantVisible(v)) return;
+  document.querySelectorAll('.ts-print-root, .ts-print-css').forEach(x => x.remove());
+  const root = document.createElement('div'), css = document.createElement('style'), title = document.title;
+  root.className = 'ts-print-root'; css.className = 'ts-print-css'; css.textContent = TS_PRINT_CSS; root.innerHTML = tsfSpecDocHtml(v);
+  root.style.cssText = 'position:fixed;left:-10000px;top:0;width:190mm';
+  document.head.appendChild(css); document.body.appendChild(root);
+  await Promise.all(Array.from(root.querySelectorAll('img')).map(i => i.decode ? i.decode().catch(() => {}) : null));
+  const done = () => { window.removeEventListener('afterprint', done); root.remove(); css.remove(); document.title = title; };
+  document.title = 'spec-' + String(tsLabel(v) + '-' + (v.code || 'std')).toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  window.addEventListener('afterprint', done); window.print();
+};
+if (typeof PAGE_HELP !== 'undefined') PAGE_HELP['tsf-spec'] = { title: 'TSF specification', intro: 'The technical record for one frame, in the same form as the intelligence reports: maker, data, performance, mounts and variants.',
+  steps: ['Use the arrows to step through the catalogue, or a variant’s name to open its own sheet.', 'Copy link gives an address you can post on Discord.', 'Print or save as PDF makes an A4 copy.'], sections: [] };
+
+/* ---------- ways in: every frame card's specification drawer, a machine's technical record, and the TSF Database */
+const tsSpecBtn = (vid, label) => `<button class="btn" data-act="tsf-spec-open" data-id="${esc(vid)}">${icon('file', 16)} ${esc(label || 'Specification sheet')}</button> `;
+const tsAddToHeader = (html, btn) => html.replace(/(<button[^>]*data-act="close-drawer")/, btn + '$1');
+{ const _vd = DRAWERS.variant;
+  DRAWERS_REG('variant', d => { const html = _vd(d), v = effVariant(d.id); return v && variantVisible(v) ? tsAddToHeader(html, tsSpecBtn(v.id)) : html; }); }
+{ const _tr = DRAWERS['tsf-record'];
+  DRAWERS_REG('tsf-record', d => { const html = _tr(d), t = get('tsfs', d.id), v = t && effVariant(t.variantId); return v && variantVisible(v) ? tsAddToHeader(html, tsSpecBtn(v.id, 'Frame specification')) : html; }); }
+{ const _me = DRAWERS['model-edit'];
+  DRAWERS_REG('model-edit', d => { const html = _me(d), vs = list('variants').filter(x => x.modelId === d.id), dv = vs.find(x => x.isDefault) || vs[0];
+    return dv ? tsAddToHeader(html, tsSpecBtn(dv.id)) : html; }); }
+
+/* ---------- frame cards carry their maker's colour along the top edge */
+{ const _card = tsfCardHtml;
+  tsfCardHtml = function (v, o) { const html = _card(v, o); return v && v.primeManufacturerId ? html.replace('class="tsf-card', `style="--mf:${mfrBrand(v.primeManufacturerId).colour}" class="tsf-card ts-mf`) : html; }; }
+
+/* ---------- Manufacturer Registry: each maker's mark and colour, editable */
+{ const _orgs = ROUTES.orgs.view;
+  ROUTES.orgs.view = function () { return _orgs.call(this).replace(/data-col="manufacturers" data-id="([^"]+)"><td><b>/g, (s, id) => { const b = mfrBrand(id);
+    return `${s.slice(0, -7)}<td><div class="ts-orgrow"><span class="ts-tile" style="--mf:${b.colour}">${b.mark}</span><b>`; }).replace(/(<div class="ts-orgrow">[\s\S]*?<\/div>)(<\/td>)/g, '$1</div>$2'); }; }
+{ const _oe = DRAWERS['org-edit'];
+  DRAWERS_REG('org-edit', d => { const html = _oe(d), e = S.ui.edit; if (!e || e.col !== 'manufacturers') return html;
+    const o = e.doc, b = mfrBrand(o.id), p = 'ui/edit/doc', col = validHex(o.brandColour) ? o.brandColour : b.colour;
+    const block = `<section class="ts-brand-edit"><h3>Mark and colour</h3><p class="small muted">Used on this maker’s specification sheets and frame cards. ${b.preset ? 'A preset mark is drawn until you upload one.' : 'A monogram is drawn until you upload a mark.'} Upload a square PNG with a transparent background, drawn in white.</p>
+      <div class="ts-brand-row"><span class="ts-tile big" style="--mf:${col}">${b.mark}</span>
+        <div class="form-grid" style="flex:1 1 260px"><label class="field">Brand colour<input type="color" id="o-brand" data-bind="${p}/brandColour" value="${esc(col)}"></label>
+        <div class="field"><span>Mark</span><div class="btn-row">${uploadButton('mfr-mark', o.logoAssetId ? 'Replace mark' : 'Upload mark', { max: 512 })}${o.logoAssetId ? `<button class="btn ghost" data-act="set-path" data-path="${p}/logoAssetId" data-value="">Use the ${b.preset ? 'preset mark' : 'monogram'}</button>` : ''}
+          ${validHex(o.brandColour) ? `<button class="btn ghost" data-act="set-path" data-path="${p}/brandColour" data-value="">Default colour</button>` : ''}</div></div></div></div></section>`;
+    return html.replace('</div></div>\n    <footer><button class="btn primary" data-act="org-save">', `</div>${block}</div>\n    <footer><button class="btn primary" data-act="org-save">`); }); }
+UPLOAD_TARGETS['mfr-mark'] = id => { S.ui.edit.doc.logoAssetId = id; };
+{ const _os = ACTIONS['org-save'];
+  ACTIONS['org-save'] = (d, el) => { const e = S.ui.edit; if (e && e.col === 'manufacturers' && e.doc) { if (!validHex(e.doc.brandColour)) delete e.doc.brandColour; if (!e.doc.logoAssetId) delete e.doc.logoAssetId; } return _os(d, el); }; }
+
 
 /* start-up: every module has registered its routes, drawers and actions */
 'use strict';

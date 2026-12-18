@@ -2085,15 +2085,76 @@ article.intel-doc { background: var(--ib-paper); color: var(--ib-ink); font: 15.
 
 /* Ground that has changed hands */
 .intel-doc .im-freed { fill: #ece7d9; fill-opacity: .9; stroke: #24508c; }
+
+/* TSF specification sheets (#tsf/<id>): the intelligence-report paper with the prime manufacturer's masthead */
+.intel-doc.tsf-spec { --mf: #3E4D5C; --mf2: #2c3844; }
+.tsf-spec .ts-mast { display: grid; grid-template-columns: minmax(0, 1fr) auto; background: var(--mf); color: #fff; }
+.tsf-spec .ts-maker { display: flex; flex-direction: column; justify-content: space-between; gap: 22px; padding: 26px 44px; min-width: 0; }
+.tsf-spec .ts-maker-id { display: flex; align-items: center; gap: 16px; }
+.tsf-spec .ts-mark { width: 64px; height: 64px; flex: none; color: #fff; object-fit: contain; display: block; }
+.tsf-spec .ts-maker-name { font: 600 21px/1.15 var(--ib-cond); letter-spacing: .08em; text-transform: uppercase; }
+.tsf-spec .ts-maker-sub { font: 400 13px/1.4 var(--ib-cond); opacity: .88; margin-top: 4px; }
+.tsf-spec .ts-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.tsf-spec .ts-tags span { font: 600 11px/1 var(--ib-mono); letter-spacing: .1em; padding: 6px 9px; border: 1px solid rgba(255,255,255,.85); }
+.tsf-spec .ts-tags span.on { background: #fff; color: var(--mf2); border-color: #fff; }
+.tsf-spec .ts-desig { background: var(--mf2); display: flex; flex-direction: column; align-items: flex-end; justify-content: center; padding: 22px 44px; min-width: 300px; text-align: right; }
+.tsf-spec .ts-desig small { font: 600 11px/1 var(--ib-mono); letter-spacing: .16em; opacity: .8; }
+.tsf-spec .ts-desig b { font: 700 60px/1 var(--ib-cond); letter-spacing: .02em; margin-top: 6px; text-transform: uppercase; }
+.tsf-spec .ts-desig > span { font: 600 26px/1.15 var(--ib-cond); letter-spacing: .1em; text-transform: uppercase; margin-top: 4px; }
+.tsf-spec .ts-native { margin-left: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.tsf-spec .ts-head { padding-top: 22px; }
+.tsf-spec .ts-head h1 { font-size: 28px; }
+.tsf-spec .ts-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); gap: 26px; padding: 22px 44px 6px; align-items: start; }
+.tsf-spec .ts-fig { padding: 0; }
+.tsf-spec .ts-art { border: 1.5px solid var(--ib-ink); background: #1a2127; aspect-ratio: 4 / 5; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.tsf-spec .ts-art img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.tsf-spec .ts-art img.broken { display: none; }
+.tsf-spec .ts-noart { display: flex; flex-direction: column; align-items: center; gap: 10px; color: #8a9aa8; font: 600 11px/1 var(--ib-mono); letter-spacing: .12em; text-transform: uppercase; }
+.tsf-spec .ts-perf { display: flex; flex-direction: column; gap: 18px; }
+.tsf-spec .ts-bluf { margin: 0; grid-template-columns: 128px 1fr; }
+.tsf-spec .ts-bluf .ib-tag b { color: #fff; font-size: 34px; }
+.tsf-spec .ts-bars { padding: 14px 18px 12px; display: flex; flex-direction: column; gap: 8px; }
+.tsf-spec .ts-stat { display: grid; grid-template-columns: 92px minmax(0, 1fr) 30px; align-items: center; gap: 10px; font: 400 13.5px/1.2 var(--ib-cond); }
+.tsf-spec .ts-stat i { height: 9px; background: #d9d2c1; display: block; }
+.tsf-spec .ts-stat em { display: block; height: 9px; background: var(--mf); }
+.tsf-spec .ts-stat b { font: 600 13px var(--ib-mono); text-align: right; }
+.tsf-spec .ib-bluf p.ts-note { margin: 4px 0 0; padding: 0; font: 400 11.5px/1.45 var(--ib-mono); color: var(--ib-muted); }
+.tsf-spec .ib-ctrl { grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); }
+.tsf-spec .ts-facts { margin: 0; border-top: 1.5px solid var(--ib-ink); }
+.tsf-spec .ts-facts div { display: grid; grid-template-columns: 150px 1fr; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--ib-rule); }
+.tsf-spec .ts-facts dt { font: 600 10px/1.5 var(--ib-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ib-muted); }
+.tsf-spec .ts-facts dd { margin: 0; font: 400 13px/1.45 var(--ib-mono); }
+.tsf-spec .ts-mono { font-family: var(--ib-mono); font-weight: 600; font-size: 12.5px; }
+.tsf-spec .ts-dim { color: var(--ib-muted); }
+.tsf-spec tr.ts-here td { background: var(--ib-paper2); }
+.tsf-spec .ts-acc { font: 600 10.5px/1 var(--ib-mono); letter-spacing: .08em; padding: 3px 7px; border: 1.3px solid var(--a); color: var(--a); white-space: nowrap; }
+.tsf-spec .ib-banner { background: var(--cl); }
+.ts-nav { max-width: 1120px; }
+.tsf-card.ts-mf { border-top: 3px solid var(--mf); }
+.ts-orgrow { display: grid; grid-template-columns: 34px minmax(0, 1fr); column-gap: 10px; align-items: center; }
+.ts-orgrow .ts-tile { grid-row: span 2; }
+.ts-tile { width: 34px; height: 34px; border-radius: 4px; background: var(--mf); display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.ts-tile .ts-mark { width: 24px; height: 24px; color: #fff; object-fit: contain; }
+.ts-tile.big { width: 88px; height: 88px; } .ts-tile.big .ts-mark { width: 60px; height: 60px; }
+.ts-brand-edit { margin-top: 18px; } .ts-brand-row { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.ts-brand-edit input[type=color] { width: 72px; height: 40px; padding: 2px; }
+@media (max-width: 760px) {
+  .tsf-spec .ts-mast, .tsf-spec .ts-grid { grid-template-columns: 1fr; }
+  .tsf-spec .ts-maker, .tsf-spec .ts-desig, .tsf-spec .ts-grid { padding-left: 16px; padding-right: 16px; }
+  .tsf-spec .ts-desig { align-items: flex-start; text-align: left; min-width: 0; }
+  .tsf-spec .ts-desig b { font-size: 44px; }
+  .tsf-spec .ts-bluf { grid-template-columns: 1fr; }
+  .tsf-spec .ts-facts div { grid-template-columns: 1fr; gap: 2px; }
+}
 </style>
 </head>
 <body>
 <div id="auth-root"><div class="boot"><div class="plate boot-card"><h1>UNTSF-COMM</h1><p>Loading…</p></div></div></div>
 <div id="app"></div>
-<script>window.UNTSF_BUILD = 'd18e7b2c41';</script>
+<script>window.UNTSF_BUILD = 'e2a6c9f417';</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js"></script>
-<script src="config.js?v=d18e7b2c41"></script>
-<script src="bridge.js?v=d18e7b2c41"></script>
+<script src="config.js?v=e2a6c9f417"></script>
+<script src="bridge.js?v=e2a6c9f417"></script>
 <noscript>UNTSF-COMM needs JavaScript switched on.</noscript>
 </body>
 </html>
