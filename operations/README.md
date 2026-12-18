@@ -6,6 +6,7 @@ Every operation run through the Combat Console lives in its own folder here, wit
 | --- | --- | --- | --- |
 | `first-light/` | Exercise FIRST LIGHT: Kagaribi's five-stage manoeuvre baseline | 5 March 2012 | Training |
 | `ember-blade/` | Exercise EMBER BLADE: Kagaribi's four-stage close-combat baseline | 19 March 2012 | Training |
+| `zaslon/` | Operation ZASLON: the combined UN–Soviet defence of Yakutsk, Kagaribi's first live mission, with the first full mission briefing | 24–27 March 2012 | Defence |
 
 ## What each operation folder holds
 
@@ -37,6 +38,25 @@ In `collections.missions.<id>`:
 | `createdAt` | Any ISO time |
 
 Leave `assignments` out. The import then keeps any pilots already assigned; assign the unit in the app with **Assign a whole unit**.
+
+### Mission briefings (`brief`)
+
+From 18 December 2026 a mission can carry a full briefing in the house style first used for Operation ZASLON: numbered sections, a mission box, and figures the app draws. It sits on the mission as `brief`, next to the plain `briefing` text, and is built in the app with **Build the briefing** on the mission's Briefing page. `zaslon/zaslon-import.json` holds a complete one to copy.
+
+| Field | What it holds |
+| --- | --- |
+| `title`, `sub`, `docType`, `ref`, `dtg`, `clearance` | The document header. `clearance` is 0–4 and is the marking only |
+| `issuer`, `unit`, `issuedBy`, `issuedRole` | The top lines of the header, and the sign-off |
+| `mission` | The mission box under the header, also the first thing in the Discord post |
+| `summary` | The Discord post's summary |
+| `mainMap` | `sector` or `theatre`: the map that goes with the Discord post |
+| `blocks` | The document in order: `{ "k": "md", "text": … }` (intelligence-report Markdown), `{ "k": "fig", "f": "theatre"/"sector"/"phases"/"org"/"timeline"/"cross"/"laser"/"cavein", "caption": … }`, `{ "k": "note", "title", "text" }`, `{ "k": "sign" }` |
+| `theatre` | A map in the intelligence report format: `bounds`, `show`, `features` |
+| `sector` | The schematic: `bands` (west to east: `name`, `kind`, `w`), `lines` (phase lines: `name`, `note`, `y`, `trench`), `breakY`, `breakLabel`, `items` (units, arrows, zones and places on an 860 × 600 grid) |
+| `phases` | `name`, `when`, `text`, and that phase's own `items` |
+| `org` | The command chart as an indented list: `NAME | second line | colour`, two spaces a level, `Support:` for the bottom row |
+| `timeline` | `24 MAR | Alert` for a day, `24 MAR 04:30 | LABEL | second line | colour` for an event, `Note: …` |
+| `cross`, `laser`, `cavein` | The cross-section (`NAME | note | height | cover | width`), the AL window steps (`CODEWORD | text | colour`), and the cavern strike's labels |
 
 To move the campaign clock, add `collections.settings.campaign = { "date": "YYYY-MM-DD" }`. Only the date changes. Leave this out when the operation runs later than another one you're loading at the same time, and set the date on *Global Situation* when you start it instead.
 

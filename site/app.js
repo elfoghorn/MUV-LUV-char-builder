@@ -19812,6 +19812,751 @@ if (typeof PAGE_HELP !== 'undefined') {
   if (PAGE_HELP.situation && PAGE_HELP.situation.sections) PAGE_HELP.situation.sections.forEach(s => { if (s[0] === 'Campaign date') s[2] = '<p>Advances the campaign date. Advancing runs supply, research, training and production for those days, and the Date and Weather card moves to the new day.</p>'; });
 }
 
+;
+/* =====================================================================
+   UNTSF-COMM — Mission briefings.
+   A mission can carry a full briefing in the house style first used for
+   Operation ZASLON: a document with numbered sections, a mission box,
+   and figures drawn by the app:
+     theatre    the live world map with the briefing's own symbols (the
+                intelligence map engine)
+     sector     a schematic of the fight: terrain bands, phase lines, unit
+                symbols, BETA axes, laser zones and routes
+     phases     one small sector panel per phase, with that phase's moves
+     org        a command chart, written as an indented list
+     timeline   days and events, written one per line
+     cross      a cross-section of the ground
+     laser      laser line of sight and the AL window
+     cavein     a strike that collapses the BETA tunnels early
+
+   It's held on the mission record as `brief`, next to the older plain
+   `briefing` text, and shown on the mission's briefing page
+   (#briefing/<id>). Posting to Discord works like an intelligence
+   report: a summary with the main engagement map, and a link that opens
+   the full briefing in the app.
+   ===================================================================== */
+'use strict';
+
+const MB_W = 860, MB_H = 600;
+const MB_TONE = { un: '#1f4e8c', own: '#2f6fb8', allied: '#2e7d4f', beta: '#9e1b1f', neutral: '#5d636b', hq: '#1c1f24', ink: '#1c1f24', road: '#8a6d3b', river: '#7aa0bf', warn: '#b86e00' };
+const MB_SIDES = [['un', 'UN'], ['own', 'Our unit'], ['allied', 'Allied'], ['beta', 'BETA'], ['neutral', 'Neutral']];
+const MB_BAND_KINDS = [['plateau', 'Plateau, forested'], ['forest', 'Forest'], ['hills', 'Hills'], ['mountain', 'Mountains'], ['terrace', 'Terraces, open rising ground'], ['open', 'Open ground'], ['flood', 'Floodplain'], ['marsh', 'Marsh'],
+  ['river', 'River'], ['ice', 'River ice'], ['bank', 'Far bank'], ['urban', 'Urban'], ['beach', 'Beach'], ['sea', 'Sea']];
+const MB_BAND_FILL = { plateau: '#dfe3d6', forest: '#dde3d2', hills: '#e4e2d4', mountain: '#d9d4c5', terrace: '#ece9dd', open: '#f5f3ec', flood: '#f5f3ec', marsh: '#e5ebdf', river: '#d4e3ee', ice: '#dfeaf3', bank: '#e9ebe3', urban: '#dcd7cb', beach: '#efe5c8', sea: '#cddceb' };
+const MB_BAND_INK = { plateau: '#5f6a52', forest: '#5f6a52', hills: '#6f6a55', mountain: '#6b6450', terrace: '#7a7461', open: '#7a7461', flood: '#7a7461', marsh: '#5f6a52', river: '#46708f', ice: '#46708f', bank: '#5f6a52', urban: '#6b655a', beach: '#7a6a3e', sea: '#46708f' };
+/* Things that can go on a sector map or a phase panel. kind: pt (one position), line (several points), area (a polygon). */
+const MB_ITEMS = [
+  ['tsf', 'TSF unit', 'pt'], ['inf', 'Infantry', 'pt'], ['armour', 'Armour', 'pt'], ['arty', 'Artillery', 'pt'], ['naval', 'Naval / flotilla', 'pt'], ['hq', 'Headquarters', 'pt'],
+  ['city', 'City', 'pt'], ['town', 'Town or village', 'pt'], ['airfield', 'Airfield', 'pt'], ['depot', 'Depot', 'pt'], ['hive', 'Hive', 'pt'],
+  ['strike', 'Strike or explosion', 'pt'], ['unknown', 'Unknown contact (?)', 'pt'], ['label', 'Label', 'pt'],
+  ['arrow', 'Arrow (axis, route, attack)', 'line'], ['road', 'Road', 'line'], ['stream', 'River line', 'line'], ['zone', 'Zone (laser, danger, objective)', 'area']];
+const mbItem = t => MB_ITEMS.find(x => x[0] === t) || MB_ITEMS[0];
+const MB_PRESET_ITEMS = [
+  ['UN TSF', { t: 'tsf', side: 'un', label: 'UNIT' }], ['Our TSF', { t: 'tsf', side: 'own', label: 'FLIGHT' }], ['Allied TSF', { t: 'tsf', side: 'allied', label: 'ALLIED' }], ['Infantry', { t: 'inf', side: 'un', label: 'INFANTRY' }],
+  ['Armour', { t: 'armour', side: 'un', label: 'ARMOUR' }], ['Artillery', { t: 'arty', side: 'un', label: 'GUNS' }], ['Naval', { t: 'naval', side: 'un', label: 'NAVAL' }], ['HQ', { t: 'hq', side: 'un', label: 'HQ' }],
+  ['City', { t: 'city', label: 'CITY' }], ['Town', { t: 'town', label: 'Town' }], ['Airfield', { t: 'airfield', label: 'airfield' }], ['Depot', { t: 'depot', label: 'depot' }],
+  ['BETA axis', { t: 'arrow', side: 'beta', weight: 'heavy', label: 'MAIN AXIS' }], ['Our route', { t: 'arrow', side: 'own', dash: true, weight: 'light', label: 'ROUTE' }], ['Allied attack', { t: 'arrow', side: 'allied', dash: true, label: 'ATTACK' }],
+  ['Laser zone', { t: 'zone', side: 'beta', label: 'EXPECTED LASER POSITIONS' }], ['Unknown contact', { t: 'unknown', side: 'beta', label: 'UNKNOWN?' }], ['Strike', { t: 'strike' }], ['Road', { t: 'road' }], ['Label', { t: 'label', label: 'Label' }]];
+const MB_PRESETS = {
+  valley: { name: 'River valley', bands: [['PLATEAU · TAIGA', 'plateau', 2], ['TERRACES', 'terrace', 2], ['FLOODPLAIN', 'flood', 3], ['RIVER (ICE)', 'ice', 1], ['FAR BANK', 'bank', 2.6]] },
+  coast: { name: 'Coast', bands: [['SEA', 'sea', 2.4], ['BEACH', 'beach', 0.8], ['COASTAL PLAIN', 'open', 3], ['HILLS', 'hills', 2], ['MOUNTAINS', 'mountain', 2]] },
+  urban: { name: 'City', bands: [['SUBURBS', 'open', 2], ['CITY', 'urban', 4], ['RIVER', 'river', 1], ['CITY', 'urban', 2], ['SUBURBS', 'open', 1.6]] },
+  plain: { name: 'Open plain', bands: [['FOREST', 'forest', 2], ['OPEN GROUND', 'open', 4], ['MARSH', 'marsh', 1.5], ['HILLS', 'hills', 2.5]] },
+  mountain: { name: 'Mountain pass', bands: [['MOUNTAINS', 'mountain', 2.5], ['FOOTHILLS', 'hills', 2], ['PASS', 'open', 2], ['FOOTHILLS', 'hills', 1.5], ['MOUNTAINS', 'mountain', 2]] }
+};
+const MB_FIGS = [['theatre', 'Theatre map'], ['sector', 'Sector map'], ['phases', 'Phase panels'], ['org', 'Command chart'], ['timeline', 'Timeline'], ['cross', 'Cross-section'], ['laser', 'Laser threat and AL window'], ['cavein', 'Cavern strike']];
+let mbSeq = 0;
+
+/* ---------------------------------------------------------------- small drawing helpers */
+const mbT = (x, y, t, o) => { o = o || {}; const size = o.size || 11, lines = String(t == null ? '' : t).split('\n');
+  return lines.map((l, i) => `<text class="mb-lab${o.b ? ' b' : ''}${o.it ? ' it' : ''}" x="${(+x).toFixed(1)}" y="${(+y + i * (size + 3)).toFixed(1)}" font-size="${size}" text-anchor="${o.anchor || 'start'}"${o.fill ? ` style="fill:${o.fill}"` : ''}>${esc(l)}</text>`).join(''); };
+const mbTone = s => MB_TONE[s] || (/^#[0-9a-f]{3,8}$/i.test(String(s || '')) ? s : MB_TONE.un);
+const mbRand = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+function mbCurve(pts, cont) {
+  if (!pts.length) return '';
+  const f = v => v.toFixed(1);
+  let d = (cont ? 'L' : 'M') + f(pts[0][0]) + ',' + f(pts[0][1]);
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+    d += `C${f(p1[0] + (p2[0] - p0[0]) / 6)},${f(p1[1] + (p2[1] - p0[1]) / 6)} ${f(p2[0] - (p3[0] - p1[0]) / 6)},${f(p2[1] - (p3[1] - p1[1]) / 6)} ${f(p2[0])},${f(p2[1])}`;
+  }
+  return d;
+}
+function mbArrow(pts, color, width, dash, head, opacity) {
+  if (!pts || pts.length < 2) return '';
+  const d = 'M' + pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' L');
+  const [x1, y1] = pts[pts.length - 2], [x2, y2] = pts[pts.length - 1], a = Math.atan2(y2 - y1, x2 - x1), h = head || width * 2.6;
+  const op = opacity != null ? ` opacity="${opacity}"` : '';
+  return `<path d="${d}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linejoin="round" stroke-linecap="round"${dash ? ` stroke-dasharray="${dash}"` : ''}${op}/>`
+    + `<path d="M${x2.toFixed(1)},${y2.toFixed(1)} L${(x2 - h * Math.cos(a - 0.45)).toFixed(1)},${(y2 - h * Math.sin(a - 0.45)).toFixed(1)} L${(x2 - h * Math.cos(a + 0.45)).toFixed(1)},${(y2 - h * Math.sin(a + 0.45)).toFixed(1)} Z" fill="${color}"${op}/>`;
+}
+function mbTrees(x0, x1, y0, y1, step, seed) {
+  const r = mbRand(seed); let s = '', y = y0;
+  while (y < y1) { let x = x0 + r() * step; while (x < x1) { s += `<path d="M${x.toFixed(0)},${(y - 6).toFixed(0)} l-4,8 h8 z" fill="#8f9b80"/>`; x += step + r() * 8; } y += step * 0.8; }
+  return s;
+}
+function mbPeaks(x0, x1, y0, y1, seed) {
+  const r = mbRand(seed); let s = '', y = y0;
+  while (y < y1) { let x = x0 + r() * 30; while (x < x1) { s += `<path d="M${(x - 7).toFixed(0)},${(y + 5).toFixed(0)} l7,-11 l7,11" fill="none" stroke="#8b846f" stroke-width="1.4"/>`; x += 34 + r() * 10; } y += 30; }
+  return s;
+}
+/* Unit symbols. */
+function mbUnit(t, x, y, color, sc) {
+  const w = 34 * sc, h = 22 * sc, sw = 2 * Math.min(sc, 1.6);
+  const box = `<rect x="${(x - w / 2).toFixed(1)}" y="${(y - h / 2).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="#fff" stroke="${color}" stroke-width="${sw}"/>`;
+  if (t === 'tsf') return box + `<path d="M${(x - w / 2 + 5 * sc).toFixed(1)},${(y + h / 2 - 6 * sc).toFixed(1)} L${x.toFixed(1)},${(y - h / 2 + 6 * sc).toFixed(1)} L${(x + w / 2 - 5 * sc).toFixed(1)},${(y + h / 2 - 6 * sc).toFixed(1)}" fill="none" stroke="${color}" stroke-width="${sw}"/>`;
+  if (t === 'inf') return box + `<path d="M${x - w / 2},${y - h / 2} L${x + w / 2},${y + h / 2} M${x + w / 2},${y - h / 2} L${x - w / 2},${y + h / 2}" stroke="${color}" stroke-width="${sw * 0.8}"/>`;
+  if (t === 'armour') return box + `<rect x="${x - w / 2 + 5 * sc}" y="${y - h / 2 + 4 * sc}" width="${w - 10 * sc}" height="${h - 8 * sc}" rx="${5 * sc}" fill="none" stroke="${color}" stroke-width="${sw * 0.8}"/>`;
+  if (t === 'arty') return box + `<circle cx="${x}" cy="${y}" r="${3.5 * sc}" fill="${color}"/>`;
+  if (t === 'hq') return `<path d="M${x - w / 2},${y - h / 2} V${y + h * 1.1}" stroke="${color}" stroke-width="${sw}"/>` + box + `<text class="mb-lab b" x="${x}" y="${y + 4 * sc}" font-size="${10 * sc}" text-anchor="middle" style="fill:${color}">HQ</text>`;
+  if (t === 'naval') return `<path d="M${x - 15 * sc},${y - 5 * sc} L${x + 15 * sc},${y - 5 * sc} L${x + 9 * sc},${y + 7 * sc} L${x - 9 * sc},${y + 7 * sc} Z" fill="#fff" stroke="${color}" stroke-width="${sw}"/>`;
+  return box;
+}
+const mbUnitHalf = (t, sc) => (t === 'naval' ? 15 : 17) * sc;
+
+/* ---------------------------------------------------------------- sector map */
+function mbBandBounds(sec) {
+  const bands = (sec.bands || []).filter(b => b && b.kind), tot = bands.reduce((s, b) => s + Math.max(0.2, Number(b.w) || 1), 0) || 1;
+  let x = 0; return bands.map(b => { const w = Math.max(0.2, Number(b.w) || 1) / tot * MB_W, r = { b, x0: x, x1: x + w }; x += w; return r; });
+}
+function mbEdge(x, seed) { const r = mbRand(seed * 97 + 11), pts = []; for (let y = 0; y <= MB_H; y += 100) pts.push([x + (y === 0 || y === MB_H ? 0 : (r() - 0.5) * 22), y]); return pts; }
+/* The ground and phase lines, shared by the sector map and the phase panels. */
+function mbSectorBase(sec, id, opts) {
+  opts = opts || {};
+  const bb = mbBandBounds(sec), edges = bb.map((r, i) => i === 0 ? [[0, 0], [0, MB_H]] : mbEdge(r.x0, i + 3));
+  edges.push([[MB_W, 0], [MB_W, MB_H]]);
+  let s = `<defs><clipPath id="${id}-c"><rect width="${MB_W}" height="${MB_H}"/></clipPath>
+    <pattern id="${id}-hb" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#f6dcd8"/><line x1="0" y1="0" x2="0" y2="8" stroke="#9e1b1f" stroke-width="2" opacity=".55"/></pattern>
+    <pattern id="${id}-hf" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#dbe6f3"/><line x1="0" y1="0" x2="0" y2="8" stroke="#1f4e8c" stroke-width="2" opacity=".45"/></pattern>
+    <pattern id="${id}-hg" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#dcebe0"/><line x1="0" y1="0" x2="0" y2="8" stroke="#2e7d4f" stroke-width="2" opacity=".45"/></pattern></defs>`;
+  s += `<g clip-path="url(#${id}-c)"><rect width="${MB_W}" height="${MB_H}" fill="#f5f3ec"/>`;
+  bb.forEach((r, i) => {
+    const L = edges[i], R = edges[i + 1], k = r.b.kind;
+    const d = mbCurve(L) + mbCurve(R.slice().reverse(), true) + 'Z';
+    const water = k === 'river' || k === 'ice' || k === 'sea';
+    s += `<path d="${d}" fill="${MB_BAND_FILL[k] || '#f5f3ec'}"${water && k !== 'sea' ? ' stroke="#a9c1d6" stroke-width="1.2"' : ''}/>`;
+    if (k === 'plateau' || k === 'forest') s += mbTrees(r.x0 + 8, r.x1 - 14, 14, MB_H - 10, 30, i + 5);
+    if (k === 'mountain') s += mbPeaks(r.x0 + 8, r.x1 - 14, 16, MB_H - 16, i + 9);
+    if (k === 'urban') { const rr = mbRand(i + 21); for (let y = 18; y < MB_H - 20; y += 26) for (let x = r.x0 + 10 + rr() * 6; x < r.x1 - 22; x += 24) if (rr() > .25) s += `<rect x="${x.toFixed(0)}" y="${y}" width="${(12 + rr() * 6).toFixed(0)}" height="12" fill="#cbc4b5"/>`; }
+    if (k === 'plateau' && i < bb.length - 1) s += `<path d="${mbCurve(R)}" fill="none" stroke="#7d8571" stroke-width="2" stroke-dasharray="2 5"/>`;
+  });
+  const by = Number(sec.breakY);
+  if (by > 40 && by < MB_H - 40) {
+    let top = '', bot = ''; for (let x = 0, i = 0; x <= MB_W; x += 40, i++) { top += `${i ? 'L' : 'M'}${x},${by - 8 + (i % 2 ? -4 : 4)}`; }
+    for (let x = MB_W, i = 0; x >= 0; x -= 40, i++) { bot += `L${x},${by + 14 + (i % 2 ? 4 : -4)}`; }
+    s += `<path d="${top}${bot}Z" fill="#fff" stroke="#b9bcc0" stroke-width="1"/>`;
+    if (!opts.small) s += mbT(Number(sec.breakX) || MB_W * 0.38, by + 7, sec.breakLabel || 'MAP BREAK', { size: 9, b: true, anchor: 'middle', fill: '#5d636b' });
+  }
+  s += '</g>';
+  if (!opts.small) bb.forEach(r => { s += mbT(r.x0 + 10, MB_H - 10, String(r.b.name || '').toUpperCase(), { size: 9.5, b: true, fill: MB_BAND_INK[r.b.kind] || '#5d636b' }); });
+  /* phase lines: tags on the left, the line across to the far bank */
+  const last = bb[bb.length - 1], lineEnd = last && (last.b.kind === 'bank' || last.b.kind === 'sea') && bb.length > 1 ? last.x0 + 12 : MB_W - 12;
+  (sec.lines || []).forEach(l => {
+    const y = Number(l.y); if (!(y > 0 && y < MB_H)) return;
+    const name = String(l.name || '').toUpperCase(), sm = opts.small, fs = sm ? 28 : 12, tw = name.length * (sm ? 19 : 8.6) + (sm ? 16 : 14);
+    s += `<path d="M${sm ? tw + 10 : Math.max(100, tw + 14)},${y} H${lineEnd}" stroke="#1c1f24" stroke-width="${sm ? 4 : 2.4}" stroke-dasharray="${sm ? '22 10' : '14 6'}"/>`;
+    if (l.trench) s += `<path d="M${Math.max(190, tw + 40)},${y + 8} ${Array.from({ length: Math.max(0, Math.floor((lineEnd - Math.max(190, tw + 40) - 20) / 20)) }, () => 'l10,-6 l10,6').join(' ')}" fill="none" stroke="#6b5a3a" stroke-width="${sm ? 3 : 1.6}"/>`;
+    s += `<rect x="6" y="${y - (sm ? 20 : 11)}" width="${tw}" height="${sm ? 38 : 20}" fill="#1c1f24"/>` + mbT(sm ? 14 : 13, y + (sm ? 10 : 4), name, { size: fs, b: true, fill: '#fff' });
+    if (!sm && l.note) { const nw = String(l.note).length * 5.2 + 8; s += `<rect x="6" y="${y + 12}" width="${nw}" height="14" fill="#f1efe6" opacity=".93"/>` + mbT(9, y + 22, l.note, { size: 9.5, b: true }); }
+  });
+  return s;
+}
+/* One thing on the map. sc enlarges symbols and text (for the small phase panels). */
+function mbDrawItem(it, id, sc, small) {
+  const t = it.t, c = mbTone(it.side), k = mbItem(t)[2], x = Number(it.x), y = Number(it.y), lab = small ? '' : (it.label || ''), sub = small ? '' : (it.sub || '');
+  const pts = (it.pts || []).map(p => [Number(p[0]), Number(p[1])]).filter(p => isFinite(p[0]) && isFinite(p[1]));
+  const fs = 11 * sc, ss = 9.5 * sc, anchor = it.anchor === 'end' ? 'end' : it.anchor === 'middle' ? 'middle' : 'start';
+  const lbl = (lx, ly, col) => (lab ? mbT(lx, ly, lab, { size: fs, b: true, anchor, fill: col }) : '') + (sub ? mbT(lx, ly + fs + (lab.split('\n').length - 1) * (fs + 3), sub, { size: ss, anchor, fill: '#5d636b' }) : '');
+  if (k === 'pt' && !(isFinite(x) && isFinite(y))) return '';
+  if (['tsf', 'inf', 'armour', 'arty', 'naval', 'hq'].indexOf(t) !== -1) {
+    const half = mbUnitHalf(t, sc), dx = anchor === 'end' ? -(half + 6) : anchor === 'middle' ? 0 : half + 6, dy = anchor === 'middle' ? 22 * sc : -1;
+    return mbUnit(t, x, y, c, sc) + lbl(x + dx, y + dy, c);
+  }
+  if (t === 'city') { const w = Number(it.w) || 210, h = Number(it.h) || 76; return `<rect x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" fill="#d9d4c7" stroke="#8b8577" stroke-width="1.2"/>` + (lab ? mbT(x - w / 2 + 14, y - h / 2 + 30, lab, { size: 13 * sc, b: true, fill: '#1c1f24' }) : '') + (sub ? mbT(x - w / 2 + 14, y - h / 2 + 46, sub, { size: ss, fill: '#5d636b' }) : ''); }
+  if (t === 'town') return `<rect x="${x - 12 * sc}" y="${y - 7 * sc}" width="${24 * sc}" height="${14 * sc}" fill="#d9d4c7" stroke="#8b8577"/>` + (lab ? mbT(x, y + 22 * sc, lab, { size: 10 * sc, anchor: 'middle', fill: '#1c1f24' }) : '') + (sub ? mbT(x, y + 34 * sc, sub, { size: ss, anchor: 'middle', fill: '#5d636b' }) : '');
+  if (t === 'airfield') return `<rect x="${x - 55 * sc}" y="${y - 4.5 * sc}" width="${110 * sc}" height="${9 * sc}" fill="#77736a" transform="rotate(${Number(it.rot) || -8} ${x} ${y})"/>` + (lab ? mbT(x, y - 12 * sc, lab, { size: 9.5 * sc, anchor: 'middle', fill: '#5d636b' }) : '');
+  if (t === 'depot') return `<rect x="${x - 22 * sc}" y="${y - 9 * sc}" width="${44 * sc}" height="${18 * sc}" fill="#fff" stroke="#8b8577"/>` + (lab ? mbT(x + 28 * sc, y + 4 * sc, lab, { size: 9.5 * sc, fill: '#5d636b' }) : '');
+  if (t === 'hive') return `<path d="M${x},${y - 10 * sc} L${x + 10 * sc},${y} L${x},${y + 10 * sc} L${x - 10 * sc},${y} Z" fill="#9e1b1f"/><circle cx="${x}" cy="${y}" r="${3 * sc}" fill="#fff"/>` + lbl(x + 16 * sc, y + 4 * sc, '#9e1b1f');
+  if (t === 'strike') { const r = 1.0 * sc; return `<path d="M${x},${y} m${-34 * r},0 l${12 * r},${-16 * r} l${9 * r},${12 * r} l${13 * r},${-22 * r} l${9 * r},${22 * r} l${12 * r},${-12 * r} l${9 * r},${16 * r} z" fill="#e3a33b"/>` + lbl(x + 40 * r, y - 4, '#8a5a12'); }
+  if (t === 'unknown') { const r = (Number(it.r) || 38) * (small ? 1.2 : 1); return `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="${c}" stroke-width="${1.5 * sc}" stroke-dasharray="${4 * sc} ${4 * sc}"/>` + mbT(x, y + 8 * sc, '?', { size: 22 * sc, b: true, anchor: 'middle', fill: c }) + lbl(anchor === 'end' ? x - r - 6 : x + r + 6, y - r + 12, c); }
+  if (t === 'label') return mbT(x, y, it.label || '', { size: (Number(it.size) || 11) * (small ? 2.4 : 1), b: !it.plain, anchor, fill: it.side ? c : '#1c1f24', it: !!it.italic }) + (sub ? mbT(x, y + (Number(it.size) || 11) + 3, sub, { size: ss, anchor, fill: '#5d636b' }) : '');
+  if (k === 'line') {
+    if (pts.length < 2) return '';
+    if (t === 'road') return `<path d="${mbCurve(pts)}" fill="none" stroke="${MB_TONE.road}" stroke-width="${3 * Math.min(sc, 1.8)}"/>` + (lab ? mbT(pts[1][0] + 8, pts[1][1], lab, { size: 9.5 * sc, it: true, fill: MB_TONE.road }) : '');
+    if (t === 'stream') return `<path d="${mbCurve(pts)}" fill="none" stroke="${MB_TONE.river}" stroke-width="${2.5 * Math.min(sc, 1.8)}" stroke-dasharray="${it.dash ? '7 4' : ''}"/>` + (lab ? mbT(pts[1][0] + 8, pts[1][1], lab, { size: 9.5 * sc, it: true, fill: '#46708f' }) : '');
+    const w = ({ heavy: 7, normal: 5, light: 3.5 })[it.weight || 'normal'] * (small ? 1.7 : 1), dash = it.dash ? `${(w * 2).toFixed(0)} ${(w).toFixed(0)}` : null;
+    const lp = it.lx != null && it.ly != null ? [Number(it.lx), Number(it.ly)] : [pts[Math.floor(pts.length / 2)][0] + 12, pts[Math.floor(pts.length / 2)][1]];
+    return mbArrow(pts, c, w, dash, null, it.side === 'beta' && it.weight === 'light' ? 0.85 : null) + lbl(lp[0], lp[1], c);
+  }
+  if (k === 'area') {
+    if (pts.length < 3) return '';
+    const fill = it.side === 'un' || it.side === 'own' ? 'hf' : it.side === 'allied' ? 'hg' : 'hb';
+    const minx = Math.min(...pts.map(p => p[0])), miny = Math.min(...pts.map(p => p[1]));
+    return `<path d="${mbCurve(pts.concat([pts[0]]))}Z" fill="url(#${id}-${fill})" stroke="${c}" stroke-width="1.2" opacity="${small ? .85 : 1}"/>` + (lab ? mbT(minx + 10, miny + 18, lab, { size: 10.5, b: true, fill: c }) : '') + (sub ? mbT(minx + 10, miny + 18 + 14 * lab.split('\n').length, sub, { size: 9.5, fill: c }) : '');
+  }
+  return '';
+}
+function mbSectorSvg(sec, items, opts) {
+  opts = opts || {};
+  const id = 'mbs' + (++mbSeq), small = !!opts.small, sc = small ? 1.7 : 1;
+  const list_ = (items || []).slice().sort((a, b) => { const o = it => it.t === 'zone' ? 0 : it.t === 'road' || it.t === 'stream' ? 1 : ['city', 'town', 'airfield', 'depot'].indexOf(it.t) !== -1 ? 2 : it.t === 'arrow' ? 4 : 3; return o(a) - o(b); });
+  let s = mbSectorBase(sec, id, { small });
+  list_.forEach(it => { s += mbDrawItem(it, id, sc, small); });
+  if (opts.pick) s += `<rect class="mb-pickrect" width="${MB_W}" height="${MB_H}" fill="transparent" data-act="mb-click" data-tg="${esc(String(opts.tg))}"/>`;
+  return `<svg class="mb-svg mb-sector${opts.pick ? ' picking' : ''}" viewBox="0 0 ${MB_W} ${MB_H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${esc(opts.label || 'Sector map')}">${s}</svg>`;
+}
+
+/* ---------------------------------------------------------------- command chart
+   Written as an indented list, two spaces a level:
+     KREPOST | Soviet Yakutsk Sector command | top
+       SEVER | north hammer | allied
+       BULWARK | the anvil | focus
+         KAGARIBI | 77th TEB | own
+           FLARE
+     Support: SOVIET SUPPORT
+       GROM | guns */
+function mbParseOrg(text) {
+  const root = { kids: [] }, stack = [{ lvl: -1, node: root }], support = { title: '', items: [] }; let inSup = false;
+  String(text || '').replace(/\r/g, '').split('\n').forEach(raw => {
+    if (!raw.trim()) return;
+    const m = raw.match(/^(\s*)(?:[-•*]\s+)?(.*)$/), ind = m[1].replace(/\t/g, '  ').length, body = m[2].trim();
+    const sm = body.match(/^support\s*:\s*(.*)$/i);
+    if (sm && ind === 0) { inSup = true; support.title = sm[1].trim() || 'In support'; return; }
+    const c = body.split('|').map(x => x.trim());
+    const node = { t: c[0] || '', s: c[1] || '', tone: (c[2] || '').toLowerCase(), kids: [] };
+    if (inSup) { support.items.push(node); return; }
+    const lvl = Math.floor(ind / 2);
+    while (stack.length > 1 && stack[stack.length - 1].lvl >= lvl) stack.pop();
+    stack[stack.length - 1].node.kids.push(node); stack.push({ lvl, node });
+  });
+  return { roots: root.kids, support };
+}
+function mbOrgSvg(text) {
+  const { roots, support } = mbParseOrg(text);
+  const col = tone => tone === 'allied' ? MB_TONE.allied : tone === 'hostile' || tone === 'beta' ? MB_TONE.beta : tone === 'own' ? MB_TONE.own : tone === 'muted' ? MB_TONE.neutral : tone === 'top' ? MB_TONE.ink : MB_TONE.un;
+  const fillOf = tone => tone === 'top' ? MB_TONE.ink : tone === 'focus' ? '#eef3fa' : tone === 'own' ? '#e4eefa' : '#fff';
+  let s = '', y = 6;
+  const box = (x, yy, w, h, n, small) => { const c = col(n.tone), top = n.tone === 'top';
+    let b = `<rect x="${x.toFixed(1)}" y="${yy}" width="${w.toFixed(1)}" height="${h}" fill="${fillOf(n.tone)}" stroke="${c}" stroke-width="${small ? 1.4 : 1.8}"/>`;
+    b += mbT(x + w / 2, yy + (small ? 15 : n.s ? 17 : 24), n.t, { size: small ? 9.6 : 11.5, b: true, anchor: 'middle', fill: top ? '#fff' : c });
+    if (n.s && !small) b += mbT(x + w / 2, yy + 31, n.s, { size: 9.2, anchor: 'middle', fill: top ? '#d7e1ee' : '#5d636b' });
+    return b; };
+  const levels = []; const walk = (ns, l, parent) => ns.forEach(n => { (levels[l] = levels[l] || []).push({ n, parent }); walk(n.kids, l + 1, n); }); walk(roots, 0, null);
+  const H = [40, 40, 40, 24, 22], G = 10, rowGap = 26;
+  levels.forEach((row, l) => {
+    const small = l >= 3, h = H[Math.min(l, 4)];
+    let w;
+    if (l === 0 && row.length === 1) w = 300; else w = Math.min(small ? 74 : 200, (MB_W - G * (row.length - 1)) / Math.max(1, row.length));
+    if (small) w = Math.min(74, w);
+    /* group by parent and centre each group under its parent */
+    const groups = []; row.forEach(r => { const g = groups[groups.length - 1]; if (g && g.parent === r.parent) g.items.push(r); else groups.push({ parent: r.parent, items: [r] }); });
+    let cursor = 0; const placed = [];
+    groups.forEach(g => { const gw = g.items.length * w + (g.items.length - 1) * G, want = g.parent && g.parent._x != null ? g.parent._x - gw / 2 : (l === 0 ? (MB_W - gw) / 2 : cursor);
+      let start = Math.max(cursor, want); placed.push({ g, start, gw }); cursor = start + gw + G * 2; });
+    const over = cursor - G * 2 - MB_W; if (over > 0) { let shift = over; for (let i = placed.length - 1; i >= 0 && shift > 0; i--) { const room = i ? placed[i].start - (placed[i - 1].start + placed[i - 1].gw + G * 2) : placed[i].start; const mv = Math.min(shift, Math.max(0, room)); for (let j = i; j < placed.length; j++) placed[j].start -= mv; shift -= mv; } }
+    if (l === 0 && row.length > 1) { const tot = row.length * w + (row.length - 1) * G; placed.forEach((p, i) => { p.start = (MB_W - tot) / 2 + i * (w + G); }); }
+    if (l === 1 && groups.length === 1 && row.length > 1) { const span = MB_W, step = (span - w) / (row.length - 1); placed[0].g.items.forEach((r, i) => { r._fx = i * step; }); }
+    placed.forEach(p => {
+      const parent = p.g.parent, xs = p.g.items.map((r, i) => r._fx != null ? r._fx : p.start + i * (w + G));
+      if (parent) { const py = parent._y + parent._h, bar = y - 12; s += `<path d="M${parent._x.toFixed(1)},${py} V${bar} M${(xs[0] + w / 2).toFixed(1)},${bar} H${(xs[xs.length - 1] + w / 2).toFixed(1)}" stroke="${col(parent.tone === 'top' ? 'ink' : parent.tone)}" stroke-width="1.6" fill="none"/>`;
+        xs.forEach(x => { s += `<path d="M${(x + w / 2).toFixed(1)},${bar} V${y}" stroke="${col(parent.tone === 'top' ? 'ink' : parent.tone)}" stroke-width="1.6"/>`; }); }
+      p.g.items.forEach((r, i) => { const x = xs[i]; s += box(x, y, w, h, r.n, small); r.n._x = x + w / 2; r.n._y = y; r.n._h = h; });
+    });
+    y += h + rowGap;
+  });
+  if (support.items.length) {
+    y += 4; s += mbT(10, y + 6, support.title.toUpperCase(), { size: 10, b: true }); y += 16;
+    const n = support.items.length, w = Math.min(150, (MB_W - 2 - G * (n - 1)) / n);
+    support.items.forEach((it, i) => { s += box(1 + i * (w + G), y, w, 40, Object.assign({ tone: it.tone || 'un' }, it)); });
+    y += 48;
+  }
+  return `<svg class="mb-svg mb-org" viewBox="0 0 ${MB_W} ${Math.max(60, y)}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Command chart">${s}</svg>`;
+}
+
+/* ---------------------------------------------------------------- timeline
+     24 MAR | Alert                       a day (add "| *" to pick it out)
+     24 MAR 04:30 | ALERT | J2 warning | hq    an event: label, second line, colour
+     Note: a line under the timeline */
+function mbParseTimeline(text) {
+  const days = [], evs = []; let note = '';
+  String(text || '').replace(/\r/g, '').split('\n').forEach(raw => {
+    const l = raw.trim(); if (!l) return;
+    const nm = l.match(/^note\s*:\s*(.*)$/i); if (nm) { note = nm[1]; return; }
+    const c = l.split('|').map(x => x.trim()), head = c[0], tm = head.match(/^(.*?)\s+(\d{1,2}):(\d{2})$/);
+    if (tm) evs.push({ day: tm[1].trim().toUpperCase(), min: Number(tm[2]) * 60 + Number(tm[3]), label: c[1] || '', sub: c[2] || '', tone: (c[3] || 'un').toLowerCase() });
+    else days.push({ day: head.toUpperCase(), title: c[1] || '', hot: (c[2] || '') === '*' });
+  });
+  return { days, evs, note };
+}
+function mbTimelineSvg(text) {
+  const { days, evs, note } = mbParseTimeline(text);
+  if (!days.length) return `<svg class="mb-svg" viewBox="0 0 ${MB_W} 60" xmlns="http://www.w3.org/2000/svg">${mbT(20, 34, 'Add days to draw the timeline, e.g. “24 MAR | Alert”.', { size: 12, fill: '#5d636b' })}</svg>`;
+  const x0 = 30, span = MB_W - 60, dw = span / days.length, axisY = 92;
+  let s = `<rect width="${MB_W}" height="10" fill="none"/>` + mbT(30, 24, 'Night shown dark. Times local.', { size: 9.5, it: true, fill: '#5d636b' });
+  days.forEach((d, i) => { const x = x0 + i * dw;
+    s += `<rect x="${x}" y="40" width="${dw - 4}" height="26" fill="${d.hot ? '#1f4e8c' : '#1c1f24'}"/>` + mbT(x + 8, 58, d.day, { size: 12, b: true, fill: '#fff' }) + mbT(x + dw - 12, 58, d.title, { size: 10, anchor: 'end', fill: '#d7e1ee' });
+    s += `<rect x="${x + dw * 19 / 24}" y="66" width="${dw * 5 / 24 - 4}" height="6" fill="#3a4250"/>`;
+    if (i) s += `<rect x="${x}" y="66" width="${dw * 6.5 / 24}" height="6" fill="#3a4250"/>`; });
+  s += `<path d="M${x0},${axisY} H${x0 + span - 4}" stroke="#b9b3a2" stroke-width="2"/>`;
+  const items = evs.map(e => { const di = days.findIndex(d => d.day === e.day); return di === -1 ? null : Object.assign({ x: x0 + (di + e.min / 1440) * dw }, e); }).filter(Boolean).sort((a, b) => a.x - b.x);
+  /* Labels hang below the axis on up to five rows. Working right to left, each takes the first row where its text
+     doesn't overlap another label or cross another event's leader line, with the text right of its line, or left if that fits. */
+  const wOf = e => Math.max(e.label.length * 6.4, e.sub.length * 5.1) + 10, placed = [];
+  for (let i = 1; i < items.length; i++) if (items[i].x < items[i - 1].x + 16) items[i].x = items[i - 1].x + 16;
+  items.slice().reverse().forEach(e => {
+    const w = wOf(e); let done = false;
+    for (const an of ['start', 'end']) { for (let r = 0; r < 5 && !done; r++) {
+      const sp = an === 'start' ? [e.x - 4, e.x + w] : [e.x - w, e.x + 4];
+      const ok = sp[1] <= MB_W - 4 && sp[0] >= 4 && placed.every(p => (p.row !== r || sp[1] + 4 < p.sp[0] || sp[0] > p.sp[1] + 4) && (p.row <= r || p.x < sp[0] - 2 || p.x > sp[1] + 2) && (p.row >= r || e.x < p.sp[0] - 2 || e.x > p.sp[1] + 2));
+      if (ok) { e.row = r; e.an = an; e.sp = sp; placed.push(e); done = true; }
+    } if (done) break; }
+    if (!done) { e.row = 4; e.an = 'start'; e.sp = [e.x - 4, e.x + w]; placed.push(e); }
+  });
+  const used = items.reduce((m, e) => Math.max(m, e.row + 1), 1);
+  items.forEach(e => { const c = e.tone === 'hq' ? MB_TONE.ink : mbTone(e.tone), y = 120 + e.row * 46, tx = e.an === 'end' ? e.x + 4 : e.x - 4;
+    s += `<path d="M${e.x.toFixed(1)},${axisY} V${y - 13}" stroke="${c}" stroke-width="1.4" stroke-dasharray="3 3"/><circle cx="${e.x.toFixed(1)}" cy="${axisY}" r="5" fill="${c}"/>`;
+    s += mbT(tx, y, e.label, { size: 10.5, b: true, fill: c, anchor: e.an }) + mbT(tx, y + 13, e.sub, { size: 9.3, fill: '#5d636b', anchor: e.an }); });
+  let H = 120 + used * 46 - 8;
+  if (note) { s += `<rect x="30" y="${H}" width="${span - 4}" height="24" fill="#f6e9e6"/>` + mbT(40, H + 16, note, { size: 9.8 }); H += 32; }
+  return `<svg class="mb-svg mb-timeline" viewBox="0 0 ${MB_W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Timeline">${s}</svg>`;
+}
+
+/* ---------------------------------------------------------------- cross-section: NAME | note | height 0–100 | trees/town/ice/water/none | width */
+function mbCrossSvg(text) {
+  const bands = String(text || '').replace(/\r/g, '').split('\n').map(l => l.trim()).filter(Boolean).map(l => { const c = l.split('|').map(x => x.trim()); return { name: c[0] || '', note: c[1] || '', h: Math.max(0, Math.min(100, Number(c[2]) || 0)), cover: (c[3] || '').toLowerCase(), w: Number(c[4]) || 1 }; });
+  if (!bands.length) return '';
+  const tot = bands.reduce((s, b) => s + b.w, 0), base = 186, top = 56, yOf = h => base - (base - top) * h / 100;
+  let x = 0; bands.forEach(b => { b.x0 = x; b.x1 = x + b.w / tot * MB_W; x = b.x1; });
+  let d = `M0,${yOf(bands[0].h)}`;
+  bands.forEach((b, i) => { const y = yOf(b.h), nx = bands[i + 1]; d += ` L${(b.x1 - (nx ? 18 : 0)).toFixed(1)},${y}`; if (nx) d += ` C${(b.x1 - 4).toFixed(1)},${y} ${(b.x1 + 4).toFixed(1)},${yOf(nx.h)} ${(b.x1 + 18).toFixed(1)},${yOf(nx.h)}`; });
+  d += ` L${MB_W},210 L0,210 Z`;
+  let s = `<rect width="${MB_W}" height="210" fill="#fbfaf6"/><path d="${d}" fill="#cfc8b4"/>`;
+  bands.forEach((b, i) => { const y = yOf(b.h);
+    if (b.cover === 'trees') s += mbTrees(b.x0 + 8, b.x1 - 22, y - 10, y - 2, 18, i + 2);
+    if (b.cover === 'town') s += `<path d="M${b.x0 + b.w / tot * MB_W * 0.2},${y} v-8 h10 v8 M${b.x0 + b.w / tot * MB_W * 0.45},${y} v-6 h8 v6" fill="#a59f8c"/>`;
+    if (b.cover === 'ice' || b.cover === 'water') s += `<rect x="${b.x0 + 6}" y="${y - 6}" width="${b.x1 - b.x0 - 12}" height="6" fill="${b.cover === 'ice' ? '#cfe1ee' : '#b9d0e2'}" stroke="#8fb0c9"/>`;
+    s += mbT(b.x0 + 6, 18, b.name.toUpperCase(), { size: 11, b: true }) + mbT(b.x0 + 6, 32, b.note.replace(/\s*\/\s*/g, '\n'), { size: 9.2, fill: '#5d636b' }); });
+  return `<svg class="mb-svg mb-cross" viewBox="0 0 ${MB_W} 210" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Cross-section">${s}</svg>`;
+}
+
+/* ---------------------------------------------------------------- laser threat: steps are CODE | text | grey/brown/green/red */
+const MB_LASER_STEPS = 'HAMMER | Artillery fires AL rounds at the laser area. | grey\n | Laser class shoot the shells down. The shells burst into a heavy-metal cloud. | brown\nOPEN SKY | For about 2 rounds laser fire is weak. Jump, cross open ground, strike. | green\nCLOSED SKY | The cloud thins. Back to the ground. | red';
+function mbLaserSvg(text) {
+  const COL = { grey: '#6b7380', brown: '#8b6a4a', green: '#2f7a46', red: '#9e1b1f', blue: '#1f4e8c' };
+  const steps = String(text || MB_LASER_STEPS).replace(/\r/g, '').split('\n').filter(l => l.trim()).slice(0, 5).map(l => { const c = l.split('|').map(x => x.trim()); return { code: c[0] || '', t: c[1] || '', c: COL[(c[2] || '').toLowerCase()] || mbTone(c[2]) }; });
+  const H = Math.max(284, 42 + steps.length * 58 + 10);
+  let s = `<rect width="${MB_W}" height="${H}" fill="#fbfaf6"/>` + mbT(14, 22, 'A. WHY YOU STAY LOW', { size: 12, b: true });
+  s += `<path d="M0,226 H90 C110,226 118,214 140,212 H210 C230,212 236,150 262,146 H300 C318,146 322,214 340,214 H430 V${H} H0 Z" fill="#cfc8b4"/>` + mbTrees(232, 300, 136, 146, 14, 7);
+  s += `<path d="M58,226 v-18 M50,208 h16 l-4,-10 h-8 z" stroke="#9e1b1f" stroke-width="3" fill="#9e1b1f"/>` + mbT(36, 248, 'Laser class', { size: 10, b: true, fill: '#9e1b1f' });
+  s += `<path d="M58,200 L420,40" stroke="#9e1b1f" stroke-width="1.6"/><path d="M58,200 L262,146" stroke="#9e1b1f" stroke-width="1.6" stroke-dasharray="5 4"/>`;
+  s += mbUnit('tsf', 330, 80, '#1f4e8c', 0.7) + `<path d="M318,68 l-10,-10 M342,68 l10,-10 M330,62 v-12" stroke="#9e1b1f" stroke-width="2"/>` + mbT(352, 76, 'Jumps into sight:\nhit in seconds', { size: 9.5, b: true, fill: '#9e1b1f' });
+  s += mbUnit('tsf', 370, 204, '#1f4e8c', 0.7) + mbT(300, 240, 'Behind the ridge and low:\nthe laser cannot see it', { size: 9.5, b: true, fill: '#1f4e8c' });
+  s += mbT(14, 270, 'Terrain is your armour. Trees, slopes, river banks, buildings.', { size: 9.5, it: true, fill: '#5d636b' });
+  s += `<line x1="448" y1="14" x2="448" y2="${H - 14}" stroke="#d8d4c8"/>` + mbT(466, 22, 'B. THE AL WINDOW', { size: 12, b: true });
+  let y = 42;
+  steps.forEach((st, i) => {
+    s += `<rect x="466" y="${y}" width="34" height="52" fill="${st.c}"/>` + mbT(483, y + 32, String(i + 1), { size: 18, b: true, anchor: 'middle', fill: '#fff' });
+    s += `<rect x="500" y="${y}" width="346" height="52" fill="#fff" stroke="${st.c}" stroke-width="1.4"/>`;
+    if (st.code) s += mbT(510, y + 17, st.code, { size: 11, b: true, fill: st.c });
+    s += mbT(510, y + (st.code ? 34 : 20), mbWrap(st.t, 64).join('\n'), { size: 9.8 });
+    y += 58; });
+  return `<svg class="mb-svg mb-laser" viewBox="0 0 ${MB_W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Laser threat and the AL window">${s}</svg>`;
+}
+function mbWrap(t, n) { const out = []; let line = ''; String(t || '').split(/\s+/).forEach(w => { if ((line + ' ' + w).trim().length > n) { if (line) out.push(line); line = w; } else line = (line + ' ' + w).trim(); }); if (line) out.push(line); return out; }
+
+/* ---------------------------------------------------------------- cavern strike */
+function mbCaveSvg(cv) {
+  cv = cv || {};
+  const behind = String(cv.behind || 'LASER, FORT, MASS').split(',').map(x => x.trim()).filter(Boolean).slice(0, 4), RED = '#9e1b1f', BL = '#2f6fb8';
+  let s = `<rect width="${MB_W}" height="262" fill="#fbfaf6"/><path d="M0,74 H860 V262 H0 Z" fill="#d8d1bd"/><path d="M0,74 H860" stroke="#8b8577" stroke-width="2"/><path d="M0,74 H860 V82 H0 Z" fill="#eef1f4"/>`;
+  s += mbT(10, 98, cv.ground || 'GROUND', { size: 9, b: true, fill: '#7a7461' });
+  s += `<path d="M0,150 H600 C640,150 650,140 660,120" fill="none" stroke="#b9ae92" stroke-width="44" stroke-linecap="round"/>`;
+  s += `<path d="M330,120 L352,112 L370,124 L392,116 L404,132 L396,176 L376,184 L352,178 L334,184 L322,168 Z" fill="#7d725a"/>` + [[340, 140], [360, 160], [382, 146], [350, 170], [388, 168]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="5" fill="#5f5644"/>`).join('');
+  [316, 364, 412].forEach(x => { s += `<path d="M${x - 40},8 L${x},104" stroke="${BL}" stroke-width="2.4" stroke-dasharray="6 4"/><path d="M${x},104 l-9,-9 l-2,10 z" fill="${BL}"/>`; });
+  s += `<path d="M364,74 m-22,0 l8,-10 l6,8 l8,-14 l6,14 l8,-8 l6,10 z" fill="#e3a33b"/>`;
+  s += mbT(430, 22, cv.title || 'CAVERN STRIKE', { size: 12, b: true, fill: BL }) + mbT(430, 36, mbWrap(cv.sub || 'Air and naval strikes bring the caverns down while the lasers are still below.', 56).slice(0, 2).join('\n'), { size: 9.5, fill: BL });
+  const blob = (x, w, lab) => `<ellipse cx="${x}" cy="150" rx="${w}" ry="13" fill="${RED}" opacity=".85"/>` + mbT(x, 154, String(lab).toUpperCase(), { size: 9, b: true, anchor: 'middle', fill: '#fff' });
+  behind.forEach((b, i) => { s += blob(70 + i * (behind.length > 3 ? 70 : 95), behind.length > 3 ? 32 : 42, b); });
+  s += mbT(60, 196, mbWrap(cv.behindNote || 'Cut off behind the collapse. They have to dig round it.', 50).slice(0, 2).join('\n'), { size: 9.5, b: true, fill: RED });
+  s += blob(500, 54, cv.forced || 'DESTROYER') + mbArrow([[560, 140], [620, 110], [640, 70], [650, 52]], RED, 5, null, 14);
+  s += mbT(664, 52, mbWrap(cv.forcedNote || 'Forced up early, alone', 26).slice(0, 2).join('\n'), { size: 10, b: true, fill: RED });
+  s += `<path d="M770,74 ${'l8,-5 l8,5 '.repeat(5)}" fill="none" stroke="#6b5a3a" stroke-width="2"/><rect x="772" y="86" width="64" height="20" fill="#1c1f24"/>` + mbT(804, 100, (cv.end || 'LINE').toUpperCase(), { size: 11, b: true, anchor: 'middle', fill: '#fff' });
+  if (cv.note) s += `<rect x="440" y="196" width="410" height="44" fill="#fff" stroke="#c9c3b3"/>` + mbT(450, 212, mbWrap(cv.note, 70).slice(0, 2).join('\n'), { size: 9.6 });
+  s += mbT(852, 256, 'Along the line of advance. Not to scale.', { size: 9, anchor: 'end', it: true, fill: '#5d636b' });
+  return `<svg class="mb-svg mb-cave" viewBox="0 0 ${MB_W} 262" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Cavern strike">${s}</svg>`;
+}
+
+/* ---------------------------------------------------------------- the document */
+const mbBrief = m => m && m.brief && typeof m.brief === 'object' ? m.brief : null;
+const mbDocType = b => b.docType || 'Squadron briefing';
+function mbFigureBody(b, f, opts) {
+  opts = opts || {};
+  if (f === 'theatre') { const th = b.theatre; if (!th || !th.bounds) return null; const m = intelMapSvg(th); return `<div class="ib-mapwrap">${m.svg}</div>${intelLegendHtml(m.legend, 'mbl' + (++mbSeq))}`; }
+  if (f === 'sector') return b.sector ? `<div class="mb-wrap">${mbSectorSvg(b.sector, b.sector.items, { label: 'Sector map' })}</div>${mbSectorLegend(b.sector.items)}` : null;
+  if (f === 'phases') { const ps = (b.phases || []).filter(p => p && (p.name || p.text)); if (!ps.length || !b.sector) return null;
+    return `<div class="mb-phases n${Math.min(ps.length, 4)}">${ps.map(p => `<div class="mb-phase"><div class="ph">${esc(p.name || '')}</div>${p.when ? `<div class="when">${esc(p.when)}</div>` : ''}<div class="mb-wrap">${mbSectorSvg(b.sector, p.items || [], { small: true, label: p.name })}</div>${p.text ? `<p>${intelInline(p.text)}</p>` : ''}</div>`).join('')}</div>`; }
+  if (f === 'org') return b.org ? `<div class="mb-wrap plain">${mbOrgSvg(b.org)}</div>` : null;
+  if (f === 'timeline') return b.timeline ? `<div class="mb-wrap plain">${mbTimelineSvg(b.timeline)}</div>` : null;
+  if (f === 'cross') return b.cross ? `<div class="mb-wrap">${mbCrossSvg(b.cross)}</div>` : null;
+  if (f === 'laser') return `<div class="mb-wrap">${mbLaserSvg(b.laser)}</div>`;
+  if (f === 'cavein') return `<div class="mb-wrap">${mbCaveSvg(b.cavein)}</div>`;
+  return null;
+}
+function mbSectorLegend(items) {
+  const have = new Set((items || []).map(it => it.t === 'arrow' ? 'arrow-' + it.side : it.t === 'zone' ? 'zone-' + it.side : it.t));
+  const out = [];
+  const sw = (svg, t) => out.push(`<span><svg width="30" height="18" viewBox="-15 -9 30 18" aria-hidden="true">${svg}</svg>${esc(t)}</span>`);
+  if (['tsf', 'inf', 'armour', 'arty'].some(t => have.has(t))) sw(mbUnit('tsf', 0, 0, MB_TONE.un, 0.6), 'TSF unit (blue UN, light blue ours, green allied)');
+  if (have.has('inf')) sw(mbUnit('inf', 0, 0, MB_TONE.un, 0.6), 'Infantry');
+  if (have.has('armour')) sw(mbUnit('armour', 0, 0, MB_TONE.un, 0.6), 'Armour');
+  if (have.has('arty')) sw(mbUnit('arty', 0, 0, MB_TONE.un, 0.6), 'Artillery');
+  if (have.has('naval')) sw(mbUnit('naval', 0, 0, MB_TONE.un, 0.6), 'Naval');
+  if (have.has('arrow-beta')) sw(mbArrow([[-13, 0], [12, 0]], MB_TONE.beta, 3.5, null, 8), 'BETA axis');
+  if (have.has('arrow-own') || have.has('arrow-un')) sw(mbArrow([[-13, 0], [12, 0]], MB_TONE.own, 2.6, '5 3', 7), 'Our route or move');
+  if (have.has('arrow-allied')) sw(mbArrow([[-13, 0], [12, 0]], MB_TONE.allied, 2.6, '5 3', 7), 'Allied attack');
+  if (have.has('zone-beta')) sw(`<rect x="-12" y="-6" width="24" height="12" fill="#f6dcd8" stroke="#9e1b1f"/><path d="M-12,6 L0,-6 M-4,6 L8,-6" stroke="#9e1b1f" opacity=".6"/>`, 'Laser or danger zone');
+  if (have.has('strike')) sw(`<path d="M-12,4 l4,-6 l3,4 l5,-8 l3,8 l4,-4 l3,6 z" fill="#e3a33b"/>`, 'Strike');
+  out.push(`<span><svg width="30" height="18" viewBox="-15 -9 30 18" aria-hidden="true"><path d="M-14,0 H14" stroke="#1c1f24" stroke-width="2.4" stroke-dasharray="6 3"/></svg>Phase line</span>`);
+  return `<div class="ib-legend">${out.join('')}</div>`;
+}
+function mbDocHtml(m, opts) {
+  opts = opts || {};
+  const b = mbBrief(m); if (!b) return '';
+  const cl = Math.max(0, Math.min(4, Number(b.clearance) || 0)), clName = clearanceName(cl).toUpperCase(), z = get('zones', m.zoneId);
+  const type = (MISSION_TYPES.find(x => x[0] === m.type) || [])[1] || m.type;
+  const ctrl = [['Operation', m.name], ['Issued', b.dtg || (m.scheduledFor ? fmtCampaign(m.scheduledFor) : '')], ['Area', z ? z.name : ''], ['Type', type], ['Threat', THREAT_NAMES[m.threat]]].filter(x => x[1]);
+  let n = 0, sec = 0;
+  const blocks = (b.blocks || []).map(bl => {
+    if (bl.k === 'md') return `<div class="ib-body mb-md">${intelMd(bl.text || '')}</div>`;
+    if (bl.k === 'note') return `<div class="mb-note"><b>${esc(String(bl.title || 'Note').toUpperCase())}.</b> ${intelInline(bl.text || '')}</div>`;
+    if (bl.k === 'sign') return `<div class="mb-sign"><div><div class="n">${esc(b.issuedBy || '')}</div><div class="r">${esc(String(b.issuedRole || '').toUpperCase())}</div></div><div class="r">${esc(['Issued', b.dtg].filter(Boolean).join(' '))}</div></div>`;
+    if (bl.k === 'fig') { const body = opts.images && opts.images[bl.f] ? `<div class="mb-wrap"><img src="${opts.images[bl.f]}" alt="" style="width:100%;display:block"></div>` : mbFigureBody(b, bl.f); if (!body) return '';
+      n++; const name = (MB_FIGS.find(x => x[0] === bl.f) || [, ''])[1];
+      return `<figure class="ib-fig mb-fig"><div class="ib-figcap"><b>Figure ${n}${bl.caption ? '' : ' — ' + esc(name)}</b>${bl.caption ? `<span>${intelInline(bl.caption)}</span>` : ''}</div>${body}</figure>`; }
+    return '';
+  }).join('');
+  return `<article class="intel-doc mb-doc cl${cl}" style="--cl:${INTEL_CL_COL[cl]}">
+    <div class="ib-banner">${clName}</div>
+    <header class="ib-head"><div><div class="ib-org">${esc(b.issuer || 'United Nations · Far East Command')}<small>${esc(b.unit || BRAND.code)}</small></div>
+      <div class="ib-doctype">${esc(mbDocType(b).toUpperCase())}${b.ref ? ' · ' + esc(b.ref) : ''}</div><h1>${esc(b.title || m.name)}</h1>${b.sub ? `<p class="ib-sub">${esc(b.sub)}</p>` : ''}</div>
+      <div class="ib-stamp">${esc(mbDocType(b).toUpperCase())}<b>${clName}</b>${esc(String(m.name || '').toUpperCase())}</div></header>
+    ${ctrl.length ? `<dl class="ib-ctrl">${ctrl.map(([t, v]) => `<div><dt>${esc(t)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}
+    ${b.mission ? `<div class="ib-bluf mb-mission"><div class="ib-tag">MISSION</div><p>${intelInline(b.mission)}</p></div>` : ''}
+    ${blocks}
+    <footer class="ib-foot"><span>${esc([b.ref, b.dtg].filter(Boolean).join(' · ') || m.name)}</span><span>Held in ${esc(BRAND.code)}. Handle as ${esc(clearanceName(cl))}.</span></footer>
+    <div class="ib-banner bottom">${clName}</div></article>`;
+}
+
+/* ---------------------------------------------------------------- the briefing page */
+if (ROUTES.briefing) {
+  const _briefingPageMb = ROUTES.briefing.view;
+  ROUTES.briefing.view = function () {
+    let html = _briefingPageMb.apply(this, arguments);
+    const m = get('missions', S.ui.briefingId); if (!m) return html;
+    const gm = S.isGm && !S.ui.previewAs && !S.readOnly, b = mbBrief(m);
+    if (gm) html = html.replace(/(<button class="btn" data-act="mission-open" data-id="[^"]*">Edit mission<\/button>)/, `$1<button class="btn${b ? '' : ' primary'}" data-act="mb-edit" data-id="${esc(m.id)}">${icon('pen', 14)} ${b ? 'Edit briefing' : 'Build the briefing'}</button>`);
+    const i = html.indexOf('<section class="plate" style="margin-top:16px"><h2>Briefing</h2>');
+    if (i === -1) return html;
+    const j = html.indexOf('</section>', i) + 10;
+    const swap = b ? `<div class="intel-sheet mb-sheet" style="margin-top:16px">${mbDocHtml(m)}</div>`
+      : gm ? html.slice(i, j - 10) + `<div class="btn-row" style="margin-top:10px"><button class="btn primary" data-act="mb-edit" data-id="${esc(m.id)}">${icon('plus', 14)} Build the full briefing</button><span class="small muted">Maps, phase panels, command chart and timeline, in the house style.</span></div></section>` : html.slice(i, j);
+    return html.slice(0, i) + swap + html.slice(j);
+  };
+}
+/* Player mission cards show the mission statement instead of the old text. */
+if (typeof missionCard === 'function') {
+  const _missionCardMb = missionCard;
+  missionCard = function (m, full) { const b = mbBrief(m); return _missionCardMb(b ? Object.assign({}, m, { briefing: b.mission || b.summary || m.briefing }) : m, full); };
+}
+
+/* ---------------------------------------------------------------- Discord: the summary and the main engagement map, like an intelligence report */
+const mbMainMap = b => b.mainMap === 'theatre' && b.theatre && b.theatre.bounds ? 'theatre' : b.sector ? 'sector' : b.theatre && b.theatre.bounds ? 'theatre' : null;
+async function mbMapBlob(m, outW) {
+  const b = mbBrief(m), which = b && mbMainMap(b); if (!which) return null;
+  if (which === 'theatre') return intelMapBlob(b.theatre, outW || 1400);
+  const host = offstage(`<div class="intel-doc mb-doc"><div class="mb-wrap">${mbSectorSvg(b.sector, b.sector.items)}</div></div>`, 1000);
+  try {
+    const svg = host.querySelector('svg'); svg.style.width = '1000px'; svg.style.height = Math.round(1000 * MB_H / MB_W) + 'px';
+    const W = outW || 1400, canvas = await svgToCanvas(svg, W, Math.round(W * MB_H / MB_W));
+    return await new Promise((ok, no) => canvas.toBlob(x => x ? ok(x) : no(new Error('the map couldn’t be saved')), 'image/png'));
+  } finally { host.remove(); }
+}
+function mbSummary(m) {
+  const b = mbBrief(m) || {};
+  return briefClip(b.summary || intelPlain(((b.blocks || []).find(x => x.k === 'md') || {}).text || '') || m.objective || '', 900);
+}
+function mbEmbed(m, fileName) {
+  const b = mbBrief(m), z = get('zones', m.zoneId), url = briefingUrl(m), cl = Math.max(0, Math.min(4, Number(b.clearance) || 0));
+  const head = [`**${clearanceName(cl).toUpperCase()}**`, b.ref, b.dtg].filter(Boolean).join(' · ');
+  const desc = [head, b.mission ? `**Mission.** ${b.mission}` : '', mbSummary(m), `**[Read the full briefing in ${BRAND.code}](${url})**`].filter(Boolean).join('\n\n');
+  const team = (m.assignments || []).length;
+  const e = { title: `📋 ${b.title || m.name}`.slice(0, 256), url, description: desc.slice(0, 4000), color: colourInt(rootVar('--z' + m.threat, '#d9a441')),
+    author: { name: `${mbDocType(b)} · ${m.name}`.slice(0, 256) },
+    fields: [{ name: 'Area', value: z ? z.name : '–', inline: true }, { name: 'Threat', value: THREAT_NAMES[m.threat] || '–', inline: true },
+      { name: 'Date', value: m.scheduledFor ? fmtCampaign(m.scheduledFor) : 'To be confirmed', inline: true }, { name: 'Element', value: team ? plural(team, 'eishi') : 'Assignments to follow', inline: true }],
+    footer: { text: `${BRAND.code} · ${REF.ops(m)} · the full briefing, maps and tasks are in the app`.slice(0, 2048) } };
+  if (fileName) e.image = { url: 'attachment://' + fileName };
+  return e;
+}
+if (typeof missionPlanBlob === 'function') {
+  const _missionPlanBlobMb = missionPlanBlob;
+  missionPlanBlob = async function (m) { if (mbBrief(m) && mbMainMap(mbBrief(m))) { const x = await mbMapBlob(m, 1400); if (x) return x; } return _missionPlanBlobMb(m); };
+}
+if (typeof briefFilename === 'function') {
+  const _briefFilenameMb = briefFilename;
+  briefFilename = function (f) { const m = f && f.kind === 'mission' ? get('missions', f.id) : null; return m && mbBrief(m) ? `${slugOf(m.name)}-briefing-map.png` : _briefFilenameMb(f); };
+}
+if (ACTIONS['brief-open']) {
+  const _briefOpenMb = ACTIONS['brief-open'];
+  ACTIONS['brief-open'] = d => { _briefOpenMb(d); const f = S.ui.form.brief, m = f && f.kind === 'mission' ? get('missions', f.id) : null;
+    if (m && mbBrief(m) && f && /mission plan issued/.test(f.message || '')) { f.message = `📋 **${m.name}**: briefing issued.`; render(); } };
+}
+if (ACTIONS['brief-post']) {
+  const _briefPostMb = ACTIONS['brief-post'];
+  ACTIONS['brief-post'] = async () => {
+    const f = S.ui.form.brief, m = f && f.kind === 'mission' ? get('missions', f.id) : null;
+    if (!m || !mbBrief(m)) return _briefPostMb();
+    const ds = S.discordState; if (!f.blob || !ds || ds.status !== 'ready' || f.posting) return;
+    const channel = f.channel || ds.channels[0], name = briefFilename(f), role = String(f.roleId || '').trim(), ping = !!(f.ping && validRoleId(role));
+    if (f.ping && !validRoleId(role)) { toast('The role ID should be the long number from Discord (right-click the role → Copy Role ID).', true); return; }
+    const payload = { content: ((ping ? `<@&${role}> ` : '') + (f.message || '').trim()).slice(0, 2000), username: BRAND.code, embeds: [mbEmbed(m, name)] };
+    f.posting = true; render();
+    try {
+      const prev = f.editPrev && m.discordPost && m.discordPost.channel === channel ? m.discordPost.messageId : null;
+      let res = null, edited = false;
+      if (prev) { try { res = await S.discordApi.post({ channel, payload, file: { blob: f.blob, name }, edit: prev }) || {}; edited = true; } catch (e) { if (!e || e.code !== 'gone') throw e; } }
+      if (!res) res = await S.discordApi.post({ channel, payload, file: { blob: f.blob, name } });
+      await briefPosted(m, channel, res, prev);
+      rememberMissionPing(role, !!f.ping);
+      await Data.audit('discord.post', 'mission', m.id, `${m.name} briefing ${edited ? 'updated' : 'posted'} on Discord (${channel})${ping ? ', pinging role ' + role : ''}`).catch(() => {});
+      toast(`${edited ? 'Updated the Discord post' : 'Posted to Discord'}${ds.channels.length > 1 ? ' (' + channel + ')' : ''}.`);
+    } catch (e) { toast((e && e.message) || 'Discord didn’t accept the post.', true); }
+    f.posting = false; render();
+  };
+}
+if (DRAWERS['brief-publish']) {
+  const _briefPublishMb = DRAWERS['brief-publish'];
+  DRAWERS_REG('brief-publish', d => {
+    let html = _briefPublishMb(d); const f = S.ui.form.brief, m = f && f.kind === 'mission' ? get('missions', f.id) : null;
+    if (!m || !mbBrief(m)) return html;
+    html = html.replace(/<label class="small" style="display:block;margin-top:8px"><input type="checkbox" data-act="toggle-bool" data-path="ui\/form\/brief\/withBriefing"[^>]*> Include the full briefing text in the post<\/label>/, '');
+    html = html.replace('MISSION PLAN</p>', 'MISSION BRIEFING</p>').replace('A styled mission plan to share or post to Discord.', 'The briefing’s main engagement map. The post carries the mission, a summary and a link to the full briefing in the app, like an intelligence report.');
+    return html;
+  });
+}
+
+/* ---------------------------------------------------------------- a new briefing: the house layout */
+function mbDefault(m) {
+  const z = get('zones', m.zoneId), lat = z ? Number(z.lat) : 40, lon = z ? Number(z.lon) : 140, sp = 9;
+  return {
+    docType: 'Squadron briefing', title: m.name, sub: '', ref: '', dtg: m.scheduledFor ? intelDtg(m.scheduledFor, '1000').replace('Z', 'I') : '', clearance: 1,
+    issuedBy: '', issuedRole: '', mission: m.objective || '', summary: '', mainMap: 'sector',
+    theatre: { bounds: [lon - sp, lat - sp * 0.55, lon + sp, lat + sp * 0.55].map(v => Math.round(v * 100) / 100), show: {}, features: z ? [{ type: 'position', label: z.name.toUpperCase(), points: [[lon, lat]] }] : [] },
+    sector: { preset: 'valley', bands: MB_PRESETS.valley.bands.map(([name, kind, w]) => ({ name, kind, w, note: '' })), lines: [{ name: 'REAR', note: 'last line', y: 110 }, { name: 'MAIN', note: 'main line', y: 230, trench: true }, { name: 'FORWARD', note: 'screen', y: 500 }], breakY: 0, breakLabel: '', items: [] },
+    phases: [{ name: 'PHASE 1', when: '', text: '', items: [] }, { name: 'PHASE 2', when: '', text: '', items: [] }, { name: 'PHASE 3', when: '', text: '', items: [] }],
+    org: 'HEADQUARTERS | runs the operation | top\n  TASK FORCE | the main effort | focus\n    OUR SQUADRON | 77th TEB Lantern | own\n      FLARE\n      SPARK\n      EMBER\n      WICK\nSupport: IN SUPPORT\n  ARTILLERY | guns',
+    timeline: '', cross: '', laser: MB_LASER_STEPS, cavein: { title: 'CAVERN STRIKE', sub: '', behind: 'LASER, FORT, MASS', forced: 'DESTROYER', forcedNote: 'Forced up early, alone', note: '', end: 'MAIN' },
+    blocks: [
+      { k: 'md', text: '## 1. Situation\n\nWhat the BETA are doing, and why we are here.' },
+      { k: 'fig', f: 'theatre', caption: '' },
+      { k: 'md', text: '## 2. Enemy\n\n| Group | Strength | Laser class | Where | What we expect |\n| --- | --- | --- | --- | --- |\n| | | | | |' },
+      { k: 'fig', f: 'laser', caption: 'Outside OPEN SKY, no TSF goes above the skyline in sight of the Laser class.' },
+      { k: 'md', text: '## 3. Ground\n\nThe ground we fight on.' },
+      { k: 'fig', f: 'sector', caption: '' },
+      { k: 'md', text: '## 4. Friendly forces' },
+      { k: 'fig', f: 'org', caption: '' },
+      { k: 'md', text: '### Our tasks\n\n| Element | Phase 1 | Phase 2 | Phase 3 |\n| --- | --- | --- | --- |\n| | | | |' },
+      { k: 'md', text: '## 5. Concept of operations\n\n**Intent.** ' },
+      { k: 'fig', f: 'phases', caption: '' },
+      { k: 'md', text: '## 6. Coordination\n\n| Codeword | Means |\n| --- | --- |\n| | |' },
+      { k: 'sign' }]
+  };
+}
+
+/* ---------------------------------------------------------------- the editor */
+const mbE = () => S.ui.mb;
+ACTIONS['mb-edit'] = d => { const m = get('missions', d.id); if (!m) return; const b = clone(mbBrief(m) || mbDefault(m));
+  b.sector = Object.assign({ bands: [], lines: [], items: [] }, b.sector || {}); b.sector.items = b.sector.items || []; b.phases = (b.phases || []).map(p => Object.assign({ items: [] }, p)); b.blocks = b.blocks || [];
+  if (!b.theatre) b.theatre = mbDefault(m).theatre; b.theatre.features = b.theatre.features || []; b.theatre.show = b.theatre.show || {};
+  S.ui.mb = { id: m.id, b, tab: 'doc', pick: null, isNew: !mbBrief(m) }; openDrawer('mb-edit'); };
+const mbItemsOf = tg => { const b = mbE().b; return tg === 's' ? b.sector.items : ((b.phases[Number(tg)] || {}).items || []); };
+const mbPtsText = pts => (pts || []).map(p => `${Math.round(p[0])} ${Math.round(p[1])}`).join('; ');
+const mbParsePts = v => String(v || '').split(/[;\n]+/).map(s => s.trim().split(/[\s,]+/).map(Number)).filter(p => p.length >= 2 && isFinite(p[0]) && isFinite(p[1])).map(p => [Math.round(p[0]), Math.round(p[1])]);
+ACTIONS['mb-tab'] = d => { mbE().tab = d.t; mbE().pick = null; render(); };
+ACTIONS['mb-preset'] = d => { const b = mbE().b, p = MB_PRESETS[d.p]; if (!p) return; b.sector.preset = d.p; b.sector.bands = p.bands.map(([name, kind, w]) => ({ name, kind, w, note: '' })); render(); };
+ACTIONS['mb-band-add'] = () => { mbE().b.sector.bands.push({ name: 'GROUND', kind: 'open', w: 2, note: '' }); render(); };
+ACTIONS['mb-band-del'] = d => { mbE().b.sector.bands.splice(Number(d.i), 1); render(); };
+ACTIONS['mb-line-add'] = () => { const ls = mbE().b.sector.lines; ls.push({ name: 'LINE', note: '', y: ls.length ? Math.min(560, Number(ls[ls.length - 1].y) + 80) : 300 }); render(); };
+ACTIONS['mb-line-del'] = d => { mbE().b.sector.lines.splice(Number(d.i), 1); render(); };
+ACTIONS['mb-it-add'] = d => { const items = mbItemsOf(d.tg), pr = MB_PRESET_ITEMS[Number(d.p)]; if (!pr) return; const it = clone(pr[1]); if (mbItem(it.t)[2] !== 'pt') it.pts = [];
+  items.push(it); mbE().pick = { tg: d.tg, i: items.length - 1 }; render(); };
+ACTIONS['mb-it-del'] = d => { mbItemsOf(d.tg).splice(Number(d.i), 1); mbE().pick = null; render(); };
+ACTIONS['mb-it-dup'] = d => { const items = mbItemsOf(d.tg), it = clone(items[Number(d.i)]); if (it.x != null) { it.x += 20; it.y += 20; } if (it.pts) it.pts = it.pts.map(p => [p[0] + 20, p[1] + 20]); items.splice(Number(d.i) + 1, 0, it); render(); };
+ACTIONS['mb-it-pick'] = d => { const p = mbE().pick; mbE().pick = p && String(p.tg) === String(d.tg) && p.i === Number(d.i) ? null : { tg: d.tg, i: Number(d.i) }; render(); };
+ACTIONS['mb-it-clear'] = d => { const it = mbItemsOf(d.tg)[Number(d.i)]; if (mbItem(it.t)[2] === 'pt') { delete it.x; delete it.y; } else it.pts = []; render(); };
+ACTIONS['mb-it-copyall'] = d => { const b = mbE().b, ph = b.phases[Number(d.tg)]; if (!ph) return; ph.items = (ph.items || []).concat(clone(b.sector.items.filter(it => ['tsf', 'inf', 'armour', 'arty', 'naval', 'arrow', 'zone'].indexOf(it.t) !== -1))); render(); };
+CHANGES['mb-it-type'] = (v, d) => { const it = mbItemsOf(d.tg)[Number(d.i)], was = mbItem(it.t)[2]; it.t = v; const now = mbItem(v)[2];
+  if (was !== now) { if (now === 'pt') { const p = (it.pts || [])[0]; delete it.pts; if (p) { it.x = p[0]; it.y = p[1]; } } else { it.pts = it.x != null ? [[it.x, it.y]] : []; delete it.x; delete it.y; } } render(); };
+CHANGES['mb-it-pts'] = (v, d) => { const it = mbItemsOf(d.tg)[Number(d.i)], pts = mbParsePts(v); if (mbItem(it.t)[2] === 'pt') { if (pts[0]) { it.x = pts[0][0]; it.y = pts[0][1]; } } else it.pts = pts; render(); };
+ACTIONS['mb-click'] = (d, el, e) => {
+  const E = mbE(), p = E && E.pick; if (!p || !e) return;
+  const svg = el.closest('svg'), r = svg.getBoundingClientRect(), x = Math.round((e.clientX - r.left) / r.width * MB_W), y = Math.round((e.clientY - r.top) / r.height * MB_H);
+  const it = mbItemsOf(p.tg)[p.i]; if (!it) return;
+  if (mbItem(it.t)[2] === 'pt') { it.x = x; it.y = y; E.pick = null; } else { it.pts = it.pts || []; it.pts.push([x, y]); }
+  render();
+};
+ACTIONS['mb-phase-add'] = () => { const ps = mbE().b.phases; ps.push({ name: `PHASE ${ps.length + 1}`, when: '', text: '', items: [] }); render(); };
+ACTIONS['mb-phase-del'] = d => { mbE().b.phases.splice(Number(d.i), 1); mbE().pick = null; render(); };
+ACTIONS['mb-blk-add'] = d => { const bl = mbE().b.blocks; bl.push(d.k === 'fig' ? { k: 'fig', f: d.f || 'sector', caption: '' } : d.k === 'note' ? { k: 'note', title: 'Note', text: '' } : d.k === 'sign' ? { k: 'sign' } : { k: 'md', text: '## ' }); render(); };
+ACTIONS['mb-blk-del'] = d => { mbE().b.blocks.splice(Number(d.i), 1); render(); };
+ACTIONS['mb-blk-mv'] = d => { const bl = mbE().b.blocks, i = Number(d.i), j = i + Number(d.dir); if (j < 0 || j >= bl.length) return; const x = bl[i]; bl[i] = bl[j]; bl[j] = x; render(); };
+ACTIONS['mb-dtg'] = () => { const E = mbE(), m = get('missions', E.id); E.b.dtg = intelDtg((m && m.scheduledFor) || campaignDate(), '1000').replace('Z', 'I'); render(); };
+ACTIONS['mb-refresh'] = () => render();
+
+function mbItemsEditor(items, tg, P) {
+  const pick = mbE().pick, on = i => pick && String(pick.tg) === String(tg) && pick.i === i;
+  const row = (it, i) => { const k = mbItem(it.t)[2], Q = `${P}/${i}`, sel_ = on(i);
+    const extra = it.t === 'arrow' ? `${sel(`mbw-${tg}-${i}`, Q + '/weight', it.weight || 'normal', [['heavy', 'Heavy'], ['normal', 'Normal'], ['light', 'Light']])}<label class="small"><input type="checkbox" data-bind="${Q}/dash" ${it.dash ? 'checked' : ''}> Dashed</label>`
+      : it.t === 'unknown' ? `<label class="small">Radius <input type="number" data-bind="${Q}/r" data-type="number" value="${it.r == null ? '' : it.r}" style="width:64px"></label>`
+      : it.t === 'city' ? `<label class="small">W <input type="number" data-bind="${Q}/w" data-type="number" value="${it.w == null ? '' : it.w}" style="width:60px"></label><label class="small">H <input type="number" data-bind="${Q}/h" data-type="number" value="${it.h == null ? '' : it.h}" style="width:60px"></label>`
+      : it.t === 'label' ? `<label class="small">Size <input type="number" data-bind="${Q}/size" data-type="number" value="${it.size == null ? '' : it.size}" style="width:60px"></label>` : '';
+    return `<tr class="${sel_ ? 'on' : ''}"><td><select id="mbt-${tg}-${i}" data-change="mb-it-type" data-tg="${tg}" data-i="${i}" aria-label="Symbol">${MB_ITEMS.map(x => `<option value="${x[0]}" ${x[0] === it.t ? 'selected' : ''}>${esc(x[1])}</option>`).join('')}</select>
+        ${['label', 'city', 'town', 'airfield', 'depot', 'strike', 'road', 'stream'].indexOf(it.t) === -1 || it.t === 'label' ? sel(`mbsd-${tg}-${i}`, Q + '/side', it.side || (it.t === 'label' ? '' : 'un'), it.t === 'label' ? [['', 'Black']].concat(MB_SIDES) : MB_SIDES) : ''}</td>
+      <td><textarea rows="${String(it.label || '').indexOf('\n') !== -1 ? 2 : 1}" data-bind="${Q}/label" data-norender aria-label="Label" placeholder="Label">${esc(it.label || '')}</textarea><input type="text" data-bind="${Q}/sub" data-norender value="${esc(it.sub || '')}" placeholder="Second line" aria-label="Second line" style="margin-top:4px"></td>
+      <td>${k === 'pt' && it.t !== 'city' && it.t !== 'airfield' && it.t !== 'depot' ? `<label class="small">Label ${sel(`mba-${tg}-${i}`, Q + '/anchor', it.anchor || 'start', [['start', 'Right'], ['end', 'Left'], ['middle', 'Below']])}</label>` : ''}${extra}</td>
+      <td><input type="text" data-change="mb-it-pts" data-tg="${tg}" data-i="${i}" value="${esc(k === 'pt' ? (it.x != null ? `${it.x} ${it.y}` : '') : mbPtsText(it.pts))}" placeholder="${k === 'pt' ? 'x y' : 'x y; x y; …'}" aria-label="Position">
+        <div class="btn-row"><button class="btn ghost ${sel_ ? 'on' : ''}" data-act="mb-it-pick" data-tg="${tg}" data-i="${i}">${sel_ ? 'Done' : k === 'pt' ? 'Place on map' : 'Draw on map'}</button>${(k === 'pt' ? it.x != null : (it.pts || []).length) ? `<button class="btn ghost" data-act="mb-it-clear" data-tg="${tg}" data-i="${i}">Clear</button>` : ''}</div></td>
+      <td><div class="btn-row"><button class="btn ghost" data-act="mb-it-dup" data-tg="${tg}" data-i="${i}" title="Copy">⧉</button><button class="btn ghost" data-act="mb-it-del" data-tg="${tg}" data-i="${i}" aria-label="Remove">${icon('x', 14)}</button></div></td></tr>`; };
+  return `<div class="scroll-x"><table class="data mb-items"><thead><tr><th>Symbol</th><th>Label</th><th>Options</th><th>Position (on the ${MB_W} × ${MB_H} map)</th><th></th></tr></thead><tbody>${items.map(row).join('') || `<tr><td colspan="5" class="small muted">Nothing on the map yet. Add symbols with the buttons below, then place them.</td></tr>`}</tbody></table></div>
+    <div class="btn-row mb-add" style="margin-top:8px">${MB_PRESET_ITEMS.map((x, i) => `<button class="btn ghost" data-act="mb-it-add" data-tg="${tg}" data-p="${i}">${icon('plus', 12)} ${esc(x[0])}</button>`).join('')}</div>`;
+}
+const mbPickHint = tg => { const p = mbE().pick; if (!p || String(p.tg) !== String(tg)) return ''; const it = mbItemsOf(tg)[p.i]; if (!it) return '';
+  return `<p class="ie-pickhint">${mbItem(it.t)[2] === 'pt' ? `Click the map to place “${esc(it.label || mbItem(it.t)[1])}”.` : `Click the map to add points to “${esc(it.label || mbItem(it.t)[1])}”, in order. Press <b>Done</b> when finished.`}</p>`; };
+
+DRAWERS_REG('mb-edit', function () {
+  const E = mbE(); if (!E) return '';
+  const b = E.b, P = 'ui/mb/b', tab = E.tab, m = get('missions', E.id) || { name: '' };
+  const tabs = [['doc', 'Document'], ['theatre', 'Theatre map'], ['sector', 'Sector map'], ['phases', `Phases (${b.phases.length})`], ['charts', 'Chart and timeline'], ['diagrams', 'Diagrams'], ['preview', 'Preview']];
+  let body = '';
+  if (tab === 'doc') {
+    const blk = (bl, i) => { const Q = `${P}/blocks/${i}`, head = bl.k === 'md' ? 'Text' : bl.k === 'fig' ? 'Figure' : bl.k === 'note' ? 'Note box' : 'Sign-off';
+      const inner = bl.k === 'md' ? `<textarea rows="${Math.min(16, Math.max(4, String(bl.text || '').split('\n').length + 1))}" class="mono" data-bind="${Q}/text" data-norender aria-label="Text">${esc(bl.text || '')}</textarea>`
+        : bl.k === 'fig' ? `<div class="form-grid"><label class="field">Figure${sel(`mbf-${i}`, Q + '/f', bl.f, MB_FIGS)}</label><label class="field wide">Caption<input type="text" data-bind="${Q}/caption" data-norender value="${esc(bl.caption || '')}" placeholder="What it shows"></label></div>`
+        : bl.k === 'note' ? `<div class="form-grid"><label class="field">Title<input type="text" data-bind="${Q}/title" data-norender value="${esc(bl.title || '')}"></label><label class="field wide">Text<textarea rows="2" data-bind="${Q}/text" data-norender>${esc(bl.text || '')}</textarea></label></div>`
+        : '<p class="small muted" style="margin:0">Signed by the officer set above.</p>';
+      return `<div class="mb-blk k-${bl.k}"><div class="mb-blk-h"><b>${i + 1}. ${head}</b><span class="spacer"></span><button class="btn ghost" data-act="mb-blk-mv" data-i="${i}" data-dir="-1" aria-label="Up">↑</button><button class="btn ghost" data-act="mb-blk-mv" data-i="${i}" data-dir="1" aria-label="Down">↓</button><button class="btn ghost" data-act="mb-blk-del" data-i="${i}" aria-label="Remove">${icon('x', 14)}</button></div>${inner}</div>`; };
+    body = `<div class="form-grid">
+        <label class="field wide">Title<input type="text" data-bind="${P}/title" data-norender value="${esc(b.title || '')}" placeholder="${esc(m.name)}"></label>
+        <label class="field wide">Line under the title<input type="text" data-bind="${P}/sub" data-norender value="${esc(b.sub || '')}" placeholder="e.g. Holding the southern flank of Yakutsk"></label>
+        <label class="field">Document type<input type="text" data-bind="${P}/docType" data-norender value="${esc(b.docType || '')}" placeholder="Squadron briefing"></label>
+        <label class="field">Reference<input type="text" data-bind="${P}/ref" data-norender value="${esc(b.ref || '')}" placeholder="77TEB/KAG/12-004"></label>
+        <label class="field">Issued (date-time group)<span class="row-inline"><input type="text" data-bind="${P}/dtg" data-norender value="${esc(b.dtg || '')}" placeholder="241000I MAR 12"><button class="btn ghost" data-act="mb-dtg">Fill</button></span></label>
+        <label class="field">Classification${sel('mb-cl', P + '/clearance', String(Number(b.clearance) || 0), CLEARANCE.map(c => [String(c[0]), c[1]]))}</label>
+        <label class="field">Signed by<input type="text" data-bind="${P}/issuedBy" data-norender value="${esc(b.issuedBy || '')}" placeholder="Captain Tōdō Akari"></label>
+        <label class="field">Their role<input type="text" data-bind="${P}/issuedRole" data-norender value="${esc(b.issuedRole || '')}" placeholder="Kagaribi 01 · OC Kagaribi Squadron"></label>
+        <label class="field">Map for Discord${sel('mb-main', P + '/mainMap', b.mainMap || 'sector', [['sector', 'Sector map'], ['theatre', 'Theatre map']])}</label>
+        <label class="field">Issued by (top line)<input type="text" data-bind="${P}/issuer" data-norender value="${esc(b.issuer || '')}" placeholder="United Nations · Far East Command"></label>
+        <label class="field">Unit (under it)<input type="text" data-bind="${P}/unit" data-norender value="${esc(b.unit || '')}" placeholder="77th Tactical Evaluation Battalion “Lantern”"></label></div>
+      <label class="field wide">Mission (the box at the top)<textarea rows="3" data-bind="${P}/mission" data-norender placeholder="Who does what, where, and why. One or two sentences.">${esc(b.mission || '')}</textarea></label>
+      <label class="field wide">Discord summary<textarea rows="3" data-bind="${P}/summary" data-norender placeholder="Three or four sentences for the Discord post. Leave empty to use the opening of the first section.">${esc(b.summary || '')}</textarea></label>
+      <h3 style="margin-top:14px">Sections and figures</h3>
+      <p class="small muted" style="margin:0 0 6px">Text uses the intelligence report style: “## 1. Situation” for a numbered section, “### ” for a sub-heading, “| a | b |” rows for a table, “- ” for bullets, <b>**bold**</b>. Figures are numbered in order.</p>
+      ${b.blocks.map(blk).join('') || '<div class="empty">No sections yet.</div>'}
+      <div class="btn-row" style="margin-top:8px"><button class="btn ghost" data-act="mb-blk-add" data-k="md">${icon('plus', 12)} Text</button><button class="btn ghost" data-act="mb-blk-add" data-k="fig">${icon('plus', 12)} Figure</button><button class="btn ghost" data-act="mb-blk-add" data-k="note">${icon('plus', 12)} Note box</button><button class="btn ghost" data-act="mb-blk-add" data-k="sign">${icon('plus', 12)} Sign-off</button></div>`;
+  }
+  if (tab === 'theatre') {
+    if (!S.ui.intel || S.ui.intel.mb !== E.id || S.ui.intel.r.maps[0] !== b.theatre) S.ui.intel = { mb: E.id, isNew: false, r: { maps: [b.theatre] }, map: 0, pick: (S.ui.intel && S.ui.intel.mb === E.id) ? S.ui.intel.pick : null, tab: 'maps' };
+    b.theatre.title = b.theatre.title || 'Theatre';
+    S.ui.intel.r.world = S.ui.intel.r.world || { adds: [], updates: [] };
+    const ed = intelEditMap(b.theatre, 0).replace(/<button class="btn ghost" data-act="intel-f-world"[^>]*>[^<]*<\/button>/g, '')
+      .replace(/<label class="field">Figure title<input[^>]*><\/label>\s*<label class="field wide">Caption<input[^>]*><\/label>/, '');
+    body = `<p class="small muted" style="margin-top:0">The theatre map is the live world map (BETA territory, fronts, hives and bases) with this briefing’s own symbols on top: BETA tracks, friendly axes, air bridges, positions. Its caption is set on the figure in the Document tab.</p>${ed}`;
+  }
+  if (tab === 'sector') {
+    const sec = b.sector;
+    body = `<p class="small muted" style="margin-top:0">A schematic of the fight, north up. Pick the ground, set the phase lines, then place units, BETA axes and zones. Phase panels reuse this ground.</p>
+      <div class="btn-row" style="margin-bottom:6px"><span class="small"><b>Ground preset:</b></span>${Object.keys(MB_PRESETS).map(k => `<button class="btn ${sec.preset === k ? 'primary' : 'ghost'}" data-act="mb-preset" data-p="${k}">${esc(MB_PRESETS[k].name)}</button>`).join('')}</div>
+      <div class="ie-preview intel-doc">${mbPickHint('s')}<div class="mb-wrap">${mbSectorSvg(sec, sec.items, { pick: !!(E.pick && E.pick.tg === 's'), tg: 's' })}</div></div>
+      <h3>On the map</h3>${mbItemsEditor(sec.items, 's', `${P}/sector/items`)}
+      <div style="margin-top:14px"><div><h3>Ground, west to east</h3><div class="scroll-x"><table class="data"><thead><tr><th>Name</th><th>Kind</th><th>Width</th><th></th></tr></thead><tbody>
+        ${sec.bands.map((bd, i) => `<tr><td><input type="text" data-bind="${P}/sector/bands/${i}/name" value="${esc(bd.name || '')}" aria-label="Name"></td><td>${sel(`mbbk-${i}`, `${P}/sector/bands/${i}/kind`, bd.kind, MB_BAND_KINDS)}</td>
+          <td><input type="number" step="0.1" data-bind="${P}/sector/bands/${i}/w" data-type="number" value="${bd.w}" style="width:70px" aria-label="Width"></td><td><button class="btn ghost" data-act="mb-band-del" data-i="${i}" aria-label="Remove">${icon('x', 14)}</button></td></tr>`).join('')}</tbody></table></div>
+        <div class="btn-row"><button class="btn ghost" data-act="mb-band-add">${icon('plus', 12)} Band</button><button class="btn ghost" data-act="mb-refresh">Redraw</button></div></div>
+      <div style="margin-top:12px"><h3>Phase lines</h3><div class="scroll-x"><table class="data"><thead><tr><th>Name</th><th>Note</th><th>Height (0 top – ${MB_H})</th><th>Trench</th><th></th></tr></thead><tbody>
+        ${sec.lines.map((l, i) => `<tr><td><input type="text" data-bind="${P}/sector/lines/${i}/name" value="${esc(l.name || '')}" aria-label="Name" style="width:110px"></td><td><input type="text" data-bind="${P}/sector/lines/${i}/note" data-norender value="${esc(l.note || '')}" aria-label="Note"></td>
+          <td><input type="number" data-bind="${P}/sector/lines/${i}/y" data-type="number" value="${l.y}" style="width:70px" aria-label="Height"></td><td><input type="checkbox" data-bind="${P}/sector/lines/${i}/trench" ${l.trench ? 'checked' : ''} aria-label="Trench"></td><td><button class="btn ghost" data-act="mb-line-del" data-i="${i}" aria-label="Remove">${icon('x', 14)}</button></td></tr>`).join('')}</tbody></table></div>
+        <div class="btn-row"><button class="btn ghost" data-act="mb-line-add">${icon('plus', 12)} Phase line</button><button class="btn ghost" data-act="mb-refresh">Redraw</button></div>
+        <div class="form-grid" style="margin-top:8px"><label class="field">Map break at height (0 for none)<input type="number" data-bind="${P}/sector/breakY" data-type="number" value="${sec.breakY || 0}"></label><label class="field">Break label<input type="text" data-bind="${P}/sector/breakLabel" data-norender value="${esc(sec.breakLabel || '')}" placeholder="MAP BREAK · ABOUT 40 KM CUT"></label></div></div></div>`;
+  }
+  if (tab === 'phases') {
+    body = `<p class="small muted" style="margin-top:0">Each phase is a small copy of the sector map’s ground and phase lines, with only that phase’s moves on it. Labels are left off at that size, so keep the symbols big and simple.</p>
+      ${b.phases.map((ph, i) => { const Q = `${P}/phases/${i}`; return `<section class="mb-ph-ed"><div class="mb-blk-h"><b>Phase ${i + 1}</b><span class="spacer"></span><button class="btn ghost" data-act="mb-it-copyall" data-tg="${i}" title="Copy the sector map's units, arrows and zones">Copy from the sector map</button><button class="btn ghost" data-act="mb-phase-del" data-i="${i}">Remove phase</button></div>
+        <div class="grid g2" style="align-items:start"><div><div class="form-grid"><label class="field">Name<input type="text" data-bind="${Q}/name" data-norender value="${esc(ph.name || '')}" placeholder="PHASE 1 · SCREEN"></label><label class="field">When<input type="text" data-bind="${Q}/when" data-norender value="${esc(ph.when || '')}" placeholder="Night of 25 March"></label></div>
+          <label class="field wide">What happens<textarea rows="4" data-bind="${Q}/text" data-norender>${esc(ph.text || '')}</textarea></label></div>
+          <div class="ie-preview intel-doc">${mbPickHint(i)}<div class="mb-wrap">${mbSectorSvg(b.sector, ph.items || [], { small: true, pick: !!(E.pick && String(E.pick.tg) === String(i)), tg: i })}</div></div></div>
+        ${mbItemsEditor(ph.items || [], i, `${Q}/items`)}</section>`; }).join('')}
+      <div class="btn-row" style="margin-top:8px"><button class="btn ghost" data-act="mb-phase-add">${icon('plus', 12)} Add a phase</button></div>`;
+  }
+  if (tab === 'charts') body = `<h3 style="margin-top:0">Command chart</h3>
+      <p class="small muted" style="margin:0 0 6px">One unit a line, indented two spaces under the unit above it: <code>NAME | second line | colour</code>. Colours: top, un, focus, own, allied, hostile, muted. A line starting <code>Support:</code> begins the row of supporting units along the bottom.</p>
+      <div class="grid g2" style="align-items:start"><textarea rows="16" class="mono" data-bind="${P}/org" data-norender aria-label="Command chart">${esc(b.org || '')}</textarea><div class="intel-doc mb-prev"><div class="mb-wrap plain">${mbOrgSvg(b.org)}</div><div class="btn-row"><button class="btn ghost" data-act="mb-refresh">Redraw</button></div></div></div>
+      <h3 style="margin-top:16px">Timeline</h3>
+      <p class="small muted" style="margin:0 0 6px">Days first, then events. A day: <code>24 MAR | Alert</code> (add <code>| *</code> to pick it out). An event: <code>24 MAR 04:30 | ALERT | J2 warning issued | hq</code>. Colours: hq, un, own, allied, beta. <code>Note: …</code> adds a line underneath.</p>
+      <div class="grid g2" style="align-items:start"><textarea rows="14" class="mono" data-bind="${P}/timeline" data-norender aria-label="Timeline">${esc(b.timeline || '')}</textarea><div class="intel-doc mb-prev"><div class="mb-wrap plain">${mbTimelineSvg(b.timeline)}</div><div class="btn-row"><button class="btn ghost" data-act="mb-refresh">Redraw</button></div></div></div>`;
+  if (tab === 'diagrams') { const cv = b.cavein = b.cavein || {}; const Q = `${P}/cavein`;
+    body = `<h3 style="margin-top:0">Cross-section</h3>
+      <p class="small muted" style="margin:0 0 6px">West to east, one band a line: <code>NAME | note | height 0–100 | trees, town, ice, water or none | width</code>. Use “/” in the note for a new line.</p>
+      <div class="grid g2" style="align-items:start"><textarea rows="7" class="mono" data-bind="${P}/cross" data-norender aria-label="Cross-section">${esc(b.cross || '')}</textarea><div class="intel-doc mb-prev"><div class="mb-wrap">${mbCrossSvg(b.cross) || '<p class="small muted" style="padding:10px">Nothing yet.</p>'}</div><div class="btn-row"><button class="btn ghost" data-act="mb-refresh">Redraw</button></div></div></div>
+      <h3 style="margin-top:16px">Laser threat and the AL window</h3>
+      <p class="small muted" style="margin:0 0 6px">The steps on the right, one a line: <code>CODEWORD | what happens | grey, brown, green or red</code>.</p>
+      <div class="grid g2" style="align-items:start"><textarea rows="6" class="mono" data-bind="${P}/laser" data-norender aria-label="AL window steps">${esc(b.laser || '')}</textarea><div class="intel-doc mb-prev"><div class="mb-wrap">${mbLaserSvg(b.laser)}</div><div class="btn-row"><button class="btn ghost" data-act="mb-refresh">Redraw</button></div></div></div>
+      <h3 style="margin-top:16px">Cavern strike</h3>
+      <div class="grid g2" style="align-items:start"><div class="form-grid">
+        <label class="field">Strike title<input type="text" data-bind="${Q}/title" data-norender value="${esc(cv.title || '')}" placeholder="LANDSLIDE, 04:40"></label><label class="field wide">Who strikes<input type="text" data-bind="${Q}/sub" data-norender value="${esc(cv.sub || '')}"></label>
+        <label class="field">Cut off behind (comma list)<input type="text" data-bind="${Q}/behind" data-norender value="${esc(cv.behind || '')}" placeholder="LASER, FORT, MASS"></label><label class="field wide">Under them<input type="text" data-bind="${Q}/behindNote" data-norender value="${esc(cv.behindNote || '')}"></label>
+        <label class="field">Forced up<input type="text" data-bind="${Q}/forced" data-norender value="${esc(cv.forced || '')}" placeholder="DESTROYER"></label><label class="field">Beside the arrow<input type="text" data-bind="${Q}/forcedNote" data-norender value="${esc(cv.forcedNote || '')}"></label>
+        <label class="field">Our line<input type="text" data-bind="${Q}/end" data-norender value="${esc(cv.end || '')}" placeholder="ANVIL"></label><label class="field">Ground label<input type="text" data-bind="${Q}/ground" data-norender value="${esc(cv.ground || '')}" placeholder="GROUND · FROZEN TO 2 M"></label>
+        <label class="field wide">Box at the bottom<input type="text" data-bind="${Q}/note" data-norender value="${esc(cv.note || '')}"></label></div>
+        <div class="intel-doc mb-prev"><div class="mb-wrap">${mbCaveSvg(cv)}</div><div class="btn-row"><button class="btn ghost" data-act="mb-refresh">Redraw</button></div></div></div>`; }
+  if (tab === 'preview') body = `<div class="intel-sheet">${mbDocHtml(Object.assign({}, m, { brief: b }))}</div>`;
+  return `<div class="wide-drawer"></div><header><div><p class="kicker">OPERATIONS DIVISION · MISSION BRIEFING</p><h2>${E.isNew ? 'Build the briefing' : 'Edit the briefing'}</h2><p>${esc(m.name)}${m.scheduledFor ? ' · ' + esc(fmtCampaign(m.scheduledFor)) : ''}</p></div>
+      <button class="btn ghost" data-act="close-drawer" aria-label="Close">${icon('x')}</button></header>
+    <div class="body">${tabsHtml('ui/mb/tab', tab, tabs)}${body}</div>
+    <footer><button class="btn primary" data-act="mb-save">Save</button><button class="btn" data-act="mb-save" data-open="1">Save and view</button>${!E.isNew ? '<button class="btn ghost" data-act="mb-remove">Remove the briefing</button>' : ''}<button class="btn ghost" data-act="close-drawer">Cancel</button></footer>`;
+});
+function mbClean(b) {
+  const out = clone(b);
+  ['title', 'sub', 'docType', 'ref', 'dtg', 'issuer', 'unit', 'issuedBy', 'issuedRole', 'mission', 'summary', 'org', 'timeline', 'cross', 'laser'].forEach(k => { out[k] = String(out[k] || '').trim(); if (!out[k]) delete out[k]; });
+  out.clearance = Number(out.clearance) || 0;
+  const cleanItem = it => { const g = Object.assign({}, it); ['label', 'sub'].forEach(k => { if (!g[k]) delete g[k]; }); ['x', 'y', 'r', 'w', 'h', 'size'].forEach(k => { if (g[k] == null || g[k] === '' || !isFinite(Number(g[k]))) delete g[k]; else g[k] = Number(g[k]); }); if (!g.dash) delete g.dash; return g; };
+  const placed = it => mbItem(it.t)[2] === 'pt' ? it.x != null && it.y != null : (it.pts || []).length >= (mbItem(it.t)[2] === 'area' ? 3 : 2);
+  out.sector = Object.assign({}, out.sector, { items: (out.sector.items || []).map(cleanItem).filter(placed), lines: (out.sector.lines || []).filter(l => l.name).map(l => Object.assign({}, l, { y: Number(l.y) || 0 })), bands: (out.sector.bands || []).filter(x => x.kind).map(x => Object.assign({}, x, { w: Number(x.w) || 1 })) });
+  if (!(Number(out.sector.breakY) > 0)) { delete out.sector.breakY; delete out.sector.breakLabel; }
+  out.phases = (out.phases || []).map(p => Object.assign({}, p, { items: (p.items || []).map(cleanItem).filter(placed) }));
+  if (out.theatre) { delete out.theatre.title; out.theatre.features = (out.theatre.features || []).filter(f => (f.points || []).length); }
+  out.blocks = (out.blocks || []).filter(x => x.k !== 'md' || String(x.text || '').trim());
+  out.updatedAt = nowIso();
+  return out;
+}
+ACTIONS['mb-save'] = d => {
+  const E = mbE(), raw = clone(S.store.missions[E.id]); if (!raw) { toast('That mission is gone.', true); return; }
+  raw.brief = mbClean(E.b);
+  run(async () => {
+    await Data.put('missions', E.id, raw);
+    await Data.audit('mission.briefing', 'mission', E.id, `${raw.name}: briefing ${E.isNew ? 'written' : 'edited'}`).catch(() => {});
+    E.isNew = false;
+    if (d.open) { S.ui.drawer = null; S.ui.briefingId = E.id; go('briefing'); window.scrollTo(0, 0); }
+  }, 'Briefing saved.');
+};
+ACTIONS['mb-remove'] = () => { const E = mbE(), raw = clone(S.store.missions[E.id]); if (!raw) return;
+  askConfirm(`Remove the full briefing from “${raw.name}”? The mission, its objective and its plain briefing text stay.`, 'Remove briefing', () => run(async () => { delete raw.brief; await Data.put('missions', E.id, raw); await Data.audit('mission.briefing', 'mission', E.id, `${raw.name}: briefing removed`).catch(() => {}); S.ui.drawer = null; }, 'Briefing removed.'), true); };
+/* The mission editor gets a way in too. */
+{ const _missionEditMb = DRAWERS['mission-edit'];
+  DRAWERS_REG('mission-edit', d => { const html = _missionEditMb(d), e = S.ui.edit, m = e && !e.isNew && e.m ? get('missions', e.m.id) : null;
+    return m && S.isGm ? html.replace('<footer><div class="btn-row">', `<footer><div class="btn-row"><button class="btn ghost" data-act="mb-edit" data-id="${esc(m.id)}">${icon('pen', 14)} ${mbBrief(m) ? 'Edit briefing' : 'Build briefing'}</button>`) : html; }); }
+if (typeof PAGE_HELP !== 'undefined' && PAGE_HELP.briefing) PAGE_HELP.briefing.intro = (PAGE_HELP.briefing.intro || '') + ' A full briefing (maps, phase panels, command chart, timeline) is built with Build the briefing, and posts to Discord as a summary with the main map and a link back here.';
+
+
 /* start-up: every module has registered its routes, drawers and actions */
 'use strict';
 markGmRoutes();

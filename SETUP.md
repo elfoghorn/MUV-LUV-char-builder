@@ -163,6 +163,20 @@ Rounds are equipment records with the type **Ammunition**: UN-pattern rounds for
 
 **Export as Word** on a character sheet makes a `.docx` file, which Google Docs opens directly. To turn exports into Google Docs automatically, each player does this once in Google Drive: **Settings (the cog) → General → Convert uploads → Convert uploaded files to Google Docs editor format**. After that, dragging an exported `.docx` into Drive makes it an editable Google Doc. Without the setting, open the file in Drive and choose **File → Save as Google Docs**. CSV exports convert to Google Sheets the same way.
 
+## Mission briefings
+
+Open a mission's **Briefing page** (or **Edit mission**) and choose **Build the briefing**. It starts from the house layout: Situation, Enemy, Ground, Friendly forces, Concept of operations, Coordination, and a sign-off. The editor has these tabs:
+
+- **Document**: the header, the mission box, the Discord summary, and the sections in order. Text is written like an intelligence report. Figures are added as blocks and numbered for you.
+- **Theatre map**: the live world map with the briefing's own symbols, drawn the same way as on intelligence reports.
+- **Sector map**: pick a ground preset (river valley, coast, city, open plain, mountain pass), set the phase lines, then add units, BETA axes, zones and places and click the map to put them down.
+- **Phases**: one small panel per phase, on the same ground, with only that phase's moves.
+- **Chart and timeline**: the command chart as an indented list, and the timeline as one line per day or event. Both redraw as you type.
+- **Diagrams**: the cross-section, the laser threat and AL window, and the cavern strike.
+- **Preview**: the whole briefing as players will see it.
+
+Players see the briefing on the mission's page once the mission is briefed or posted to Discord. **Post to Discord** (on the page) now posts a summary with the briefing's main map and a link straight to the full briefing, like an intelligence report, and **Update the Discord post** edits the same message.
+
 ## Optional: post mission plans and maps to Discord (about 10 minutes)
 
 Command Authority can post a styled **mission plan** (open a mission from the Command Centre, then **Mission plan · Discord**) or the **operations map** (**Map image** on the map's toolbar) straight to a Discord channel. Anyone can download either image as a PNG without this set-up; players can save the map from the Missions page.

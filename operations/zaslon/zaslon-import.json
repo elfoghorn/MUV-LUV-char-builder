@@ -1,0 +1,1388 @@
+{
+ "system": "UNTSF-COMM",
+ "exportedAt": "2026-12-18T12:00:00.000Z",
+ "importMode": "merge",
+ "note": "Operation ZASLON (24–27 March 2012): J2 Warning Report 12/011 (held from players until 24 March, with world map changes), the mission with its full Kagaribi briefing (maps, phase panels, command chart, timeline), and its Combat Console session. Needs the 18 December 2026 update (mission briefings) deployed first. Load with System Administration → Restore from backup, keeping \"Update only the fields in this file\". Then open the mission, assign Kagaribi with \"Assign a whole unit\", and open its Briefing page.",
+ "collections": {
+  "sitreps": {
+   "sit-j2-yakutsk-warn": {
+    "kind": "gm",
+    "category": "assessment",
+    "docType": "Warning report",
+    "title": "J2 Warning Report 12/011: BETA Attack on Yakutsk Expected",
+    "campaignDate": "2012-03-24",
+    "at": "2026-12-18T11:00:00.000Z",
+    "clearance": 1,
+    "ref": "UNFEC J2 WARNREP 12/011",
+    "dtg": "240400I MAR 12",
+    "period": "20–24 MAR 2012",
+    "originator": "UN Far East Command, J2 (Intelligence)",
+    "distribution": "Commander UNFEC; J3; J4; UN Task Force BULWARK; CO 77th TEB; Lantern detachment, Yakutsk; UNTSF-COMM; Soviet Yakutsk Sector command",
+    "sub": "Seismic, radar, LIDAR and orbital sensors show two BETA groups moving on Yakutsk from H23 and H25. An attack within days is highly likely. Four UN battalions go to the southern flank.",
+    "bluf": {
+     "figure": "80–90%",
+     "note": "chance of a BETA attack on Yakutsk by 28 March",
+     "text": "Two BETA groups are moving underground on Yakutsk. **The main attack will come from the south-west, up the Lena valley from H23**, with Laser class. A smaller group from H25 is moving south **under the supply corridor** and could surface behind the city. J2 expects the attack **between 26 and 28 March**. The BETA are after **the depot, the airfield and the convoys**. The line south of the city is only half dug. **A UN task force of four TSF battalions, including the Lantern detachment, will hold the southern flank.**"
+    },
+    "summary": "Soviet sensors at Yakutsk and UN orbital imagery show two BETA groups moving underground towards the city: 35,000–50,000 from Olyokminsk (H23) up the Lena valley, with Laser class, and 15,000–25,000 from Verkhoyansk (H25) under the supply corridor. J2 judges an attack within days highly likely, most likely 26–28 March, aimed at the depot, the airfield and the convoys. The Yakutsk line is half dug. Four UN TSF battalions, including the Lantern detachment, will hold the southern flank while Soviet forces from the north and from H19 prepare to strike the BETA flanks.",
+    "pin": [
+     129.73,
+     62.03
+    ],
+    "text": "## 1. Key judgements\n\n- **KJ-1** **The BETA are about to attack Yakutsk.** Seismic, radar, LIDAR and orbital sensors all show BETA massing on two axes. Highly likely (80–90%).\n- **KJ-2** **The attack is most likely between 26 and 28 March.** The southern group is moving underground at about 15 km a day and is 120–160 km from the Yakutsk line. It could come as early as the night of 25 March. Moderate confidence.\n- **KJ-3** **The main attack will come from the south-west, up the Lena valley from Olyokminsk (H23).** J2 puts this group at 35,000–50,000, with 500–800 Laser class. It is the group that left H19 on 16 March, joined by H23's own strength. Moderate confidence.\n- **KJ-4** **A second group from Verkhoyansk (H25) is moving south underground along Route 3, under the corridor.** It is smaller (15,000–25,000) and deeper. It is likely to surface north or east of Yakutsk, behind the main line and close to the depot. Low confidence on where and when.\n- **KJ-5** **The BETA are after the depot, the airfield and the convoys, not the Soviet line.** This is the pattern of the Starving War since November 2011. Moderate confidence.\n- **KJ-6** **The Yakutsk line is not ready.** Work on the positions south of the city began on 19 March. Frozen ground is slowing the digging, and three of the four UN battalions for the southern flank are still flying in. High confidence.\n\n## 2. What the sensors show\n\n| Sensor | What it shows | Since |\n| --- | --- | --- |\n| Seismic (Soviet array around Yakutsk and the Lena Positions, laid from 20 March under J2 R-2) | Two tracks of deep tremor at 1.2–2 km. The southern track runs north-east from H23 along the Lena valley. The northern track runs south along Route 3 | 22 MAR 0310 |\n| Ground radar (Soviet outposts at Pokrovsk and on the Lena terraces) | Night surface contacts 140–180 km south-west, in groups of 200–600. Assessed as Tank and Soldier class screens that surface, move and go back underground | 23 MAR 2200 |\n| LIDAR (Soviet airborne survey and UN orbital altimetry) | Ground heave of 3–6 cm along 30 km of the Lena terraces south of Pokrovsk. New collapse pits near the H23 monument | 23 MAR |\n| Orbital imagery (UN, four passes a day since 20 March) | Fresh vents and broken snow across 40 km around H23. Heat plumes at H23 three times the February average. No change at the surface of H25 | 22 MAR 1140 |\n| Soviet liaison | Two convoy escorts shadowed by small BETA groups on the road south of Pokrovsk on 23 March. No contact made | 23 MAR |\n\n## 3. Chronology\n\n20 MAR: The first large convoys reach Yakutsk. Soviet engineers start laying seismic sensors around the city and the Lena Positions.\n21 MAR: The Lantern evaluation detachment (77th TEB) arrives at Yakutsk as UN observers, under J2 recommendation R-3.\n22 MAR 0310: The seismic array picks up deep tremor south-west of Pokrovsk, moving north-east.\n22 MAR 1140: An orbital pass shows new vents and broken snow around H23.\n23 MAR: A LIDAR survey finds ground heave on the Lena terraces south of Pokrovsk.\n23 MAR 2200: Ground radar at Pokrovsk picks up the first surface contacts, 180 km south-west.\n24 MAR 0140: A second tremor track is found along Route 3, about 140 km north of Yakutsk, moving south.\n24 MAR 0400: Soviet Yakutsk Sector command asks UN Far East Command for support. Commander UNFEC commits UN Task Force BULWARK, four UN TSF battalions, to hold the southern flank. The Lantern detachment, already at Yakutsk, is the first of them. The other three fly in on the air bridge from 24 March.\n24 MAR 0400: Soviet forces regroup north of the city and at H19 to strike the flanks of the southern group.\n\n## 4. BETA forces\n\n| Group | From | Strength (J2 estimate) | Laser class | Where it is now | Likely aim |\n| --- | --- | --- | --- | --- | --- |\n| South | H23 Olyokminsk, with the west group from H19 | 35,000–50,000 | 500–800, a few Heavy Laser | 120–160 km south-west. Underground, with screens on the surface at night | Pokrovsk, the Lena road and the airfield |\n| North | H25 Verkhoyansk, with the north group from H19 | 15,000–25,000 | Not known | About 140 km north, 1.5–2 km down along Route 3 | Behind the line: the depot, the road east and the river crossing |\n\nExpect Destroyer and Fort class leading across open ground and the river ice, Tank and Soldier class in mass, Grapplers, and Laser class behind. Gleaner swarms were met in H19's upper halls on 16 March and should be expected on the roads.\n\nOne signature on the northern track is narrower and faster than a normal BETA tunnel. J2 cannot match it to a known class. Low confidence.\n\n## 5. The Yakutsk line\n\n| | |\n| --- | --- |\n| Main line | South of the city, from the Lena bank at Tabaga west to the plateau edge. Work began on 19 March. About half dug |\n| Forward screen | Pokrovsk, 75 km south. Outposts and radar only |\n| Ground | Frozen to 2 m. Positions are being blasted out |\n| River | The Lena is frozen. The ice is 1.2–1.5 m thick and will carry Fort class |\n| Southern flank | UN Task Force BULWARK: four UN TSF battalions, including the 77th TEB (Lantern) |\n| North | Soviet TSF and armoured battalions north of the city |\n| H19 | A Soviet TSF regiment in the hive area, with the Amur–Yakutsk railway and the corridor road behind it |\n| Fire support | Two artillery battalions with AL rounds, rocket artillery, a tank battalion on the Pokrovsk road, motor rifle troops in the line, and the Lena River Flotilla |\n| Air | The air bridge runs into Yakutsk airfield. Laser class in range of the airfield would close it |\n\n## 6. Assessment\n\n**6.1 Why now.** The convoys have arrived. Fuel, ammunition and TSF spares for the next advance are now in one place, and the Soviet garrison is split between the north of the city and the corridor. This is the \"most dangerous\" case in J2 INTSUM 12/078. The timing fits the BETA pattern since November: let supply build up, then strike it.\n\n**6.2 Why the south matters most.** The southern group is the larger and has the Laser class. The valley floor is open and the frozen river is a flat road into the city. If Laser class get within range of the airfield, the air bridge stops, and the depot cannot be resupplied or evacuated by air.\n\n**6.3 The north.** The northern group is hard to see and could surface in the same hour as the southern attack. If it does, the Soviet forces north of the city will have to turn to meet it, and their strike on the southern group's flank may come late or not at all. The southern flank should plan to hold without it.\n\n## 7. Outlook — next 7 days\n\n::: cards\nMost likely | An attack on the southern line, 26–28 March | HIGHLY LIKELY · 80–90%\nThe southern group surfaces in the Lena valley and attacks up the river and the road towards Tabaga, with Laser class behind.\n---\nAlternative | Both axes at once | REALISTIC POSSIBILITY · 40–50%\nThe northern group surfaces behind the line, near the depot or the river crossing, while the south attacks.\n---\n!Most dangerous | The southern line breaks | UNLIKELY · 25–35% · HIGH IMPACT\nLaser class reach the airfield, the air bridge stops and the depot is lost.\n:::\n\nProbability language follows the J2 yardstick: remote ≤5%, highly unlikely 10–20%, unlikely 25–35%, realistic possibility 40–50%, likely 55–75%, highly likely 80–90%, almost certain ≥95%.\n\n## 8. Recommendations\n\n- **R-1** Commit UN Task Force BULWARK, four UN TSF battalions including the Lantern detachment, to hold the southern flank. Approved by Commander UNFEC, 0400 24 March.\n- **R-2** Soviet forces north of the city and at H19 to prepare to strike the flanks of the southern group once it is held on the southern line. Hold the next convoys north of Ust-Nera.\n- **R-3** Raise orbital passes over H23 to six a day. Keep the seismic watch on Route 3 around the clock.\n- **R-4** Fly UN stocks of AL rounds and TSF spares into Yakutsk before the attack window.\n- **R-5** The Lantern detachment keeps its evaluation task: record BETA behaviour in the attack, and the unknown signature in particular.\n\n## 9. Intelligence gaps\n\n- When and where the northern group surfaces.\n- What the unknown signature on the northern track is.\n- How many Heavy Laser class are with the southern group.\n- Whether H23 is emptying as H19 did.\n\n::: sign\nPrepared | Senior analyst, Far East desk | UN Far East Command, J2\nApproved | Assistant Chief of Staff, J2 | UN Far East Command\n:::\n\nNext update: 241800Z MAR 12 or on significant change.\n",
+    "world": {
+     "updates": [
+      {
+       "col": "zones",
+       "id": "zone-lena",
+       "field": "threat",
+       "value": 4
+      },
+      {
+       "col": "fronts",
+       "id": "front-kolyma",
+       "field": "threat",
+       "value": 76
+      }
+     ]
+    }
+   }
+  },
+  "missions": {
+   "msn-zaslon": {
+    "name": "Operation ZASLON",
+    "zoneId": "zone-lena",
+    "type": "defence",
+    "threat": 4,
+    "status": "planning",
+    "scheduledFor": "2012-03-26",
+    "objective": "Hold the southern flank of Yakutsk as the anvil with Task Force BULWARK, and keep the Lena road, the depot and the airfield clear until the Soviet hammers strike the BETA flanks.",
+    "briefing": "**OPERATION ZASLON: ALERT ORDER**\nCombined UN–Soviet operation · Soviet Yakutsk Sector command\nFor: 77th TEB \"Lantern\", Yakutsk detachment\n0430, 24 MAR 2012 · Restricted\n\n**SITUATION**\nSoviet sensors have picked up two BETA groups moving underground towards Yakutsk. J2 expects an attack within days, most likely 26–28 March.\n• South: 35,000–50,000 BETA from H23 Olyokminsk, up the Lena valley. Laser class with them.\n• North: 15,000–25,000 from H25 Verkhoyansk, under the supply corridor. Where it surfaces is not known.\n\n**MISSION**\nFour UN TSF battalions (Task Force BULWARK), Lantern among them, hold the southern flank of Yakutsk and keep the southern approach clear: the Lena road, the depot and the airfield. We are the anvil. Once the BETA are held on our line, Soviet forces from north of the city and from H19 sweep in on their flanks.\n\n**SUPPORT**\nSoviet: two artillery battalions with AL rounds, rocket artillery, a tank battalion on the Pokrovsk road, motor rifle troops in the line, and the Lena River Flotilla's gunboats on the ice.\n\n**PHASE LINES**\nGRANITE: Pokrovsk, 75 km south. Forward screen.\nANVIL: Tabaga, the main line. Half dug.\nBASTION: the city edge. The last line. Nothing gets past it.\n\n**FIRST STRIKE**\nLANDSLIDE: before the BETA surface, air and naval strikes collapse their tunnels to force the Destroyers up early, ahead of the Forts and lasers. Kill them on the ice.\n\n**CONDITIONS**\nClear and very cold. −14 °C by day, −27 °C at night. The Lena is frozen, ice 1.2–1.5 m, strong enough to carry a Fort.\n\nRead J2 Warning Report 12/011 on UNTSF-COMM before you post.",
+    "createdAt": "2026-12-18T11:00:00.000Z",
+    "brief": {
+     "docType": "Squadron briefing",
+     "title": "Holding the southern flank of Yakutsk",
+     "sub": "Kagaribi Squadron in Operation ZASLON, the combined UN–Soviet defence of Yakutsk. Read with J2 Warning Report 12/011.",
+     "issuer": "United Nations · Far East Command",
+     "unit": "77th Tactical Evaluation Battalion \"Lantern\" · Kagaribi Squadron",
+     "ref": "77TEB/KAG/12-004",
+     "dtg": "241000I MAR 12",
+     "clearance": 1,
+     "issuedBy": "Captain Tōdō Akari",
+     "issuedRole": "Kagaribi 01 · OC Kagaribi Squadron · 77th TEB \"Lantern\"",
+     "mission": "UN Task Force BULWARK, four UN TSF battalions with Lantern among them, holds the southern flank of Yakutsk from 25 March and keeps the Lena road, the depot and the airfield clear. We are the anvil. Once the BETA are held on our line, Soviet forces from north of the city and from H19 strike their flanks.",
+     "summary": "Two BETA groups are moving underground on Yakutsk: the main one from H23 up the Lena valley, with Laser class, and a smaller one from H25 under the supply corridor. Before they surface, LANDSLIDE collapses their tunnels to force the Destroyers up early. Four UN battalions, Lantern among them, then hold the line south of the city while Soviet forces from the north and from H19 strike the BETA flanks. Flight tasks, maps, codewords and the timeline are in the full briefing.",
+     "mainMap": "sector",
+     "theatre": {
+      "bounds": [
+       113.5,
+       55.6,
+       141,
+       68.6
+      ],
+      "show": {
+       "bases": false,
+       "gridref": true
+      },
+      "features": [
+       {
+        "type": "river",
+        "points": [
+         [
+          112.6,
+          59.45
+         ],
+         [
+          114.9,
+          60.72
+         ],
+         [
+          117.4,
+          60.55
+         ],
+         [
+          120.42,
+          60.37
+         ],
+         [
+          122.6,
+          60.6
+         ],
+         [
+          125.2,
+          60.95
+         ],
+         [
+          127.6,
+          61.12
+         ],
+         [
+          129.15,
+          61.48
+         ],
+         [
+          129.73,
+          62.03
+         ],
+         [
+          129.95,
+          62.6
+         ],
+         [
+          129.6,
+          63.4
+         ],
+         [
+          127.47,
+          63.92
+         ],
+         [
+          125.9,
+          64.7
+         ],
+         [
+          124.4,
+          65.7
+         ],
+         [
+          123.37,
+          66.77
+         ],
+         [
+          124.6,
+          68.0
+         ],
+         [
+          125.9,
+          69.2
+         ]
+        ],
+        "label": "Lena",
+        "lp": [
+         123.6,
+         60.4
+        ],
+        "legend": "-"
+       },
+       {
+        "type": "river",
+        "points": [
+         [
+          129.6,
+          63.43
+         ],
+         [
+          131.6,
+          63.05
+         ],
+         [
+          133.6,
+          62.75
+         ],
+         [
+          135.6,
+          62.65
+         ],
+         [
+          135.2,
+          61.5
+         ],
+         [
+          134.45,
+          60.42
+         ],
+         [
+          132.0,
+          59.4
+         ],
+         [
+          128.8,
+          58.9
+         ],
+         [
+          126.3,
+          58.96
+         ]
+        ],
+        "label": "Aldan",
+        "lp": [
+         133.4,
+         63.15
+        ],
+        "legend": "-"
+       },
+       {
+        "type": "corridor",
+        "points": [
+         [
+          124.9,
+          55.7
+         ],
+         [
+          125.39,
+          58.6
+         ],
+         [
+          126.29,
+          58.96
+         ],
+         [
+          128.0,
+          60.4
+         ],
+         [
+          129.93,
+          61.96
+         ]
+        ],
+        "label": "AMUR–YAKUTSK RAILWAY",
+        "sub": "and corridor road",
+        "legend": "Railway and corridor road",
+        "lp": [
+         121.6,
+         57.75
+        ]
+       },
+       {
+        "type": "corridor",
+        "points": [
+         [
+          129.93,
+          61.96
+         ],
+         [
+          132.5,
+          62.4
+         ],
+         [
+          135.6,
+          62.65
+         ],
+         [
+          138.5,
+          63.3
+         ],
+         [
+          141,
+          63.9
+         ]
+        ],
+        "label": "KOLYMA ROAD",
+        "legend": "Kolyma road",
+        "lp": [
+         137.9,
+         63.25
+        ]
+       },
+       {
+        "type": "airbridge",
+        "points": [
+         [
+          141,
+          64.8
+         ],
+         [
+          136,
+          63.6
+         ],
+         [
+          130.2,
+          62.15
+         ]
+        ],
+        "label": "AIR BRIDGE",
+        "sub": "from Alaska",
+        "legend": "Soviet air bridge",
+        "lp": [
+         137.0,
+         65.35
+        ]
+       },
+       {
+        "type": "beta",
+        "points": [
+         [
+          120.9,
+          60.45
+         ],
+         [
+          122.6,
+          60.68
+         ],
+         [
+          124.6,
+          60.9
+         ],
+         [
+          126.3,
+          61.03
+         ]
+        ],
+        "label": "SOUTH GROUP",
+        "sub": "35,000–50,000 · Laser class",
+        "legend": "BETA track (seismic)",
+        "lp": [
+         121.3,
+         62.0
+        ]
+       },
+       {
+        "type": "beta",
+        "points": [
+         [
+          133.1,
+          67.2
+         ],
+         [
+          132.0,
+          66.0
+         ],
+         [
+          131.0,
+          64.7
+         ],
+         [
+          130.3,
+          63.45
+         ]
+        ],
+        "label": "NORTH GROUP",
+        "sub": "15,000–25,000 · Route 3, 1.5–2 km down",
+        "legend": "BETA track (seismic)",
+        "lp": [
+         126.8,
+         66.3
+        ]
+       },
+       {
+        "type": "warning",
+        "points": [
+         [
+          130.2,
+          63.05
+         ]
+        ],
+        "label": "SURFACING?",
+        "sub": "place not known",
+        "legend": "Where the north group may surface",
+        "lp": [
+         127.0,
+         63.4
+        ],
+        "la": "start"
+       },
+       {
+        "type": "axis",
+        "points": [
+         [
+          130.0,
+          62.75
+         ],
+         [
+          131.3,
+          62.4
+         ],
+         [
+          131.5,
+          61.7
+         ],
+         [
+          130.9,
+          61.05
+         ],
+         [
+          129.7,
+          60.85
+         ]
+        ],
+        "label": "SEVER",
+        "sub": "Soviet north hammer: down the east bank",
+        "legend": "Soviet hammer (planned)",
+        "lp": [
+         134.6,
+         61.75
+        ]
+       },
+       {
+        "type": "axis",
+        "points": [
+         [
+          125.0,
+          55.7
+         ],
+         [
+          125.5,
+          58.4
+         ],
+         [
+          127.0,
+          59.5
+         ],
+         [
+          128.0,
+          60.2
+         ],
+         [
+          128.6,
+          60.85
+         ]
+        ],
+        "label": "YUG",
+        "sub": "regiment from H19, north by rail and road",
+        "legend": "Soviet hammer (planned)",
+        "lp": [
+         126.0,
+         57.2
+        ]
+       },
+       {
+        "type": "area",
+        "points": [
+         [
+          129.6,
+          61.86
+         ]
+        ],
+        "radiusKm": 22,
+        "label": "UN TF BULWARK",
+        "sub": "4 TSF bns on ANVIL, 15 km south of the city",
+        "legend": "UN Task Force BULWARK",
+        "lp": [
+         133.4,
+         60.75
+        ]
+       },
+       {
+        "type": "position",
+        "points": [
+         [
+          129.73,
+          62.03
+         ]
+        ],
+        "label": "YAKUTSK",
+        "sub": "depot · airfield",
+        "legend": "Base or position",
+        "lp": [
+         126.4,
+         62.35
+        ]
+       },
+       {
+        "type": "town",
+        "points": [
+         [
+          129.15,
+          61.48
+         ]
+        ],
+        "label": "Pokrovsk",
+        "legend": "-",
+        "lp": [
+         127.6,
+         61.3
+        ]
+       }
+      ]
+     },
+     "sector": {
+      "preset": "valley",
+      "bands": [
+       {
+        "name": "PLATEAU · TAIGA",
+        "kind": "plateau",
+        "w": 17
+       },
+       {
+        "name": "TERRACES",
+        "kind": "terrace",
+        "w": 16
+       },
+       {
+        "name": "FLOODPLAIN",
+        "kind": "flood",
+        "w": 23.5
+       },
+       {
+        "name": "LENA (ICE)",
+        "kind": "ice",
+        "w": 7.5
+       },
+       {
+        "name": "EAST BANK",
+        "kind": "bank",
+        "w": 22
+       }
+      ],
+      "lines": [
+       {
+        "name": "BASTION",
+        "note": "city edge · last line",
+        "y": 108
+       },
+       {
+        "name": "ANVIL",
+        "note": "Tabaga, 15 km S · main line",
+        "y": 232,
+        "trench": true
+       },
+       {
+        "name": "GRANITE",
+        "note": "Pokrovsk, 75 km S · screen",
+        "y": 512
+       }
+      ],
+      "breakY": 394,
+      "breakX": 330,
+      "breakLabel": "MAP BREAK · ABOUT 40 KM CUT",
+      "items": [
+       {
+        "t": "city",
+        "x": 437,
+        "y": 51,
+        "w": 215,
+        "h": 78,
+        "label": "YAKUTSK"
+       },
+       {
+        "t": "airfield",
+        "x": 475,
+        "y": 30,
+        "label": "airfield"
+       },
+       {
+        "t": "depot",
+        "x": 374,
+        "y": 69,
+        "label": "depot"
+       },
+       {
+        "t": "road",
+        "pts": [
+         [
+          520,
+          600
+         ],
+         [
+          505,
+          520
+         ],
+         [
+          478,
+          420
+         ],
+         [
+          462,
+          330
+         ],
+         [
+          440,
+          240
+         ],
+         [
+          420,
+          140
+         ],
+         [
+          405,
+          60
+         ]
+        ]
+       },
+       {
+        "t": "label",
+        "x": 486,
+        "y": 345,
+        "label": "Lena road",
+        "side": "road",
+        "plain": true,
+        "italic": true,
+        "size": 9.5
+       },
+       {
+        "t": "stream",
+        "pts": [
+         [
+          545,
+          50
+         ],
+         [
+          700,
+          44
+         ]
+        ],
+        "dash": true
+       },
+       {
+        "t": "label",
+        "x": 648,
+        "y": 64,
+        "label": "ice road",
+        "side": "river",
+        "plain": true,
+        "size": 9.5
+       },
+       {
+        "t": "town",
+        "x": 539,
+        "y": 251,
+        "label": "Tabaga"
+       },
+       {
+        "t": "town",
+        "x": 509,
+        "y": 542,
+        "label": "Pokrovsk"
+       },
+       {
+        "t": "zone",
+        "side": "beta",
+        "pts": [
+         [
+          178,
+          288
+         ],
+         [
+          230,
+          280
+         ],
+         [
+          300,
+          284
+         ],
+         [
+          330,
+          292
+         ],
+         [
+          330,
+          366
+         ],
+         [
+          290,
+          372
+         ],
+         [
+          220,
+          370
+         ],
+         [
+          172,
+          364
+         ]
+        ],
+        "label": "EXPECTED LASER\nPOSITIONS",
+        "sub": "12–20 km south of ANVIL"
+       },
+       {
+        "t": "arrow",
+        "side": "beta",
+        "weight": "heavy",
+        "pts": [
+         [
+          612,
+          600
+         ],
+         [
+          610,
+          470
+         ],
+         [
+          606,
+          380
+         ],
+         [
+          608,
+          268
+         ]
+        ],
+        "label": "MAIN AXIS\n(expected)",
+        "sub": "river ice ·\nDestroyer, Fort",
+        "lx": 622,
+        "ly": 330
+       },
+       {
+        "t": "arrow",
+        "side": "beta",
+        "weight": "normal",
+        "pts": [
+         [
+          480,
+          600
+         ],
+         [
+          462,
+          470
+         ],
+         [
+          452,
+          380
+         ],
+         [
+          448,
+          272
+         ]
+        ]
+       },
+       {
+        "t": "arrow",
+        "side": "beta",
+        "weight": "light",
+        "dash": true,
+        "pts": [
+         [
+          250,
+          600
+         ],
+         [
+          252,
+          470
+         ],
+         [
+          250,
+          376
+         ]
+        ]
+       },
+       {
+        "t": "label",
+        "x": 515,
+        "y": 440,
+        "label": "Tank, Soldier\nclass in mass",
+        "side": "beta",
+        "plain": true,
+        "size": 9.5
+       },
+       {
+        "t": "label",
+        "x": 262,
+        "y": 440,
+        "label": "Laser class\nmove up behind",
+        "side": "beta",
+        "plain": true,
+        "size": 9.5
+       },
+       {
+        "t": "unknown",
+        "side": "beta",
+        "x": 812,
+        "y": 54,
+        "r": 38,
+        "anchor": "end",
+        "label": "NORTH GROUP?",
+        "sub": "where it surfaces\nis not known"
+       },
+       {
+        "t": "arrow",
+        "side": "allied",
+        "dash": true,
+        "pts": [
+         [
+          706,
+          48
+         ],
+         [
+          760,
+          150
+         ],
+         [
+          768,
+          260
+         ],
+         [
+          735,
+          330
+         ],
+         [
+          668,
+          352
+         ]
+        ],
+        "label": "SEVER",
+        "sub": "Soviet north\nhammer: down the\neast bank, into\nthe BETA flank",
+        "lx": 774,
+        "ly": 196
+       },
+       {
+        "t": "arrow",
+        "side": "allied",
+        "dash": true,
+        "pts": [
+         [
+          860,
+          560
+         ],
+         [
+          760,
+          540
+         ],
+         [
+          690,
+          470
+         ],
+         [
+          650,
+          440
+         ]
+        ],
+        "label": "YUG",
+        "sub": "from H19 · day 2",
+        "lx": 762,
+        "ly": 574
+       },
+       {
+        "t": "tsf",
+        "side": "un",
+        "x": 430,
+        "y": 492,
+        "anchor": "end",
+        "label": "HALBERD",
+        "sub": "F-15E · screen"
+       },
+       {
+        "t": "tsf",
+        "side": "own",
+        "x": 430,
+        "y": 455,
+        "anchor": "end",
+        "label": "FLARE",
+        "sub": "with Halberd"
+       },
+       {
+        "t": "inf",
+        "side": "un",
+        "x": 456,
+        "y": 528
+       },
+       {
+        "t": "tsf",
+        "side": "un",
+        "x": 585,
+        "y": 205,
+        "label": "MARLIN",
+        "sub": "F/A-18E/F · river end"
+       },
+       {
+        "t": "tsf",
+        "side": "un",
+        "x": 225,
+        "y": 205,
+        "label": "COBALT",
+        "sub": "F-16 · plateau end"
+       },
+       {
+        "t": "inf",
+        "side": "un",
+        "x": 345,
+        "y": 214,
+        "label": "PEKHOTA",
+        "sub": "Soviet motor rifles"
+       },
+       {
+        "t": "armour",
+        "side": "un",
+        "x": 470,
+        "y": 190,
+        "label": "BRONYA",
+        "sub": "Soviet T-80s"
+       },
+       {
+        "t": "tsf",
+        "side": "own",
+        "x": 320,
+        "y": 160,
+        "anchor": "end",
+        "label": "KAGARIBI 01",
+        "sub": "+ SPARK (held)"
+       },
+       {
+        "t": "tsf",
+        "side": "own",
+        "x": 530,
+        "y": 158,
+        "label": "EMBER",
+        "sub": "with Marlin"
+       },
+       {
+        "t": "tsf",
+        "side": "own",
+        "x": 268,
+        "y": 128,
+        "anchor": "end",
+        "label": "WICK",
+        "sub": "with Cobalt"
+       },
+       {
+        "t": "arty",
+        "side": "un",
+        "x": 420,
+        "y": 124,
+        "label": "GROM",
+        "sub": "Soviet guns, AL rounds"
+       },
+       {
+        "t": "naval",
+        "side": "un",
+        "x": 612,
+        "y": 132,
+        "label": "REKA",
+        "sub": "Soviet gunboats on ice"
+       },
+       {
+        "t": "naval",
+        "side": "un",
+        "x": 600,
+        "y": 74,
+        "label": "monitors"
+       },
+       {
+        "t": "arrow",
+        "side": "own",
+        "weight": "light",
+        "dash": true,
+        "pts": [
+         [
+          318,
+          174
+         ],
+         [
+          240,
+          186
+         ],
+         [
+          196,
+          222
+         ],
+         [
+          184,
+          262
+         ],
+         [
+          176,
+          300
+         ],
+         [
+          182,
+          334
+         ]
+        ],
+        "label": "SPARK: laser hunt\nroute along the\nplateau edge",
+        "lx": 14,
+        "ly": 300
+       },
+       {
+        "t": "label",
+        "x": 156,
+        "y": 101,
+        "label": "Laser class north of BASTION can see the airfield",
+        "side": "beta",
+        "size": 9.5
+       }
+      ]
+     },
+     "phases": [
+      {
+       "name": "PHASE 1 · SCREEN",
+       "when": "Night of 25 March",
+       "text": "Flare and Halberd hold GRANITE long enough to get the radar crew and infantry out, find out what’s coming and call the guns. Then everyone comes back through ANVIL before dawn.",
+       "items": [
+        {
+         "t": "arrow",
+         "side": "beta",
+         "pts": [
+          [
+           480,
+           600
+          ],
+          [
+           482,
+           540
+          ]
+         ]
+        },
+        {
+         "t": "arrow",
+         "side": "beta",
+         "pts": [
+          [
+           620,
+           600
+          ],
+          [
+           604,
+           545
+          ]
+         ]
+        },
+        {
+         "t": "tsf",
+         "side": "un",
+         "x": 440,
+         "y": 488
+        },
+        {
+         "t": "tsf",
+         "side": "own",
+         "x": 560,
+         "y": 470
+        },
+        {
+         "t": "arrow",
+         "side": "own",
+         "dash": true,
+         "pts": [
+          [
+           500,
+           455
+          ],
+          [
+           470,
+           300
+          ],
+          [
+           430,
+           250
+          ]
+         ]
+        }
+       ]
+      },
+      {
+       "name": "PHASE 2 · LANDSLIDE AND ANVIL",
+       "when": "From 04:40, 26 March",
+       "text": "LANDSLIDE brings the caverns down. Destroyers forced up early get killed on the ice. When the Forts and lasers surface, we hold ANVIL, and Spark goes for the lasers in the AL window.",
+       "items": [
+        {
+         "t": "zone",
+         "side": "beta",
+         "pts": [
+          [
+           178,
+           288
+          ],
+          [
+           230,
+           280
+          ],
+          [
+           300,
+           284
+          ],
+          [
+           330,
+           292
+          ],
+          [
+           330,
+           366
+          ],
+          [
+           290,
+           372
+          ],
+          [
+           220,
+           370
+          ],
+          [
+           172,
+           364
+          ]
+         ]
+        },
+        {
+         "t": "arrow",
+         "side": "beta",
+         "weight": "heavy",
+         "pts": [
+          [
+           612,
+           470
+          ],
+          [
+           608,
+           268
+          ]
+         ]
+        },
+        {
+         "t": "strike",
+         "x": 600,
+         "y": 330
+        },
+        {
+         "t": "strike",
+         "x": 470,
+         "y": 340
+        },
+        {
+         "t": "strike",
+         "x": 260,
+         "y": 330
+        },
+        {
+         "t": "tsf",
+         "side": "un",
+         "x": 585,
+         "y": 200
+        },
+        {
+         "t": "tsf",
+         "side": "un",
+         "x": 225,
+         "y": 200
+        },
+        {
+         "t": "tsf",
+         "side": "own",
+         "x": 420,
+         "y": 170
+        },
+        {
+         "t": "arrow",
+         "side": "own",
+         "dash": true,
+         "pts": [
+          [
+           380,
+           170
+          ],
+          [
+           250,
+           180
+          ],
+          [
+           190,
+           230
+          ],
+          [
+           182,
+           330
+          ]
+         ]
+        }
+       ]
+      },
+      {
+       "name": "PHASE 3 · HAMMERS",
+       "when": "When KREPOST calls it",
+       "text": "With the BETA held on ANVIL, Sever comes down the east bank and Yug comes up from H19. We keep them pinned until both hammers land. Yug is due on the second day.",
+       "items": [
+        {
+         "t": "zone",
+         "side": "beta",
+         "pts": [
+          [
+           440,
+           300
+          ],
+          [
+           470,
+           268
+          ],
+          [
+           560,
+           256
+          ],
+          [
+           650,
+           268
+          ],
+          [
+           680,
+           300
+          ],
+          [
+           650,
+           332
+          ],
+          [
+           560,
+           344
+          ],
+          [
+           470,
+           332
+          ]
+         ]
+        },
+        {
+         "t": "tsf",
+         "side": "un",
+         "x": 585,
+         "y": 200
+        },
+        {
+         "t": "tsf",
+         "side": "un",
+         "x": 225,
+         "y": 200
+        },
+        {
+         "t": "tsf",
+         "side": "own",
+         "x": 420,
+         "y": 170
+        },
+        {
+         "t": "arrow",
+         "side": "allied",
+         "weight": "heavy",
+         "pts": [
+          [
+           706,
+           48
+          ],
+          [
+           770,
+           200
+          ],
+          [
+           690,
+           300
+          ]
+         ]
+        },
+        {
+         "t": "arrow",
+         "side": "allied",
+         "weight": "heavy",
+         "pts": [
+          [
+           860,
+           580
+          ],
+          [
+           720,
+           480
+          ],
+          [
+           640,
+           350
+          ]
+         ]
+        }
+       ]
+      }
+     ],
+     "org": "KREPOST | Soviet Yakutsk Sector command · runs the operation | top\n  SEVER | north hammer · 2 TSF bns + tanks | allied\n  UN TASK FORCE BULWARK | southern flank · the anvil | focus\n    HALBERD | 12th · F-15E\n    MARLIN | 31st · F/A-18E/F\n    COBALT | 46th · F-16\n    KAGARIBI | 77th TEB Lantern | own\n      FLARE | | own\n      SPARK | | own\n      EMBER | | own\n      WICK | | own\n    LANTERN CONTROL | Command Post Controller | own\n  YUG | hammer from H19 · TSF regiment | allied\nSupport: SOVIET SUPPORT TO BULWARK\n  GROM | guns · rockets\n  BRONYA | tanks\n  PEKHOTA | motor rifles\n  REKA | river flotilla\n  MOLOT | strike aviation\n  OKEAN | Pacific Fleet",
+     "timeline": "24 MAR | Alert\n25 MAR | Prep · screen\n26 MAR | LANDSLIDE · ANVIL | *\n27 MAR | Hammers\n24 MAR 04:30 | 04:30 ALERT | J2 warning issued | hq\n24 MAR 12:00 | UN battalions land | 24–25 MAR, air bridge | un\n24 MAR 20:00 | Move to ANVIL | positions, frames warmed | un\n25 MAR 23:40 | 23:40 SCREEN | Flare + Halberd at GRANITE | un\n26 MAR 04:40 | 04:40 LANDSLIDE | caverns brought down | own\n26 MAR 05:20 | Destroyers up | expected early, alone | beta\n26 MAR 07:30 | Forts + lasers up | HAMMER · OPEN SKY | beta\n26 MAR 18:00 | SEVER strikes | when the BETA are held | allied\n27 MAR 10:00 | YUG lands | from H19, day 2 | allied\nNote: Exact times for the BETA are J2 estimates. LANDSLIDE goes in at 04:40, as long as the seismic watch still has the tunnels.",
+     "cross": "PLATEAU · TAIGA | 100–150 m up. Trees and the slope. / Good cover. The laser hunt route. | 95 | trees | 17\nTERRACES | Open, rising ground. Long sight / lines. Where Laser class will sit. | 40 | none | 17\nFLOODPLAIN | Flat snow, a few villages and the / Lena road. Villages are the only cover. | 14 | town | 21\nLENA · ICE | Ice 1.2–1.5 m. / Carries a Fort. / No cover at all. | 6 | ice | 9\nEAST BANK | Low ground and islands. / BETA can flank across the ice. | 15 | trees | 22",
+     "laser": "HAMMER | Grom fires AL rounds at the laser area. | grey\n | Laser class shoot the shells down. The shells burst into a heavy-metal cloud. | brown\nOPEN SKY | For about 2 rounds laser fire is weak. Jump, cross open ground, strike. | green\nCLOSED SKY | The cloud thins. Back to the ground. | red",
+     "cavein": {
+      "title": "LANDSLIDE, 04:40",
+      "sub": "Molot bombers · Okean missiles · river monitors hit the tunnel heads while the lasers are still below",
+      "behind": "LASER, FORT, MASS",
+      "behindNote": "Forts, lasers and the mass are cut off behind the collapse and have to dig round it",
+      "forced": "DESTROYER",
+      "forcedNote": "Forced up early, alone, on the ice 8–10 km short",
+      "end": "ANVIL",
+      "ground": "GROUND · FROZEN TO 2 M",
+      "note": "The aim: rounds 1–2, Destroyers on open ice, no Forts, no laser fire. Kill them before the rest surfaces (expected round 3)."
+     },
+     "blocks": [
+      {
+       "k": "md",
+       "text": "## 1. Situation\n\nTwo BETA groups are moving underground on Yakutsk. The bigger one, 35,000–50,000 with Laser class, is coming up the Lena valley from Olyokminsk (H23). A smaller one from Verkhoyansk (H25) is moving south under the supply corridor, and nobody knows where it will come up. J2 expects the attack between 26 and 28 March. The BETA are after the depot, the airfield and the convoys. The line south of the city is half dug."
+      },
+      {
+       "k": "fig",
+       "f": "theatre",
+       "caption": "The theatre, 24 March 2012. BETA tracks from seismic watch and orbital imagery (J2 WARNREP 12/011). Soviet hammer routes as planned by KREPOST."
+      },
+      {
+       "k": "md",
+       "text": "## 2. Enemy\n\n| Group | Strength | Laser class | Where, 24 MAR | What we expect |\n| --- | --- | --- | --- | --- |\n| **SOUTH** · H23 + the west group from H19 | 35,000–50,000 | 500–800, a few Heavy Laser | 120–160 km south-west, underground. Screens on the surface at night | The main attack, up the river ice and the floodplain at ANVIL |\n| **NORTH** · H25 + the north group from H19 | 15,000–25,000 | Not known | About 140 km north, 1.5–2 km down along Route 3 | Comes up behind the city, near the depot or the river crossing. When and where: not known |\n\n### Classes to expect\n\n- **Destroyer** and **Fort** leading on the ice and open ground. Destroyer armour is 18 at the front: go for the legs and the rear.\n- **Tank** and **Soldier** class in mass, filling every gap.\n- **Grapplers** going for the tanks and gun lines.\n- **Gleaner** swarms on the roads and convoys.\n- **Laser** class behind, on the terraces.\n\n### Target priority\n\n| # | Target | Why |\n| --- | --- | --- |\n| 1 | **Laser / Heavy Laser** | Each one alive keeps us on the ground and the airfield at risk |\n| 2 | **Fort at the trenches** | Forts break lines. Leg joints, the stinger |\n| 3 | **Destroyers on the ice** | Kill them before the Forts catch up |\n| 4 | **Anything on the convoys** | The depot lives on the road |\n\n### Called shots\n\n| Class | Aim for | What it does |\n| --- | --- | --- |\n| **Destroyer** | Legs; the rear behind the shell | A leg hit slows or stops the charge. The rear is soft compared to the front plate |\n| **Fort** | Leg joints; the stinger | Joints bring it down. Taking the stinger takes away its attack |\n| **Grappler** | Arms | No arms, nothing to grab a tank with |\n| **Laser / Heavy Laser** | The eye | Blinds it. Heavy Laser armour is only 6: anything kills it if you can reach it |"
+      },
+      {
+       "k": "fig",
+       "f": "laser",
+       "caption": "Laser class and the AL window. Outside OPEN SKY, no TSF goes above the skyline in sight of the terraces."
+      },
+      {
+       "k": "note",
+       "title": "What we don't know",
+       "text": "Where the northern group comes up. How many Heavy Laser are south. One seismic signature on the northern track is narrower and faster than any normal BETA tunnel, and J2 can't match it to a known class. Report anything that looks new."
+      },
+      {
+       "k": "md",
+       "text": "## 3. Ground\n\nWe fight in the Lena valley south of the city. The river runs north up the east side of the valley. West of it is the floodplain with the Lena road, then the terraces, then a forested escarpment up to the plateau. Everything is frozen: 30 cm of snow, ground solid to 2 m, river ice 1.2–1.5 m thick. The ice will carry a Fort, so treat the river as a road for the BETA, not a barrier."
+      },
+      {
+       "k": "fig",
+       "f": "sector",
+       "caption": "The southern flank. Schematic, north up. About 40 km is cut out between ANVIL and GRANITE. Friendly positions as at the start of Phase 1. BETA axes are J2’s expectation."
+      },
+      {
+       "k": "fig",
+       "f": "cross",
+       "caption": "Across the valley at ANVIL. Use the ground: the escarpment and the trees are the only real cover from the terraces."
+      },
+      {
+       "k": "md",
+       "text": "## 4. Friendly forces"
+      },
+      {
+       "k": "fig",
+       "f": "org",
+       "caption": "Who’s who. KREPOST runs the operation. BULWARK commands the southern flank. Soviet support units work for BULWARK."
+      },
+      {
+       "k": "md",
+       "text": "### Kagaribi tasks\n\n| Element | Phase 0–1 | Phase 2 | Phase 3 |\n| --- | --- | --- | --- |\n| **KAGARIBI 01** | Squadron command at ANVIL centre. Liaison with BULWARK | Calls HAMMER and OPEN SKY with Grom. Sends the laser hunt | Commits Ember or Wick where the line bends |\n| **FLARE** | Forward to GRANITE with Halberd. Cover the radar outpost's withdrawal, find out what's coming, call the guns. Back through ANVIL before dawn: `GRANITE CLEAR` | Squadron reserve at ANVIL centre. Kill Destroyers that break through | Reserve. First to move if the line breaks |\n| **SPARK** | Held at ANVIL. Prep for the laser hunt, walk the plateau route | Laser hunt: along the plateau edge through the trees, strike the laser groups in the OPEN SKY window | Back on the line, or after the Heavy Laser if it lives |\n| **EMBER** | On ANVIL with Marlin, river end | Destroyers on the ice | Hold the river end |\n| **WICK** | On ANVIL with Cobalt, plateau end | Cover Spark's exit route | Plateau end. If Cobalt is pulled back, Wick holds it alone until relieved |\n\n### Support you can call on\n\n| Callsign | What | Notes |\n| --- | --- | --- |\n| **GROM** | Two artillery battalions with AL rounds, one rocket battalion | Calls go through flight leads or Kagaribi 01 on the sector net. Expect a delay of a round |\n| **MOLOT / OKEAN** | Strike aviation; Pacific Fleet long-range missiles | For LANDSLIDE. Aircraft only fly while the Laser class are underground |\n| **REKA** | Air-cushion gunboats on the ice, two monitors frozen in at the city | One fast run up the ice, on BULWARK's say-so. The monitors fire from the riverfront |\n| **BRONYA / PEKHOTA** | T-80 tank battalion on the road; motor rifles in the trenches | They hold the ground between us. Keep the Grapplers off them |"
+      },
+      {
+       "k": "md",
+       "text": "## 5. Concept of operations\n\n**Intent.** Break the BETA attack in the open before it reaches the trenches. First collapse their tunnels so they come up in the wrong order. Then hold ANVIL, kill the lasers so the airfield stays open, and pin the BETA in place until the Soviet hammers hit their flanks.\n\n### LANDSLIDE: making them come up early"
+      },
+      {
+       "k": "fig",
+       "f": "cavein",
+       "caption": "LANDSLIDE. The seismic array tracks the tunnels as they come up the valley. Before the BETA surface, Molot, Okean and the river monitors bring the caverns down."
+      },
+      {
+       "k": "fig",
+       "f": "phases",
+       "caption": "The plan, phase by phase."
+      },
+      {
+       "k": "md",
+       "text": "### If it goes wrong\n\n| Codeword | Means | What we do |\n| --- | --- | --- |\n| `BACKSTOP` | The northern group has come up behind the city | Sever may have to turn round and fight it, and Cobalt may be sent back to the airfield. We hold ANVIL alone until Yug arrives. Wick covers the plateau end |\n| `BASTION` | ANVIL can't be held | Fall back to the city edge in order, flight by flight, covering each other. No laser gets past BASTION: from there it can see the airfield |"
+      },
+      {
+       "k": "md",
+       "text": "## 6. Coordination\n\n### Nets\n\n| Net | Who |\n| --- | --- |\n| **Squadron** | Kagaribi 01 and all flights |\n| **Lantern** | Lantern Control, the Command Post Controller. Recovery and evaluation reports |\n| **BULWARK** | Task force command and the four UN battalions |\n| **Sector** | KREPOST, Grom, Reka. Russian, with a UN liaison officer on the net. Kagaribi 01 and flight leads only |\n\n### Codewords\n\n| Word | Means |\n| --- | --- |\n| `LANDSLIDE` | The cavern strike is going in |\n| `GRANITE CLEAR` | Forward elements are back through ANVIL |\n| `HAMMER` | AL rounds on the way |\n| `OPEN SKY` | AL window open. Jumping allowed |\n| `CLOSED SKY` | Window shut. Back to the ground |\n| `BACKSTOP` | Northern group behind the city |\n| `BASTION` | Fall back to the city edge |\n\n### Rules on the line\n\n- No jumping above the skyline in sight of the terraces outside OPEN SKY.\n- Report every Laser class you see: grid, count, and whether it's moving.\n- Don't cross the open ice unless you're attacking or OPEN SKY is up.\n- Soviet infantry and tanks share the line with us. Check your fire.\n- A wingman with a damaged frame goes back with an escort. Nobody limps home alone.\n\n### Recovery\n\nDamaged TSFs go to the repair point behind Tabaga. Pilot recovery and casualties go to the field hospital in Yakutsk. Lantern's maintenance crews are at the repair point.\n\n### Cold\n\nNight temperatures down to −27 °C. Warm frames up for ten minutes before you move. Keep ammunition and fuel lines heated. Watch your joints: hydraulics stiffen in the first minutes of a fight.\n\n### Evaluation\n\nWe are still Lantern. Gun cameras and sensor logs on for the whole operation. Called shots, BETA reactions to LANDSLIDE and anything new go in the evaluation report. That includes the unknown signature."
+      },
+      {
+       "k": "fig",
+       "f": "timeline",
+       "caption": "How the operation should run. Phases and the hammers as planned. The BETA get a say."
+      },
+      {
+       "k": "sign"
+      }
+     ],
+     "updatedAt": "2026-12-18T12:00:00.000Z"
+    }
+   }
+  },
+  "consoles": {
+   "con-zaslon": {
+    "name": "Operation ZASLON",
+    "kind": "operation",
+    "missionId": "msn-zaslon",
+    "status": "open",
+    "createdAt": "2026-12-18T11:00:00.000Z",
+    "roster": [],
+    "rounds": [],
+    "conditions": {
+     "terrain": "open",
+     "weather": "clear",
+     "visibility": "night",
+     "range": "long",
+     "enemy": "laser"
+    }
+   }
+  }
+ }
+}
