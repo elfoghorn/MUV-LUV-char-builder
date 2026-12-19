@@ -2385,7 +2385,7 @@ const ACTIONS = {
             Object.assign(p, dossierOnApproval(p, f, now));
             const accepted = (p.claimedQuals || []).filter((_, i) => !f.acceptQuals || f.acceptQuals.indexOf(i) !== -1);
             const br = chargenRules().method === 'roll' ? chargenBracket(f.bracket || p.experienceBracket) : null;
-            if (br) { p.experienceBracket = br.id; p.devSpent = Math.max(p.devSpent || 0, (xpLevel(pilotXp(a.pilotId) + (br.xp || 0)).level - 1) * levelRules().points); }
+            if (br) { p.experienceBracket = br.id; p.startXp = pilotXp(a.pilotId) + (br.xp || 0); if (p.devUsed == null) p.devUsed = 0; }
             if (accepted.length) p.qualifications = (p.qualifications || []).concat(accepted.filter(q => !(p.qualifications || []).some(x => x.title.toLowerCase() === q.title.toLowerCase())).map(q => ({ title: q.title, date: now.slice(0, 10), note: 'Claimed on application' })));
             await Data.put('pilots', a.pilotId, p);
             if (br && br.xp) await awardXp(a.pilotId, br.xp, `Prior service: ${br.label}`, 'award');
@@ -3863,7 +3863,9 @@ route('pilot', 'Eishi File', function () {
       .sort((a, b) => (b.scheduledFor || '').localeCompare(a.scheduledFor || ''));
     const ids = new Set(tsfs.map(t => t.id));
     body = `<div class="grid g2"><div class="plate"><h2>Deployments</h2>${pilotDeploymentsHtml(p.id)}</div>
-      <div class="plate"><h2>Asset service entries</h2>${timelineHtml(list('service').filter(x => ids.has(x.tsfId)).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 12), true)}</div></div>`;
+      <div class="plate"><h2>Asset service entries</h2>${timelineHtml(list('service').filter(x => ids.has(x.tsfId)).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 12), true)}</div></div>
+      ${(() => { const h = xpHistory(p.id), ups = h.filter(x => x.to > x.from && !x.prior).reduce((n, x) => n + x.to - x.from, 0);
+        return `<div class="plate" style="margin-top:16px"><h2>Experience and levels <span class="sub">level ${pilotLevel(p)} · ${pilotXp(p.id).toLocaleString('en-GB')} XP · ${plural(ups, 'level')} gained in service</span></h2>${h.length ? xpHistoryTable(h.reverse()) : '<p class="small muted">No experience awarded yet.</p>'}</div>`; })()}`;
   } else if (tab === 'progression') {
     body = progressionTabHtml(p);
   } else if (tab === 'dossier') {
@@ -6581,8 +6583,9 @@ const PROG_DEFAULTS = {
   xp: { sortie: 100, kill: 5, success: 50, partial: 20, objective: 25 },
   grades: [{ title: 'Probationary', xp: 0 }, { title: 'Qualified', xp: 300 }, { title: 'Veteran', xp: 900 }, { title: 'Elite', xp: 1800 }, { title: 'Ace', xp: 3200 }],
   pointsPerGrade: 4, attrMax: 90, specMinGrade: 2,
-  /* Levels: level 2 at `first` XP, each level after costs `step` more than the last; `points` development points per level. */
-  levels: { max: 50, first: 100, step: 10, points: 1 },
+  /* Levels: level 2 at `first` XP, each level after costs `step` more than the last. Reaching each level up to `until` gives
+     `points` development points; each level after that gives `after`. */
+  levels: { max: 50, first: 100, step: 10, points: 3, until: 15, after: 1 },
   qualifications: [{ title: 'Combat Qualified', sorties: 1 }, { title: 'Veteran Surface Pilot', sorties: 10 }, { title: 'Flight Lead', grade: 3 }, { title: 'BETA Ace', kills: 50 }],
   specialisations: [
     { code: 'storm_vanguard', name: 'Storm Vanguard', description: 'Close assault at the head of the formation.', mods: { meleeHit: 10, closeEvade: 5 } },
@@ -6606,15 +6609,40 @@ function progRules() { const o = get('settings', 'progression_rules') || {}; con
 const pilotXp = pid => list('xplog').filter(x => x.pilotId === pid).reduce((s, x) => s + (Number(x.amount) || 0), 0);
 function gradeOf(xp) { const g = progRules().grades; let i = 0; g.forEach((x, n) => { if (xp >= x.xp) i = n; }); return { index: i + 1, title: g[i].title, next: g[i + 1] || null, floor: g[i].xp }; }
 /* Levels 1 to 50 from experience. Development points now come from levels (grades keep their titles, qualifications and specialisation). */
-function levelRules() { const L = Object.assign({ max: 50, first: 100, step: 10, points: 1 }, progRules().levels || {}); return { max: Math.max(2, Math.round(L.max)), first: Math.max(1, Number(L.first) || 100), step: Math.max(0, Number(L.step) || 0), points: Math.max(0, Number(L.points) || 0) }; }
+function levelRules() { const L = Object.assign({ max: 50, first: 100, step: 10, points: 3, until: 15, after: 1 }, progRules().levels || {}); const n = (v, d) => Math.max(0, v == null || v === '' || isNaN(Number(v)) ? d : Number(v));
+  return { max: Math.max(2, Math.round(L.max)), first: Math.max(1, Number(L.first) || 100), step: n(L.step, 0), points: n(L.points, 3), until: Math.round(n(L.until, 15)), after: n(L.after, 1) }; }
+/* Development points for reaching level n, and in total for levels 2 to n. */
+function levelPoints(n, L) { L = L || levelRules(); return n <= 1 ? 0 : n <= L.until ? L.points : L.after; }
+function levelPointsTo(n, L) { L = L || levelRules(); let s = 0; for (let k = 2; k <= n; k++) s += levelPoints(k, L); return s; }
 function levelXp(n, L) { L = L || levelRules(); const k = Math.max(0, n - 1); return Math.round(L.first * k + L.step * k * (k - 1) / 2); }
 function xpLevel(xp) {
   const L = levelRules(); let lv = 1;
   while (lv < L.max && xp >= levelXp(lv + 1, L)) lv++;
-  return { level: lv, max: L.max, floor: levelXp(lv, L), next: lv < L.max ? levelXp(lv + 1, L) : null, points: L.points };
+  return { level: lv, max: L.max, floor: levelXp(lv, L), next: lv < L.max ? levelXp(lv + 1, L) : null, points: levelPoints(lv + 1, L) };
 }
 const pilotLevel = p => xpLevel(pilotXp(p.id)).level;
-function devPoints(p) { const lv = xpLevel(pilotXp(p.id)); return Math.max(0, (lv.level - 1) * lv.points - (p.devSpent || 0)); }
+/* Experience a pilot joined with (prior service). Its levels give no development points. Older records keep it only in the log. */
+function startXp(p) {
+  if (p && p.startXp != null) return Number(p.startXp) || 0;
+  return list('xplog').filter(x => x.pilotId === (p && p.id) && x.source === 'award' && /^Prior service/.test(x.reason || '')).reduce((s, x) => s + (Number(x.amount) || 0), 0);
+}
+/* Points actually spent on attributes. Older records mixed the points held back for starting experience into devSpent
+   (worked out with the rules of the day: 4 a grade, or 1 a level), so take those back out. */
+function devUsed(p) {
+  if (p.devUsed != null) return Number(p.devUsed) || 0;
+  const sx = startXp(p), held = sx ? Math.max((gradeOf(sx).index - 1) * (Number(progRules().pointsPerGrade) || 4), xpLevel(sx).level - 1) : 0;
+  return Math.max(0, (p.devSpent || 0) - held);
+}
+function devPoints(p) { return Math.max(0, levelPointsTo(xpLevel(pilotXp(p.id)).level) - levelPointsTo(xpLevel(startXp(p)).level) - devUsed(p)); }
+/* Each experience award in order, with the running total and any levels it reached. */
+function xpHistory(pid) {
+  const p = get('pilots', pid) || { id: pid }, L = levelRules(); let total = 0, start = null;
+  return list('xplog').filter(x => x.pilotId === pid).sort((a, b) => (a.at || '').localeCompare(b.at || '')).map(x => {
+    const from = xpLevel(total).level; total += Number(x.amount) || 0; const to = xpLevel(total).level;
+    const prior = x.source === 'award' && /^Prior service/.test(x.reason || '');
+    return { at: x.at, reason: x.reason, amount: Number(x.amount) || 0, total, from, to, prior, points: prior ? 0 : levelPointsTo(to, L) - levelPointsTo(from, L) };
+  });
+}
 const levelBadge = p => `<span class="level-badge" title="Level ${pilotLevel(p)} of ${levelRules().max}">LV ${pilotLevel(p)}</span>`;
 function pilotRecord(pid) {
   const rows = list('missions').filter(m => m.status === 'complete').map(m => (m.assignments || []).find(a => a.pilotId === pid)).filter(Boolean);
@@ -6628,7 +6656,7 @@ async function awardXp(pid, amount, reason, source, missionId) {
   await Data.put('xplog', newId('xp'), { pilotId: pid, amount, reason, source, missionId: missionId || null, at: nowIso(), actor: actorLabel() });
   const after = xpLevel(pilotXp(pid)).level;
   if (after <= before) return null;
-  const p = get('pilots', pid) || {}, pts = (after - before) * levelRules().points;
+  const p = get('pilots', pid) || {}, pts = /^Prior service/.test(reason || '') ? 0 : levelPointsTo(after) - levelPointsTo(before);
   await Data.audit('pilot.level', 'pilot', pid, `${p.callsign || p.fullName || 'Pilot'} reached level ${after} (+${plural(pts, 'development point')})`).catch(() => {});
   return { pid, name: p.callsign || p.fullName || 'Pilot', from: before, to: after, points: pts };
 }
@@ -6665,11 +6693,11 @@ function progressionTabHtml(p) {
   const r = progRules(), xp = pilotXp(p.id), g = gradeOf(xp), pts = devPoints(p), rec = pilotRecord(p.id), mine = !S.readOnly && (S.isGm || p.id === S.pilotId);
   const f = S.ui.form.dev && S.ui.form.dev.id === p.id ? S.ui.form.dev : (S.ui.form.dev = { id: p.id, add: {} });
   const pending = Object.values(f.add).reduce((s, n) => s + n, 0), sp = specOf(p);
-  const log = list('xplog').filter(x => x.pilotId === p.id).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 15);
+  const log = xpHistory(p.id).reverse().slice(0, 15);
   const pct = g.next ? Math.round((xp - g.floor) / (g.next.xp - g.floor) * 100) : 100, lv = xpLevel(xp), lpct = lv.next ? Math.round((xp - lv.floor) / (lv.next - lv.floor) * 100) : 100;
   return `<div class="grid g4" style="margin-bottom:16px"><div class="plate metric"><b>${lv.level}<small class="muted"> / ${lv.max}</small></b><span>Level</span></div><div class="plate metric"><b>${gradeBadge(p)}</b><span>Grade ${g.index}</span></div><div class="plate metric"><b>${xp.toLocaleString('en-GB')}</b><span>Experience</span></div>
       <div class="plate metric ${pts ? 'warn' : ''}"><b>${pts}</b><span>Development points</span></div></div>
-    <div class="plate"><h2>Next level</h2>${lv.next ? `<div class="track" style="height:10px"><span class="base" style="width:${lpct}%"></span></div><p class="small muted">${(lv.next - xp).toLocaleString('en-GB')} XP to level ${lv.level + 1}. Each level gives ${plural(lv.points, 'development point')} to raise an attribute.</p>` : `<p class="small">Level ${lv.max}: the highest level.</p>`}
+    <div class="plate"><h2>Next level</h2>${lv.next ? `<div class="track" style="height:10px"><span class="base" style="width:${lpct}%"></span></div><p class="small muted">${(lv.next - xp).toLocaleString('en-GB')} XP to level ${lv.level + 1}, which gives ${plural(lv.points, 'development point')} to raise attributes. Levels up to ${levelRules().until} give ${levelRules().points} each, then ${levelRules().after} each.</p>` : `<p class="small">Level ${lv.max}: the highest level.</p>`}
       <p class="small">${g.next ? `${(g.next.xp - xp).toLocaleString('en-GB')} XP to the ${esc(g.next.title)} grade.` : 'Highest grade reached.'}</p>
       <p class="small">${rec.sorties} completed sorties · ${rec.kills} confirmed BETA kills</p></div>
     <div class="grid g2" style="margin-top:16px"><div class="plate"><h2>Attribute development <span class="sub">cap ${r.attrMax}</span></h2>
@@ -6680,7 +6708,12 @@ function progressionTabHtml(p) {
     <div class="plate"><h2>Specialisation</h2>${sp ? `<p><b>${esc(sp.name)}</b></p><p class="small muted">${esc(sp.description)}</p><p class="small">${esc(specModsText(sp.mods))}</p>${S.isGm ? '' : '<p class="small muted">Changing specialisation is Command Authority’s decision.</p>'}` : ''}
       ${!sp && g.index < r.specMinGrade && !S.isGm ? `<p class="small muted">Available from ${esc(r.grades[r.specMinGrade - 1].title)} grade.</p>` : ''}
       ${(!sp && (g.index >= r.specMinGrade || S.isGm) && mine) || S.isGm ? `<div class="spec-list">${r.specialisations.map(x => `<button class="spec-card ${p.specialisation === x.code ? 'on' : ''}" data-act="spec-choose" data-code="${x.code}"><b>${esc(x.name)}</b><span class="small muted">${esc(x.description)}</span><span class="small">${esc(specModsText(x.mods))}</span></button>`).join('')}</div>` : ''}</div></div>
-    <div class="plate" style="margin-top:16px"><h2>Experience record</h2>${log.length ? `<table class="data"><tbody>${log.map(x => `<tr><td class="small">${fmtDate(x.at)}</td><td>${esc(x.reason)}</td><td class="num"><b>+${x.amount}</b></td></tr>`).join('')}</tbody></table>` : '<p class="small muted">No experience yet.</p>'}</div>`;
+    <div class="plate" style="margin-top:16px"><h2>Experience record</h2>${log.length ? xpHistoryTable(log) : '<p class="small muted">No experience yet.</p>'}</div>`;
+}
+/* The experience table for the personnel file: newest first, level-ups marked. */
+function xpHistoryTable(rows) {
+  return `<div class="scroll-x"><table class="data xp-hist"><thead><tr><th>Date</th><th>Experience</th><th class="num">XP</th><th class="num">Total</th><th>Level</th></tr></thead><tbody>${rows.map(x => `<tr class="${x.to > x.from ? 'lvl-up' : ''}"><td class="small">${fmtDate(x.at)}</td><td>${esc(x.reason)}</td><td class="num"><b>+${x.amount.toLocaleString('en-GB')}</b></td><td class="num">${x.total.toLocaleString('en-GB')}</td>
+    <td>${x.to > x.from ? `<span class="level-badge">LV ${x.to}</span> ${x.prior ? '<span class="small muted">starting level</span>' : `<span class="small ok-text">Level up${x.to - x.from > 1 ? ` ×${x.to - x.from}` : ''} · +${plural(x.points, 'development point')}</span>`}` : `<span class="small muted">LV ${x.to}</span>`}</td></tr>`).join('')}</tbody></table></div>`;
 }
 function specModsText(m) {
   const out = [];
@@ -6700,7 +6733,7 @@ ACTIONS['dev-apply'] = () => {
   const f = S.ui.form.dev, before = clone(S.store.pilots[f.id]), p = clone(before), spent = Object.values(f.add).reduce((s, x) => s + x, 0);
   if (!spent || spent > devPoints(Object.assign({ id: f.id }, before))) return;
   p.attributes = Object.assign({}, p.attributes); Object.keys(f.add).forEach(k => { p.attributes[k] = (p.attributes[k] || 0) + f.add[k]; });
-  p.devSpent = (p.devSpent || 0) + spent;
+  p.devUsed = devUsed(Object.assign({ id: f.id }, before)) + spent; p.devSpent = (p.devSpent || 0) + spent;
   run(async () => { await Data.put('pilots', f.id, p); await auditDiff('pilot.development', 'pilot', f.id, `${p.callsign || p.fullName} spent ${plural(spent, 'development point')}`, { attributes: before.attributes }, { attributes: p.attributes }); S.ui.form.dev = null; }, 'Attributes developed.');
 };
 ACTIONS['spec-choose'] = d => {
@@ -6789,9 +6822,10 @@ function progressionRulesHtml() {
   return `<div class="plate" style="margin-top:16px"><h2>Progression rules</h2>
     <h3>Experience awarded at debrief</h3><div class="row-edit">${[['sortie', 'Sortie'], ['kill', 'Per kill'], ['success', 'Success'], ['partial', 'Partial success'], ['objective', 'Per primary objective']].map(([k, l]) => `<label class="field">${l}${num('pr-x-' + k, P + '/xp/' + k, f.xp[k])}</label>`).join('')}</div>
     <h3 style="margin-top:12px">Grades</h3><div class="row-edit">${f.grades.map((g, i) => `<label class="field"><span class="sr-only">Grade ${i + 1} title</span>${txt('pr-g' + i, P + '/grades/' + i + '/title', g.title)}</label><label class="field"><span class="sr-only">Grade ${i + 1} XP</span>${num('pr-gx' + i, P + '/grades/' + i + '/xp', g.xp)}</label>`).join('')}</div>
-    <h3 style="margin-top:12px">Levels</h3>${(() => { f.levels = Object.assign({ max: 50, first: 100, step: 10, points: 1 }, f.levels || {}); const L = { max: Number(f.levels.max) || 50, first: Number(f.levels.first) || 100, step: Number(f.levels.step) || 0 }; return `<div class="row-edit">
+    <h3 style="margin-top:12px">Levels</h3>${(() => { f.levels = Object.assign({ max: 50, first: 100, step: 10, points: 3, until: 15, after: 1 }, f.levels || {}); const L = { max: Number(f.levels.max) || 50, first: Number(f.levels.first) || 100, step: Number(f.levels.step) || 0 }; return `<div class="row-edit">
       <label class="field">Highest level${num('pr-lmax', P + '/levels/max', f.levels.max)}</label><label class="field">XP to reach level 2${num('pr-lfirst', P + '/levels/first', f.levels.first)}</label>
-      <label class="field">Extra XP for each level after${num('pr-lstep', P + '/levels/step', f.levels.step)}</label><label class="field">Development points per level${num('pr-lpts', P + '/levels/points', f.levels.points)}</label></div>
+      <label class="field">Extra XP for each level after${num('pr-lstep', P + '/levels/step', f.levels.step)}</label><label class="field">Development points per level${num('pr-lpts', P + '/levels/points', f.levels.points)}</label>
+      <label class="field">…for each level up to${num('pr-luntil', P + '/levels/until', f.levels.until)}</label><label class="field">Development points per level after that${num('pr-lafter', P + '/levels/after', f.levels.after)}</label></div>
       <p class="small muted">Level 10 at ${levelXp(10, L).toLocaleString('en-GB')} XP · level 25 at ${levelXp(25, L).toLocaleString('en-GB')} XP · level ${L.max} at ${levelXp(L.max, L).toLocaleString('en-GB')} XP. Development points come from levels; grades keep their titles, qualifications and specialisation.</p>`; })()}
     <div class="row-edit"><label class="field">Attribute cap${num('pr-cap', P + '/attrMax', f.attrMax)}</label><label class="field">Specialisation from grade${num('pr-sg', P + '/specMinGrade', f.specMinGrade)}</label></div>
     <h3 style="margin-top:12px">Earned qualifications</h3>${f.qualifications.map((q, i) => `<div class="row-edit"><label class="field">Title${txt('pr-q' + i, P + '/qualifications/' + i + '/title', q.title)}</label>
@@ -9229,11 +9263,12 @@ function serviceTimeline(p, publicOnly) {
   (p.qualifications || []).forEach(q => push(q.date ? q.date + 'T00:00:00Z' : null, 'qual', `Qualified: ${q.title}`, q.note || null));
   (p.commendations || []).forEach(c => push(c.date ? c.date + 'T00:00:00Z' : null, 'award', `Awarded: ${c.title}`, c.citation || null));
   let xp = 0, g = 1; list('xplog').filter(x => x.pilotId === p.id).sort((a, b) => a.at.localeCompare(b.at)).forEach(x => { xp += Number(x.amount) || 0; const gi = gradeOf(xp); if (gi.index > g) { g = gi.index; push(x.at, 'grade', `Reached ${gi.title} grade`, null); } });
+  xpHistory(p.id).forEach(x => { if (x.to > x.from && !x.prior) push(x.at, 'level', `Reached level ${x.to}`, `${x.reason} · +${x.amount} XP · +${plural(x.points, 'development point')}`); });
   if (!publicOnly) list('journal').filter(j => j.pilotId === p.id).forEach(j => push(j.at, 'journal', j.title || 'Journal entry', clip(j.body, 120), j.campaignDate));
   if (p.status === 'kia' || p.status === 'mia') push(nowIso(), 'loss', p.status === 'kia' ? 'Killed in action' : 'Missing in action', null);
   return ev.sort((a, b) => b.at.localeCompare(a.at));
 }
-const TL_ICON = { enlist: 'user', posting: 'users', machine: 'cube', sortie: 'crosshair', wound: 'flag', trial: 'clipboard', course: 'users', qual: 'check', award: 'star', grade: 'chart', journal: 'list', loss: 'x' };
+const TL_ICON = { enlist: 'user', posting: 'users', machine: 'cube', sortie: 'crosshair', wound: 'flag', trial: 'clipboard', course: 'users', qual: 'check', award: 'star', grade: 'chart', level: 'chart', journal: 'list', loss: 'x' };
 function serviceTimelineHtml(p, publicOnly) {
   const ev = serviceTimeline(p, publicOnly);
   return `<h2>Service timeline</h2>${ev.length ? `<ol class="service-tl">${ev.map(e => `<li class="tl-${e.kind}"><span class="tl-dot">${icon(TL_ICON[e.kind] || 'flag', 14)}</span><div><time>${e.label ? esc(e.label) : e.campaign ? esc(fmtCampaign(e.campaign)) : fmtDate(e.at)}</time><b>${esc(e.title)}</b>${e.detail ? `<p class="small">${esc(e.detail)}</p>` : ''}</div></li>`).join('')}</ol>` : '<p class="small muted">Their record starts here.</p>'}`;
@@ -9411,6 +9446,9 @@ function recordBody(p, opt, img) {
     b += heading('Service record') + kvTable([['Sorties', String(rec.sorties)], ['BETA kills', String(rec.kills)], ['Wounded', String(ms.filter(r => r.a.pilotOutcome === 'wounded').length)]])
       + (ms.length ? wtable(['Operation', 'Completed', 'Result', 'Kills', 'Outcome'], ms.map(({ m, a }) => [m.name, fmtDate(m.completedAt), m.result === 'success' ? 'Success' : m.result === 'partial' ? 'Partial success' : 'Failed', String(Number(a.kills) || 0),
           [a.pilotOutcome === 'wounded' ? 'Wounded' : 'Unhurt', a.outcome === 'destroyed' ? 'machine lost' : a.outcome === 'damaged' ? 'machine damaged' : ''].filter(Boolean).join(', ')]), [3100, 1600, 1700, 900, 2338]) : para('No completed operations on record.', { color: '4C5B67' }));
+    const xh = xpHistory(p.id);
+    if (xh.length) b += heading('Experience and levels') + wtable(['Date', 'Experience', 'XP', 'Total', 'Level'], xh.map(x => [fmtDate(x.at), x.reason || '', '+' + x.amount, String(x.total),
+      x.to > x.from ? (x.prior ? `Level ${x.to} (starting)` : `Level ${x.to} (+${plural(x.points, 'point')})`) : `Level ${x.to}`]), [1500, 4038, 900, 1000, 2200]);
   }
   if (on('attributes')) b += heading('Attributes') + wtable(['Attribute', 'Value'], statDefs('pilot').map(s => [s.name, String((p.attributes || {})[s.code] || 0)]), [7000, 2638]);
   if (on('qualifications')) {
@@ -17795,7 +17833,7 @@ const PAGE_HELP = {
       ['Particulars', 'Particulars', '<p>Name, callsign, rank, unit, personnel ID and the other basics of the record.</p>'],
       ['Personal details', 'Personal details', '<p>Details you wrote in your application. <b>Edit approved personal details</b> lets you update them; anything official is changed by Command Authority.</p>'],
       ['Relationships', 'Relationships', '<p>Who your character knows and how they feel about them. <b>Add a relationship</b> for another character or a named NPC.</p>'],
-      ['Development', 'Progression and development', '<p>Sorties, kills and objectives earn experience. Each level (up to 50) gives a development point: raise an attribute with <b>+</b>, then choose <b>Spend</b>. Your specialisation is shown here too.</p>'],
+      ['Development', 'Progression and development', '<p>Sorties, kills and objectives earn experience. Each level up to 15 gives 3 development points, and each level after that gives 1: raise an attribute with <b>+</b>, then choose <b>Spend</b>. Your specialisation is shown here too.</p>'],
       ['Specialisation', 'Specialisation', '<p>Your character’s specialist field and what it adds to their rolls. Ask Command Authority to change it.</p>']] },
   unit: { title: 'Unit and Squadron', intro: 'Your unit, who’s in it, and the posts it has.',
     steps: ['Find your flight and your flightmates.', 'Choose anyone to open their profile.', 'Your posting is set by Command Authority; ask them about a transfer.'], sections: [] },
