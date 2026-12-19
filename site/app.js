@@ -13561,6 +13561,172 @@ conPage = function (doc) {
   return html.replace('<div class="con-main">', '<div class="con-main">' + panel);
 };
 
+/* ---------------------------------------------------------------- patch notes
+   What changed in each update, written for players. Drafts ship with the site in patch-notes.json (written with each
+   update) and wait on System Administration until the Administrator publishes them, editing first if they like. A
+   published note shows on the Patch Notes page (the button on the top bar, open to everyone), as a banner until it's
+   read, in Notifications, and on Discord through a webhook (DISCORD_WEBHOOK_PATCH_NOTES makes a "patch-notes" channel). */
+COLLECTIONS.push('patchnotes');
+const PN_KINDS = [['new', 'New'], ['changed', 'Changed'], ['fixed', 'Fixed']];
+let PN_FILE = [];
+fetch('patch-notes.json?v=' + encodeURIComponent(window.UNTSF_BUILD || Date.now())).then(r => r.ok ? r.json() : []).then(x => { PN_FILE = Array.isArray(x) ? x : (x && x.notes) || []; if (S.phase === 'ready') scheduleRender(); }).catch(() => {});
+const pnUrl = id => location.origin + location.pathname + '#patchnotes' + (id ? '/' + encodeURIComponent(id) : '');
+const pnPublished = () => list('patchnotes').filter(n => n.status === 'published').sort((a, b) => (b.publishedAt || '').localeCompare(a.publishedAt || ''));
+function pnDrafts() {
+  const have = new Set(list('patchnotes').map(n => n.id));
+  return list('patchnotes').filter(n => n.status !== 'published').concat(PN_FILE.filter(n => n && n.id && !have.has(n.id)).map(n => Object.assign({ fromFile: true, status: 'draft' }, n)))
+    .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+}
+const pnFind = id => get('patchnotes', id) || (PN_FILE.find(n => n.id === id) ? Object.assign({ id, fromFile: true, status: 'draft' }, PN_FILE.find(n => n.id === id)) : null);
+const pnItems = n => (n.items || []).filter(i => i && String(i.text || '').trim());
+const pnSeen = () => lsGet('untsf.patchseen') || '';
+const pnUnseen = () => { const s = pnSeen(); return pnPublished().filter(n => (n.publishedAt || '') > s); };
+const pnMarkSeen = () => lsSet('untsf.patchseen', nowIso());
+function pnNoteHtml(n, isNew) {
+  const its = pnItems(n);
+  return `<article class="plate pn-note" id="pn-${esc(n.id)}"><div class="record-head"><h2>${esc(n.title || 'Update')}</h2>${isNew ? '<span class="chip acc">NEW</span>' : ''}</div>
+    <p class="small muted">${n.publishedAt ? fmtDate(n.publishedAt) : n.date ? fmtDate(n.date + 'T00:00:00Z') : ''}${n.build ? ` · build <span class="ref">${esc(n.build)}</span>` : ''}</p>
+    ${n.summary ? `<p>${esc(n.summary)}</p>` : ''}
+    ${PN_KINDS.map(([k, l]) => { const xs = its.filter(i => (i.kind || 'new') === k); return xs.length ? `<h3 class="pn-kind pn-${k}">${l}</h3><ul class="pn-list">${xs.map(i => `<li>${esc(i.text)}</li>`).join('')}</ul>` : ''; }).join('')}</article>`;
+}
+route('patchnotes', 'Patch Notes', function () {
+  const all = pnPublished(), prev = S.ui.pnPrevSeen != null ? S.ui.pnPrevSeen : pnSeen();
+  if (S.ui.pnId) { const id = S.ui.pnId; S.ui.pnId = null; setTimeout(() => { const el = document.getElementById('pn-' + id); if (el) el.scrollIntoView({ block: 'start' }); }, 0); }
+  return `<div class="page-head"><div><h1>Patch Notes</h1><p>What’s new and what’s changed on ${esc(BRAND.code)} with each update.</p></div>
+      ${S.isOwner && !S.ui.previewAs ? `<button class="btn" data-act="nav" data-route="admin">Write or publish notes</button>` : ''}</div>
+    ${all.length ? `<div class="pn-wrap">${all.map(n => pnNoteHtml(n, (n.publishedAt || '') > prev)).join('')}</div>` : '<div class="empty">No patch notes yet.</div>'}`;
+}, { shared: true });
+ROUTE_DEPT.patchnotes = 'SYS'; ROUTES.patchnotes.dept = 'SYS';
+if (APPLICANT_ROUTES.indexOf('patchnotes') === -1) APPLICANT_ROUTES.push('patchnotes');
+const _goPn = go;
+go = function (r) { if (r === 'patchnotes') { S.ui.pnPrevSeen = pnSeen(); pnMarkSeen(); } else S.ui.pnPrevSeen = null; return _goPn.apply(this, arguments); };
+const pnHashId = () => { const x = (location.hash || '').slice(1).match(/^patchnotes(?:\/(.+))?$/); return x ? (x[1] ? decodeURIComponent(x[1]) : '') : null; };
+const _afterReadyPn = afterReady;
+afterReady = function () { _afterReadyPn(); const id = pnHashId(); if (id != null) { S.ui.pnId = id || null; S.ui.pnPrevSeen = pnSeen(); pnMarkSeen(); S.route = 'patchnotes'; } };
+window.addEventListener('hashchange', () => { const id = pnHashId(); if (id && S.route !== 'patchnotes') { S.ui.pnId = id; go('patchnotes'); } });
+/* The top-bar button, with a count of notes not yet read. */
+const _topbarPn = topbarHtml;
+topbarHtml = function () {
+  const h = _topbarPn.apply(this, arguments); if (S.phase !== 'ready') return h;
+  const n = pnUnseen().length, btn = `<button class="btn ghost icon-btn pn-btn" data-act="nav" data-route="patchnotes" title="Patch notes" aria-label="Patch notes${n ? `, ${n} new` : ''}" ${S.route === 'patchnotes' ? 'aria-current="page"' : ''}>${icon('file')}<span class="pn-lbl">Patch notes</span>${n ? `<span class="count">${n}</span>` : ''}</button>`;
+  const at = h.indexOf('<div class="menu-wrap"><button class="btn ghost who-btn"');
+  return at === -1 ? h + btn : h.slice(0, at) + btn + h.slice(at);
+};
+/* A banner on every page until the newest note is read or dismissed. */
+const _mainHtmlPn = mainHtml;
+mainHtml = function () {
+  /* Open to everyone, including applicants and people who haven't picked a character. */
+  if (S.route === 'patchnotes' && S.phase === 'ready') return ROUTES.patchnotes.view();
+  const h = _mainHtmlPn.apply(this, arguments), un = pnUnseen();
+  if (!un.length || S.ui.previewAs) return h;
+  return `<div class="pn-banner" role="status">${icon('file', 16)}<span><b>${esc(BRAND.code)} has been updated:</b> ${esc(un[0].title || 'see what’s new')}${un.length > 1 ? ` <span class="small muted">and ${plural(un.length - 1, 'earlier update')}</span>` : ''}</span>
+    <button class="btn" data-act="nav" data-route="patchnotes">Read the patch notes</button><button class="btn ghost" data-act="pn-dismiss">Dismiss</button></div>` + h;
+};
+ACTIONS['pn-dismiss'] = () => { pnMarkSeen(); render(); };
+/* Published notes in everyone's Notifications. */
+const _noticeFeedPn = noticeFeed;
+noticeFeed = function (pilotId) {
+  const out = _noticeFeedPn.apply(this, arguments);
+  pnPublished().forEach(n => out.push({ at: n.publishedAt, kind: 'update', cls: 'UPDATE', from: 'SYS · System Administration', title: `Patch notes: ${n.title || 'Update'}`, body: n.summary || '' }));
+  return out.filter(x => x.at).sort((a, b) => b.at.localeCompare(a.at));
+};
+
+/* ---------- System Administration: write, publish and post */
+function pnChannel(chans, n) {
+  const f = S.ui.form.pnPub || {}, last = (get('settings', 'patchnotes') || {}).channel;
+  if (f.channel != null && (f.channel === '' || chans.indexOf(f.channel) !== -1)) return f.channel;
+  if (n && n.discord && chans.indexOf(n.discord.channel) !== -1) return n.discord.channel;
+  if (last && chans.indexOf(last) !== -1) return last;
+  return chans.find(c => /patch|update|change|news|announce/.test(c)) || chans[0] || '';
+}
+function pnAdminPanel() {
+  if (!S.isOwner) return '';
+  if (!S.discordState) ensureDiscord();
+  const ds = S.discordState || {}, chans = ds.status === 'ready' ? ds.channels : [], drafts = pnDrafts(), pub = pnPublished().slice(0, 6);
+  const f = S.ui.form.pnPub || (S.ui.form.pnPub = {}); const ch = pnChannel(chans);
+  const chSel = chans.length ? `<label class="field">Discord channel<select id="pn-ch" data-bind="ui/form/pnPub/channel"><option value="" ${ch === '' ? 'selected' : ''}>Don’t post to Discord</option>${chans.map(c => `<option value="${esc(c)}" ${c === ch ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>`
+    : `<p class="small muted">${ds.status === 'loading' ? 'Checking Discord…' : esc(ds.error || 'Discord isn’t set up.')} Notes still go out in the app.</p>`;
+  const row = (n, pubd) => `<tr><td><b>${esc(n.title || 'Untitled')}</b><br><span class="small muted">${n.build ? 'build ' + esc(n.build) + ' · ' : ''}${pnItems(n).length} items${n.fromFile ? ' · written with the update' : ''}</span></td>
+    <td class="small">${pubd ? fmtDate(n.publishedAt) + (n.discord && n.discord.messageId ? `<br>on Discord (${esc(n.discord.channel)})` : '') : n.date ? fmtDate(n.date + 'T00:00:00Z') : ''}</td>
+    <td><div class="btn-row"><button class="btn ghost" data-act="pn-edit" data-id="${esc(n.id)}">${pubd ? 'Edit' : 'Preview and edit'}</button>
+      ${pubd ? (chans.length ? `<button class="btn" data-act="pn-discord" data-id="${esc(n.id)}">${n.discord && n.discord.messageId ? 'Update on Discord' : 'Post to Discord'}</button>` : '') + `<button class="btn ghost" data-act="pn-unpublish" data-id="${esc(n.id)}">Unpublish</button>`
+        : `<button class="btn primary" data-act="pn-publish" data-id="${esc(n.id)}">Publish</button>`}</div></td></tr>`;
+  return `<div class="plate pn-admin" style="margin-bottom:16px"><div class="record-head"><h2>Patch notes</h2><button class="btn" data-act="pn-edit" data-id="">Write a patch note</button></div>
+    <p class="small muted" style="margin-top:0">Publishing shows the note on the Patch Notes page (top bar), as a banner for everyone until they read it, in Notifications and, if you pick a channel, on Discord.</p>
+    <div class="row-edit">${chSel}</div>
+    <h3>Waiting to publish</h3>${drafts.length ? `<table class="data"><tbody>${drafts.map(n => row(n, false)).join('')}</tbody></table>` : '<p class="small muted">Nothing waiting. Notes written with each update appear here.</p>'}
+    ${pub.length ? `<h3 style="margin-top:12px">Published</h3><table class="data"><tbody>${pub.map(n => row(n, true)).join('')}</tbody></table>` : ''}</div>`;
+}
+if (ROUTES.admin) { const _adminPn = ROUTES.admin.view; ROUTES.admin.view = function () { const h = _adminPn.apply(this, arguments), m = h.match(/<div class="page-head">[\s\S]*?<\/div><\/div>/); return m ? h.replace(m[0], m[0] + pnAdminPanel()) : pnAdminPanel() + h; }; }
+
+ACTIONS['pn-edit'] = d => {
+  const n = d.id ? pnFind(d.id) : null, its = n ? pnItems(n) : [];
+  S.ui.form.pn = { id: n ? n.id : '', title: n ? n.title || '' : '', build: n ? n.build || '' : (window.UNTSF_BUILD || ''), summary: n ? n.summary || '' : '', published: !!(n && n.status === 'published') };
+  PN_KINDS.forEach(([k]) => { S.ui.form.pn[k] = its.filter(i => (i.kind || 'new') === k).map(i => i.text).join('\n'); });
+  openDrawer('pn-edit');
+};
+const pnFromForm = f => ({ title: String(f.title || '').trim(), build: String(f.build || '').trim(), summary: String(f.summary || '').trim(),
+  items: PN_KINDS.flatMap(([k]) => String(f[k] || '').split('\n').map(t => t.replace(/^\s*[-•*]\s*/, '').trim()).filter(Boolean).map(text => ({ kind: k, text }))) });
+DRAWERS_REG('pn-edit', function () {
+  const f = S.ui.form.pn || {}, P = 'ui/form/pn', prev = Object.assign({ id: f.id || 'preview' }, pnFromForm(f));
+  return `<header><div><h2>${f.id ? 'Patch note' : 'New patch note'}</h2><p>Written for players: say what they’ll notice, not how it was built.</p></div><button class="btn ghost" data-act="close-drawer">Close</button></header>
+    <div class="body"><label class="field">Title${txt('pn-t', P + '/title', f.title, 'e.g. Live Combat and development points')}</label>
+      <label class="field">Build${txt('pn-b', P + '/build', f.build)}</label>
+      <label class="field">Summary (one or two sentences)<textarea id="pn-s" data-bind="${P}/summary">${esc(f.summary || '')}</textarea></label>
+      ${PN_KINDS.map(([k, l]) => `<label class="field">${l} <span class="small muted">one per line</span><textarea id="pn-${k}" data-bind="${P}/${k}" rows="4">${esc(f[k] || '')}</textarea></label>`).join('')}
+      <details style="margin-top:12px"><summary>Preview</summary>${pnNoteHtml(prev, false)}</details></div>
+    <footer><div class="btn-row"><button class="btn" data-act="pn-save">${f.published ? 'Save changes' : 'Save draft'}</button>${f.published ? '' : '<button class="btn primary" data-act="pn-save" data-publish="1">Publish</button>'}</div></footer>`;
+});
+ACTIONS['pn-save'] = d => {
+  const f = S.ui.form.pn || {}, body = pnFromForm(f);
+  if (!body.title) { toast('Give the note a title.', true); return; }
+  if (!body.items.length && !body.summary) { toast('Add a summary or at least one item.', true); return; }
+  const id = f.id || newId('pn'), old = get('patchnotes', id), fileNote = PN_FILE.find(n => n.id === id);
+  const doc = Object.assign({}, old ? clone(old) : {}, fileNote && !old ? { date: fileNote.date || null } : {}, body, { status: old && old.status === 'published' ? 'published' : 'draft', date: (old && old.date) || (fileNote && fileNote.date) || nowIso().slice(0, 10) }); delete doc.id; delete doc.fromFile;
+  run(async () => {
+    await Data.put('patchnotes', id, doc);
+    if (d.publish) { S.ui.drawer = null; await pnPublish(id); return; }
+    if (doc.status === 'published' && doc.discord && doc.discord.messageId) await pnDiscord(id, doc.discord.channel).catch(e => toast('Saved, but Discord: ' + ((e && e.message) || 'failed'), true));
+    S.ui.drawer = null;
+  }, d.publish ? null : 'Patch note saved.');
+};
+async function pnPublish(id) {
+  const n = pnFind(id); if (!n) throw new Error('No such note.');
+  const chans = S.discordState && S.discordState.status === 'ready' ? S.discordState.channels : [], ch = pnChannel(chans, n);
+  const doc = clone(n); delete doc.id; delete doc.fromFile; Object.assign(doc, { status: 'published', publishedAt: nowIso(), date: doc.date || nowIso().slice(0, 10) });
+  await Data.put('patchnotes', id, doc);
+  await Data.audit('patchnotes.publish', 'patchnotes', id, `Published patch notes: ${doc.title}`).catch(() => {});
+  let msg = 'Published. Everyone sees it on their next page load.';
+  if (ch) { try { await pnDiscord(id, ch); msg = `Published and posted to Discord (${ch}).`; } catch (e) { msg = 'Published in the app, but the Discord post failed: ' + ((e && e.message) || 'unknown error'); } }
+  toast(msg, /failed/.test(msg));
+}
+async function pnDiscord(id, ch) {
+  const n = get('patchnotes', id); if (!n) throw new Error('Publish the note first.');
+  const api = S.discordApi || await window.claude.use('discord'), chans = (S.discordState && S.discordState.channels) || await api.channels();
+  if (!chans.length) throw new Error('No Discord webhook is set up.');
+  ch = ch && chans.indexOf(ch) !== -1 ? ch : pnChannel(chans, n);
+  const its = pnItems(n), parts = [n.summary || ''];
+  PN_KINDS.forEach(([k, l]) => { const xs = its.filter(i => (i.kind || 'new') === k); if (xs.length) parts.push(`**${l}**\n${xs.map(i => '• ' + i.text).join('\n')}`); });
+  parts.push(`🔗 **[Read the patch notes](${pnUrl(id)})**`);
+  const embed = { title: `Patch notes · ${n.title}`.slice(0, 250), url: pnUrl(id), description: parts.filter(Boolean).join('\n\n').slice(0, 3900),
+    color: colourInt(rootVar('--accent', '#3e6684')), footer: { text: `${BRAND.code}${n.build ? ' · build ' + n.build : ''}` }, timestamp: n.publishedAt || new Date().toISOString() };
+  const payload = { username: BRAND.code, content: `**${BRAND.code} update:** ${n.title}`, embeds: [embed] }, dc = n.discord || {};
+  let r = null, edited = false;
+  if (dc.messageId && dc.channel === ch) { try { r = await api.post({ channel: ch, payload, edit: dc.messageId }) || {}; edited = true; } catch (e) { if (!e || e.code !== 'gone') throw e; } }
+  if (!r) r = await api.post({ channel: ch, payload });
+  const fresh = clone(get('patchnotes', id)); delete fresh.id; fresh.discord = { channel: ch, messageId: (r && r.messageId) || dc.messageId || null, at: nowIso() };
+  await Data.put('patchnotes', id, fresh);
+  const st = clone(get('settings', 'patchnotes') || {}); delete st.id; if (st.channel !== ch) { st.channel = ch; await Data.put('settings', 'patchnotes', st).catch(() => {}); }
+  await Data.audit('discord.patchnotes', 'patchnotes', id, `Patch notes ${edited ? 'updated' : 'posted'} on Discord (${ch}): ${n.title}`).catch(() => {});
+  return { ch, edited };
+}
+ACTIONS['pn-publish'] = d => { const n = pnFind(d.id); if (!n) return; const chans = S.discordState && S.discordState.status === 'ready' ? S.discordState.channels : [], ch = pnChannel(chans, n);
+  askConfirm(`Publish “${n.title}”? Everyone sees it on the Patch Notes page and as a banner${ch ? `, and it’s posted to Discord (${ch})` : ''}.`, 'Publish', () => run(() => pnPublish(d.id), null)); };
+ACTIONS['pn-discord'] = d => run(async () => { const r = await pnDiscord(d.id, pnChannel(S.discordState && S.discordState.channels || [], get('patchnotes', d.id))); toast(r.edited ? 'Discord post updated.' : `Posted to Discord (${r.ch}).`); }, null);
+ACTIONS['pn-unpublish'] = d => { const n = get('patchnotes', d.id); if (!n) return;
+  askConfirm(`Unpublish “${n.title}”? It goes back to the drafts and players stop seeing it. A Discord post stays until you delete it there.`, 'Unpublish', () => run(async () => {
+    const x = clone(n); delete x.id; x.status = 'draft'; x.publishedAt = null; await Data.put('patchnotes', d.id, x); await Data.audit('patchnotes.unpublish', 'patchnotes', d.id, `Unpublished patch notes: ${n.title}`).catch(() => {}); }, 'Unpublished.')); };
+
 /* ---------------------------------------------------------------- operation updates on Discord
    Map posts go to a channel of their own: one named for operations (DISCORD_WEBHOOK_OPERATIONS in Cloudflare) unless
    Command Authority picks another, which is then remembered. Posting a situation report offers to send it with the map. */

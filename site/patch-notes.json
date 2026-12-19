@@ -1,0 +1,40 @@
+[
+  {
+    "id": "pn-2026-12-16-live-combat",
+    "date": "2026-12-16",
+    "build": "e41b7c9a26",
+    "title": "Live Combat",
+    "summary": "You can now follow fights as they happen, straight from the site.",
+    "items": [
+      { "kind": "new", "text": "Live Combat page (under Missions in the menu): the tactical map, the turn, what to roll next, everyone's condition and the latest results. It updates by itself." },
+      { "kind": "new", "text": "Your own eishi, roll line and results are highlighted, and you can open your machine's condition part by part." },
+      { "kind": "new", "text": "Mission cards show a Follow the fight button while a fight is on." },
+      { "kind": "new", "text": "A battle board on Discord shows the same fight and updates in place as it goes." }
+    ]
+  },
+  {
+    "id": "pn-2026-12-19-levels",
+    "date": "2026-12-19",
+    "build": "a83f5d0c17",
+    "title": "Development points and experience history",
+    "summary": "Levels give more development points early on, and your service record now shows every experience award.",
+    "items": [
+      { "kind": "changed", "text": "Each level up to 15 now gives 3 development points; each level after that gives 1. Points you've already earned are recalculated, so check your Progression tab." },
+      { "kind": "new", "text": "Your personnel file's Service record tab lists every experience award with the running total, and marks each level-up and the points it gave." },
+      { "kind": "new", "text": "Level-ups also appear on your Service timeline." },
+      { "kind": "fixed", "text": "Eishi who joined before levels were introduced weren't getting development points for new levels. They now have them." }
+    ]
+  },
+  {
+    "id": "pn-2026-12-19-patch-notes",
+    "date": "2026-12-19",
+    "build": "c71e0b4d92",
+    "title": "Patch notes",
+    "summary": "There's now a Patch notes button on the top bar, so you can see what's changed after each update.",
+    "items": [
+      { "kind": "new", "text": "Patch notes button on the top bar, with a count of updates you haven't read." },
+      { "kind": "new", "text": "A banner tells you when the site has been updated; read the notes or dismiss it." },
+      { "kind": "new", "text": "Updates also appear in Notifications and on Discord." }
+    ]
+  }
+]
