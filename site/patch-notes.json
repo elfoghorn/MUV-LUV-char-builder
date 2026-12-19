@@ -73,5 +73,26 @@
         "text": "Updates also appear in Notifications and on Discord."
       }
     ]
+  },
+  {
+    "id": "pn-2026-12-19-training-points",
+    "date": "2026-12-19",
+    "build": "f2c9a71e58",
+    "title": "Training points",
+    "summary": "Command Authority can now reward you with training points: extra development points on top of the ones your levels give.",
+    "items": [
+      {
+        "kind": "new",
+        "text": "Training points awarded to you add to your development points, and you spend them the same way on your Progression tab."
+      },
+      {
+        "kind": "new",
+        "text": "Your development points show where they came from, e.g. 15 from levels + 3 training."
+      },
+      {
+        "kind": "new",
+        "text": "Each award, with its reason, appears in your Notifications, your Service record and your Service timeline."
+      }
+    ]
   }
 ]

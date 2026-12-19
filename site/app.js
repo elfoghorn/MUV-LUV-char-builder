@@ -3865,7 +3865,8 @@ route('pilot', 'Eishi File', function () {
     body = `<div class="grid g2"><div class="plate"><h2>Deployments</h2>${pilotDeploymentsHtml(p.id)}</div>
       <div class="plate"><h2>Asset service entries</h2>${timelineHtml(list('service').filter(x => ids.has(x.tsfId)).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 12), true)}</div></div>
       ${(() => { const h = xpHistory(p.id), ups = h.filter(x => x.to > x.from && !x.prior).reduce((n, x) => n + x.to - x.from, 0);
-        return `<div class="plate" style="margin-top:16px"><h2>Experience and levels <span class="sub">level ${pilotLevel(p)} · ${pilotXp(p.id).toLocaleString('en-GB')} XP · ${plural(ups, 'level')} gained in service</span></h2>${h.length ? xpHistoryTable(h.reverse()) : '<p class="small muted">No experience awarded yet.</p>'}</div>`; })()}`;
+        return `<div class="plate" style="margin-top:16px"><h2>Experience and levels <span class="sub">level ${pilotLevel(p)} · ${pilotXp(p.id).toLocaleString('en-GB')} XP · ${plural(ups, 'level')} gained in service</span></h2>${h.length ? xpHistoryTable(h.reverse()) : '<p class="small muted">No experience awarded yet.</p>'}</div>
+        <div class="plate" style="margin-top:16px"><h2>Training points <span class="sub">${trainingTotal(p)} awarded · development points ${devUsedText(p)}</span></h2>${trainingTableHtml(p, false)}</div>`; })()}`;
   } else if (tab === 'progression') {
     body = progressionTabHtml(p);
   } else if (tab === 'dossier') {
@@ -6634,7 +6635,7 @@ function devUsed(p) {
   const sx = startXp(p), held = sx ? Math.max((gradeOf(sx).index - 1) * (Number(progRules().pointsPerGrade) || 4), xpLevel(sx).level - 1) : 0;
   return Math.max(0, (p.devSpent || 0) - held);
 }
-const devTotal = p => levelPointsTo(xpLevel(pilotXp(p.id)).level);
+let devTotal = p => levelPointsTo(xpLevel(pilotXp(p.id)).level);
 function devPoints(p) { return Math.max(0, devTotal(p) - devUsed(p)); }
 /* "0 / 15 used" for the personnel file. */
 const devUsedText = p => `${Math.min(devUsed(p), devTotal(p))} / ${devTotal(p)} used`;
@@ -6700,7 +6701,7 @@ function progressionTabHtml(p) {
   const log = xpHistory(p.id).reverse().slice(0, 15);
   const pct = g.next ? Math.round((xp - g.floor) / (g.next.xp - g.floor) * 100) : 100, lv = xpLevel(xp), lpct = lv.next ? Math.round((xp - lv.floor) / (lv.next - lv.floor) * 100) : 100;
   return `<div class="grid g4" style="margin-bottom:16px"><div class="plate metric"><b>${lv.level}<small class="muted"> / ${lv.max}</small></b><span>Level</span></div><div class="plate metric"><b>${gradeBadge(p)}</b><span>Grade ${g.index}</span></div><div class="plate metric"><b>${xp.toLocaleString('en-GB')}</b><span>Experience</span></div>
-      <div class="plate metric ${pts ? 'warn' : ''}"><b>${Math.min(devUsed(p), devTotal(p))}<small class="muted"> / ${devTotal(p)}</small></b><span>Development points used · ${pts} to spend</span></div></div>
+      <div class="plate metric ${pts ? 'warn' : ''}"><b>${Math.min(devUsed(p), devTotal(p))}<small class="muted"> / ${devTotal(p)}</small></b><span>Development points used · ${pts} to spend${devBreakdown(p) ? `<br><small class="muted">${esc(devBreakdown(p))}</small>` : ''}</span></div></div>
     <div class="plate"><h2>Next level</h2>${lv.next ? `<div class="track" style="height:10px"><span class="base" style="width:${lpct}%"></span></div><p class="small muted">${(lv.next - xp).toLocaleString('en-GB')} XP to level ${lv.level + 1}, which gives ${plural(lv.points, 'development point')} to raise attributes. Levels 1 to ${levelRules().until} give ${levelRules().points} each, then ${levelRules().after} each.</p>` : `<p class="small">Level ${lv.max}: the highest level.</p>`}
       <p class="small">${g.next ? `${(g.next.xp - xp).toLocaleString('en-GB')} XP to the ${esc(g.next.title)} grade.` : 'Highest grade reached.'}</p>
       <p class="small">${rec.sorties} completed sorties · ${rec.kills} confirmed BETA kills</p></div>
@@ -6712,7 +6713,8 @@ function progressionTabHtml(p) {
     <div class="plate"><h2>Specialisation</h2>${sp ? `<p><b>${esc(sp.name)}</b></p><p class="small muted">${esc(sp.description)}</p><p class="small">${esc(specModsText(sp.mods))}</p>${S.isGm ? '' : '<p class="small muted">Changing specialisation is Command Authority’s decision.</p>'}` : ''}
       ${!sp && g.index < r.specMinGrade && !S.isGm ? `<p class="small muted">Available from ${esc(r.grades[r.specMinGrade - 1].title)} grade.</p>` : ''}
       ${(!sp && (g.index >= r.specMinGrade || S.isGm) && mine) || S.isGm ? `<div class="spec-list">${r.specialisations.map(x => `<button class="spec-card ${p.specialisation === x.code ? 'on' : ''}" data-act="spec-choose" data-code="${x.code}"><b>${esc(x.name)}</b><span class="small muted">${esc(x.description)}</span><span class="small">${esc(specModsText(x.mods))}</span></button>`).join('')}</div>` : ''}</div></div>
-    <div class="plate" style="margin-top:16px"><h2>Experience record</h2>${log.length ? xpHistoryTable(log) : '<p class="small muted">No experience yet.</p>'}</div>`;
+    <div class="plate" style="margin-top:16px"><h2>Experience record</h2>${log.length ? xpHistoryTable(log) : '<p class="small muted">No experience yet.</p>'}</div>
+    ${typeof trainingAwards === 'function' && trainingAwards(p).length ? `<div class="plate" style="margin-top:16px"><h2>Training points <span class="sub">${trainingTotal(p)} awarded</span></h2>${trainingTableHtml(p, false)}</div>` : ''}`;
 }
 /* The experience table for the personnel file: newest first, level-ups marked. */
 function xpHistoryTable(rows) {
@@ -13736,6 +13738,93 @@ ACTIONS['pn-discord'] = d => run(async () => { const r = await pnDiscord(d.id, p
 ACTIONS['pn-unpublish'] = d => { const n = get('patchnotes', d.id); if (!n) return;
   askConfirm(`Unpublish “${n.title}”? It goes back to the drafts and players stop seeing it. A Discord post stays until you delete it there.`, 'Unpublish', () => run(async () => {
     const x = clone(n); delete x.id; x.status = 'draft'; x.publishedAt = null; await Data.put('patchnotes', d.id, x); await Data.audit('patchnotes.unpublish', 'patchnotes', d.id, `Unpublished patch notes: ${n.title}`).catch(() => {}); }, 'Unpublished.')); };
+
+/* ---------------------------------------------------------------- training points
+    const tps = typeof trainingAwards === 'function' ? trainingAwards(p) : [];
+    if (tps.length) b += heading('Training points') + wtable(['Date', 'Reason', 'Points'], tps.map(a => [fmtDate(a.at), a.reason || '', (a.amount > 0 ? '+' : '') + a.amount]), [1500, 6638, 1500]);
+   Extra development points Command Authority awards as rewards, on top of the ones levels give. Each award is kept
+   on the pilot's record (trainingPoints: amount, reason, date) and spent like any other development point. */
+const trainingAwards = p => ((p && p.trainingPoints) || []).filter(a => a && Number(a.amount));
+const trainingTotal = p => Math.max(0, trainingAwards(p).reduce((s, a) => s + (Number(a.amount) || 0), 0));
+const _devTotalTp = devTotal;
+devTotal = p => _devTotalTp(p) + trainingTotal(p);
+/* "15 from levels + 3 training" */
+const devBreakdown = p => { const t = trainingTotal(p); return t ? `${_devTotalTp(p)} from levels + ${t} training` : ''; };
+async function awardTraining(pid, amount, reason) {
+  const p = clone(S.store.pilots[pid]); if (!p) return null;
+  const a = { id: newId('tp'), at: nowIso(), amount, reason, actor: actorLabel() };
+  p.trainingPoints = (p.trainingPoints || []).concat([a]);
+  await Data.put('pilots', pid, p);
+  await Data.audit('pilot.training', 'pilot', pid, `${amount > 0 ? '+' : ''}${plural(amount, 'training point')} to ${p.callsign || p.fullName}: ${reason}`).catch(() => {});
+  return a;
+}
+function trainingTableHtml(p, gm) {
+  const xs = trainingAwards(p).slice().sort((a, b) => (b.at || '').localeCompare(a.at || ''));
+  return xs.length ? `<table class="data"><tbody>${xs.map(a => `<tr><td class="small">${fmtDate(a.at)}</td><td>${esc(a.reason || '')}</td><td class="num"><b class="${a.amount > 0 ? 'ok-text' : ''}">${a.amount > 0 ? '+' : ''}${a.amount}</b></td>
+      ${gm ? `<td><button class="btn ghost" data-act="tp-remove" data-pid="${esc(p.id)}" data-id="${esc(a.id)}" aria-label="Remove this award">Remove</button></td>` : ''}</tr>`).join('')}</tbody></table>`
+    : '<p class="small muted">No training points awarded yet.</p>';
+}
+/* The pilot editor: award, and remove an award made by mistake. */
+const _pilotEditTp = DRAWERS['pilot-edit'];
+DRAWERS_REG('pilot-edit', d => {
+  const html = _pilotEditTp(d), p = S.ui.edit && S.ui.edit.pilot;
+  if (!p || S.ui.edit.isNew || !S.isGm) return html;
+  const cur = get('pilots', p.id) || p, f = S.ui.form.tpa && S.ui.form.tpa.id === p.id ? S.ui.form.tpa : (S.ui.form.tpa = { id: p.id, amount: 1, reason: '' });
+  return html.replace('<section><h3>Qualifications</h3>', `<section><h3>Training points <span class="sub">${trainingTotal(cur)} awarded</span></h3><p class="small muted" style="margin-top:0">Extra development points as a reward, on top of the ones levels give.</p>
+      ${trainingTableHtml(cur, true)}
+      <div class="row-edit"><label class="field">Points${num('tpa-n', 'ui/form/tpa/amount', f.amount)}</label><label class="field">Reason${txt('tpa-r', 'ui/form/tpa/reason', f.reason, 'e.g. Outstanding conduct in Exercise FIRST LIGHT')}</label><button class="btn" data-act="tp-award">Award training points</button></div></section>
+    <section><h3>Qualifications</h3>`);
+});
+ACTIONS['tp-award'] = () => {
+  const f = S.ui.form.tpa, n = Math.round(Number(f.amount) || 0), p = get('pilots', f.id);
+  if (!n || !String(f.reason || '').trim()) { toast('Enter a number of points and a reason.', true); return; }
+  if (n < 0 && trainingTotal(p) + n < 0) { toast('That would take away more training points than they have.', true); return; }
+  run(async () => { await awardTraining(f.id, n, f.reason.trim()); S.ui.form.tpa = null; }, `${plural(Math.abs(n), 'training point')} ${n > 0 ? 'awarded to' : 'taken from'} ${p.callsign || p.fullName}.`);
+};
+ACTIONS['tp-remove'] = d => { const p = get('pilots', d.pid), a = p && trainingAwards(p).find(x => x.id === d.id); if (!a) return;
+  askConfirm(`Remove ${plural(a.amount, 'training point')} (“${a.reason}”) from ${p.callsign || p.fullName}?${devPoints(p) < a.amount ? ' They have already spent some of them; their unspent points can’t go below zero.' : ''}`, 'Remove', () => run(async () => {
+    const x = clone(S.store.pilots[d.pid]); x.trainingPoints = (x.trainingPoints || []).filter(t => t.id !== d.id); await Data.put('pilots', d.pid, x);
+    await Data.audit('pilot.training', 'pilot', d.pid, `Removed ${plural(a.amount, 'training point')} from ${p.callsign || p.fullName} (${a.reason})`).catch(() => {}); }, 'Award removed.'), true); };
+/* Several eishi at once, from Personnel Administration. */
+ACTIONS['tp-bulk'] = () => { S.ui.form.tpb = { amount: 1, reason: '', ids: {}, q: '' }; openDrawer('tp-bulk'); };
+DRAWERS_REG('tp-bulk', function () {
+  const f = S.ui.form.tpb || (S.ui.form.tpb = { amount: 1, reason: '', ids: {}, q: '' }), q = String(f.q || '').toLowerCase();
+  const ps = list('pilots').filter(p => p.status === 'active').sort((a, b) => pilotLabel(a).localeCompare(pilotLabel(b)));
+  const shown = ps.filter(p => !q || (pilotLabel(p) + ' ' + ((get('units', p.unitId) || {}).name || '')).toLowerCase().indexOf(q) !== -1), n = Object.keys(f.ids).filter(k => f.ids[k]).length;
+  return `<header><div><h2>Award training points</h2><p>Extra development points as a reward, on top of the ones levels give.</p></div><button class="btn ghost" data-act="close-drawer">Close</button></header>
+    <div class="body"><div class="row-edit"><label class="field">Points each${num('tpb-n', 'ui/form/tpb/amount', f.amount)}</label><label class="field wide">Reason${txt('tpb-r', 'ui/form/tpb/reason', f.reason, 'e.g. Exercise FIRST LIGHT: commendation')}</label></div>
+      <label class="field">Find eishi or unit<input type="search" id="tpb-q" data-bind="ui/form/tpb/q" data-rerender="1" value="${esc(f.q || '')}"></label>
+      <div class="btn-row" style="margin:8px 0"><button class="btn ghost" data-act="tp-bulk-all" data-on="1">Tick all shown</button><button class="btn ghost" data-act="tp-bulk-all">Untick all</button></div>
+      <ul class="plain tp-pick">${shown.map(p => `<li><label class="check"><input type="checkbox" data-act="tp-bulk-tick" data-id="${esc(p.id)}" ${f.ids[p.id] ? 'checked' : ''}> ${esc(pilotLabel(p))} <span class="small muted">${esc((get('units', p.unitId) || {}).name || '')} · LV ${pilotLevel(p)} · ${devPoints(p)} to spend</span></label></li>`).join('') || '<li class="small muted">No active eishi match.</li>'}</ul></div>
+    <footer><button class="btn primary" data-act="tp-bulk-go" ${n ? '' : 'disabled'}>Award to ${`${n} eishi`}</button></footer>`;
+});
+ACTIONS['tp-bulk-tick'] = d => { const f = S.ui.form.tpb; f.ids[d.id] = !f.ids[d.id]; render(); };
+ACTIONS['tp-bulk-all'] = d => { const f = S.ui.form.tpb, q = String(f.q || '').toLowerCase(); f.ids = {};
+  if (d.on) list('pilots').filter(p => p.status === 'active' && (!q || (pilotLabel(p) + ' ' + ((get('units', p.unitId) || {}).name || '')).toLowerCase().indexOf(q) !== -1)).forEach(p => { f.ids[p.id] = true; }); render(); };
+ACTIONS['tp-bulk-go'] = () => {
+  const f = S.ui.form.tpb, n = Math.round(Number(f.amount) || 0), ids = Object.keys(f.ids).filter(k => f.ids[k]);
+  if (n <= 0 || !String(f.reason || '').trim()) { toast('Enter a number of points above zero and a reason.', true); return; }
+  run(async () => { for (const id of ids) await awardTraining(id, n, f.reason.trim()); S.ui.form.tpb = null; S.ui.drawer = null; }, `${plural(n, 'training point')} awarded to ${`${ids.length} eishi`}.`);
+};
+if (ROUTES.personnel) { const _persTp = ROUTES.personnel.view; ROUTES.personnel.view = function () {
+  const h = _persTp.apply(this, arguments); if (!S.isGm || S.readOnly) return h;
+  const at = h.indexOf('<h1>Personnel Administration</h1>'), end = at === -1 ? -1 : h.indexOf('</div>', at);
+  return end === -1 ? h : h.slice(0, end + 6) + `<div class="btn-row"><button class="btn" data-act="tp-bulk">${icon('star', 16)} Award training points</button></div>` + h.slice(end + 6); }; }
+/* Players hear about it, and it's on their record. */
+const _noticeFeedTp = noticeFeed;
+noticeFeed = function (pilotId) {
+  const out = _noticeFeedTp.apply(this, arguments); if (!pilotId) return out;
+  trainingAwards(get('pilots', pilotId)).forEach(a => out.push({ at: a.at, kind: 'training', cls: 'COMMENDATION', from: 'CMD · Command Authority', tone: 'ok',
+    title: a.amount > 0 ? `${plural(a.amount, 'training point')} awarded` : `${plural(-a.amount, 'training point')} withdrawn`, body: [a.reason ? String(a.reason).trim().replace(/([^.!?])$/, '$1.') : '', a.amount > 0 ? 'Spend them on the Progression tab of your personnel file.' : ''].filter(Boolean).join(' ') }));
+  return out.filter(x => x.at).sort((a, b) => b.at.localeCompare(a.at));
+};
+const _serviceTimelineTp = serviceTimeline;
+serviceTimeline = function (p, publicOnly) {
+  const ev = _serviceTimelineTp.apply(this, arguments);
+  trainingAwards(p).filter(a => a.amount > 0).forEach(a => ev.push({ at: a.at, kind: 'training', title: `Awarded ${plural(a.amount, 'training point')}`, detail: a.reason || null }));
+  return ev.sort((a, b) => b.at.localeCompare(a.at));
+};
+TL_ICON.training = 'star';
 
 /* ---------------------------------------------------------------- operation updates on Discord
    Map posts go to a channel of their own: one named for operations (DISCORD_WEBHOOK_OPERATIONS in Cloudflare) unless
